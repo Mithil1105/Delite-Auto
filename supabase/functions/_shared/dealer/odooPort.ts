@@ -11,12 +11,16 @@
 // preserves an explicit price_unit end to end MUST be proven against the live instance in Phase 0
 // before pilot — see Documentations MD/dealer-portal.md ("Verification still required").
 
-import { odooCreate, odooSearchCount, odooSearchRead, type OdooConfig } from "../odoo/client.ts";
-import { buildCatalogDomain, CATALOG_ELIGIBILITY_DOMAIN, getCategoryNameMap, STORE_INVENTORY_TRACKED, TEMPLATE_LIST_FIELDS, VEHICLE_TYPE_CATEGORY_IDS } from "../odoo/catalog.ts";
+import { odooCreate, odooExecuteKw, odooSearchCount, odooSearchRead, type OdooConfig } from "../odoo/client.ts";
+import { buildCatalogDomain, CATALOG_ELIGIBILITY_DOMAIN, getCategoryNameMap, STORE_INVENTORY_TRACKED, TEMPLATE_DETAIL_FIELDS, TEMPLATE_LIST_FIELDS, VEHICLE_TYPE_CATEGORY_IDS } from "../odoo/catalog.ts";
 import { normalizeTemplates } from "../odoo/fetch.ts";
 import type { OdooProductTemplateRecord } from "../odoo/types.ts";
 import type { OdooPort } from "./ports.ts";
-import type { DealerRow, OdooProductSummary, OdooVariantInfo, TaxRecordLite } from "./types.ts";
+import type { DealerRow, DeliveryInfo, OdooProductSummary, OdooVariantInfo, TaxRecordLite } from "./types.ts";
+
+/** Priority order when a sale order has more than one picking — the furthest-along one wins
+ * (same list customer-order-detail/index.ts uses for the storefront's own delivery display). */
+const PICKING_STATE_PRIORITY = ["done", "assigned", "confirmed", "waiting", "draft", "cancel"];
 
 interface VariantRecord {
   id: number;
@@ -99,13 +103,17 @@ export class OdooDealerPort implements OdooPort {
     });
   }
 
-  async searchProducts(q: { text?: string; templateIds?: number[]; excludeTemplateIds?: number[]; offset: number; limit: number }) {
+  async searchProducts(q: { text?: string; templateIds?: number[]; excludeTemplateIds?: number[]; offset: number; limit: number; detail?: boolean }) {
     return withRetry(async () => {
       const domain = buildCatalogDomain({ q: q.text, ids: q.templateIds, offset: q.offset, limit: q.limit });
       if (q.excludeTemplateIds?.length) domain.push(["id", "not in", q.excludeTemplateIds]);
       const total = await odooSearchCount(this.config, "product.template", domain);
-      const templates = await odooSearchRead<OdooProductTemplateRecord & Record<string, unknown>>(this.config, "product.template", domain, TEMPLATE_LIST_FIELDS, { offset: q.offset, limit: q.limit, order: "name asc" });
-      const products = await normalizeTemplates(this.config, templates, { includeGallery: false, supabaseUrl: this.supabaseUrl });
+      // Only a single-product detail fetch pays for description_sale — list pages stay on the
+      // lean field set (same TEMPLATE_LIST_FIELDS the storefront already uses for listings).
+      const templates = await odooSearchRead<OdooProductTemplateRecord & Record<string, unknown>>(this.config, "product.template", domain, q.detail ? TEMPLATE_DETAIL_FIELDS : TEMPLATE_LIST_FIELDS, { offset: q.offset, limit: q.limit, order: "name asc" });
+      // `includeGallery` tracks `detail` too — a single-product detail read needs the real image
+      // gallery, not just the richer field list (description_sale).
+      const products = await normalizeTemplates(this.config, templates, { includeGallery: !!q.detail, supabaseUrl: this.supabaseUrl });
       const items: OdooProductSummary[] = products.map((p) => ({
         templateId: p.odooTemplateId,
         name: p.name,
@@ -113,6 +121,7 @@ export class OdooDealerPort implements OdooPort {
         imageUrl: p.primaryImage,
         categories: p.categories.map((c) => c.name),
         description: p.description,
+        media: q.detail ? p.media.map((m) => ({ id: m.id, url: m.url, alt: m.alt })) : undefined,
         variants: p.variants.map((v) => ({
           variantId: v.odooVariantId,
           templateId: p.odooTemplateId,
@@ -210,5 +219,54 @@ export class OdooDealerPort implements OdooPort {
     if (ids.length === 0) return new Map<number, { state: string; amountTotalPaise: number }>();
     const rows = await withRetry(() => odooSearchRead<{ id: number; state: string; amount_total: number }>(this.config, "sale.order", [["id", "in", ids]], ["id", "state", "amount_total"]));
     return new Map(rows.map((r) => [r.id, { state: r.state, amountTotalPaise: Math.round(r.amount_total * 100) }]));
+  }
+
+  private async rereadState(saleOrderId: number): Promise<{ state: string; amountTotalPaise: number }> {
+    const [row] = await odooSearchRead<{ id: number; state: string; amount_total: number }>(this.config, "sale.order", [["id", "=", saleOrderId]], ["id", "state", "amount_total"]);
+    if (!row) throw new Error(`Odoo order ${saleOrderId} was not found after the action`);
+    return { state: row.state, amountTotalPaise: Math.round(row.amount_total * 100) };
+  }
+
+  /** Confirming an already-confirmed order is a harmless no-op in Odoo — safe to call twice. */
+  async confirmOrder(saleOrderId: number) {
+    return withRetry(async () => {
+      await odooExecuteKw(this.config, "sale.order", "action_confirm", [[saleOrderId]]);
+      return this.rereadState(saleOrderId);
+    });
+  }
+
+  /** Cancelling an already-cancelled order is a harmless no-op in Odoo — safe to call twice. */
+  async cancelOrder(saleOrderId: number) {
+    return withRetry(async () => {
+      await odooExecuteKw(this.config, "sale.order", "action_cancel", [[saleOrderId]]);
+      return this.rereadState(saleOrderId);
+    });
+  }
+
+  /** Real delivery/fulfillment state only — never a fabricated Shipped/Delivered unless the
+   * underlying stock.picking record actually supports it. Returns EVERY picking on the order (not
+   * just the furthest-along one) so a partial shipment is visible, sorted furthest-along first via
+   * PICKING_STATE_PRIORITY. Best-effort: non-fatal on any failure, same contract as
+   * customer-order-detail/index.ts's resolveDelivery() (which still collapses to one record for the
+   * storefront's simpler single-shipment display — not touched here). */
+  async getDelivery(saleOrderId: number): Promise<DeliveryInfo[]> {
+    try {
+      return await withRetry(async () => {
+        const [row] = await odooSearchRead<{ id: number; picking_ids: number[] }>(this.config, "sale.order", [["id", "=", saleOrderId]], ["id", "picking_ids"]);
+        if (!row || !row.picking_ids?.length) return [];
+        const pickings = await odooSearchRead<{ id: number; state: string; date_done: string | false; carrier_tracking_ref: string | false; carrier_tracking_url: string | false }>(
+          this.config,
+          "stock.picking",
+          [["id", "in", row.picking_ids]],
+          ["id", "state", "date_done", "carrier_tracking_ref", "carrier_tracking_url"]
+        );
+        return pickings
+          .sort((a, b) => PICKING_STATE_PRIORITY.indexOf(a.state) - PICKING_STATE_PRIORITY.indexOf(b.state))
+          .map((p) => ({ state: p.state, doneAt: p.date_done || null, trackingRef: p.carrier_tracking_ref || null, trackingUrl: p.carrier_tracking_url || null }));
+      });
+    } catch (err) {
+      console.error("[dealer-odoo] delivery resolution failed (non-fatal)", err instanceof Error ? err.message : err);
+      return [];
+    }
   }
 }

@@ -1,7 +1,10 @@
+import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { X, PanelLeftClose, PanelLeft } from "lucide-react";
 import clsx from "clsx";
 import { ADMIN_NAV, landingPath, matchNavLocation } from "../services/adminAuth";
+import { adminDealers } from "../pages/dealers/adminDealerApi";
+import { useAdminPendingOrdersRealtime } from "../../dealer/lib/realtime";
 import type { AdminRole } from "../../context/AuthContext";
 
 interface AdminSidebarProps {
@@ -19,6 +22,18 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
     ...group,
     items: group.items.filter((item) => item.roles.includes(role)),
   })).filter((group) => group.items.length > 0);
+
+  // "Order alerts" badge (spec: dealers.md) — orders synced to Odoo and still awaiting an admin
+  // accept/reject decision. Same single definition as the Dealers list's "Order alerts" column.
+  const dealersVisible = groups.some((g) => g.items.some((i) => i.label === "Dealers"));
+  const [pendingCount, setPendingCount] = useState(0);
+  const loadPendingCount = useCallback(() => {
+    adminDealers.pendingCount().then((res) => setPendingCount(res.count)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (dealersVisible) loadPendingCount();
+  }, [dealersVisible, loadPendingCount]);
+  useAdminPendingOrdersRealtime(dealersVisible, loadPendingCount);
 
   return (
     <>
@@ -55,13 +70,21 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
                     onClick={onCloseMobile}
                     aria-current={active ? "page" : undefined}
                     className={clsx(
-                      "flex items-center gap-3 px-4 py-2 text-[13.5px] transition-colors",
+                      "relative flex items-center gap-3 px-4 py-2 text-[13.5px] transition-colors",
                       active ? "bg-white/10 text-white font-semibold" : "text-white/70 hover:bg-white/5 hover:text-white"
                     )}
                     title={collapsed ? item.label : undefined}
                   >
                     <item.icon className="w-4 h-4 shrink-0" />
                     {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+                    {item.label === "Dealers" && pendingCount > 0 && (
+                      <span
+                        className={clsx("min-w-[20px] h-5 px-1.5 rounded-full text-[11px] leading-5 text-center font-semibold bg-sale text-white shrink-0", collapsed && "absolute left-8 top-1")}
+                        aria-label={`${pendingCount} order${pendingCount === 1 ? "" : "s"} awaiting your decision`}
+                      >
+                        {pendingCount}
+                      </span>
+                    )}
                   </Link>
                 );
               })}

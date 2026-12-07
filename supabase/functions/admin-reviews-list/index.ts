@@ -11,6 +11,7 @@
 // Auth: standard signed-in admin session; the RPC itself re-enforces owner/admin/support via
 // private.analytics_require — this function's own role gate is defence in depth, not the only one.
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
 import { getOdooConfig, odooRead } from "../_shared/odoo/client.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { requireAdmin } from "../_shared/auth/requireAdmin.ts";
@@ -54,7 +55,7 @@ interface Body {
   pageSize?: number;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -118,7 +119,7 @@ Deno.serve(async (req: Request) => {
   }
 
   return json({ rows, total, counts }, 200);
-});
+}));
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });

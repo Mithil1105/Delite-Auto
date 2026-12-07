@@ -10,6 +10,7 @@
 //
 // Odoo remains the only address store — no competing Supabase-only address book (spec #7).
 
+import { escapeLike } from "../_shared/orders/inputRules.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { getOdooConfig, odooCreate, odooSearchRead, type OdooConfig } from "../_shared/odoo/client.ts";
 import { resolveStructuredAddress } from "../_shared/address/resolveAddress.ts";
@@ -141,7 +142,7 @@ async function resolveOrCreateParent(
   // child needed at this step, only the parent).
   const normalizedEmail = email.trim().toLowerCase();
   if (normalizedEmail) {
-    const matches = await odooSearchRead<{ id: number }>(odooConfig, "res.partner", [["email", "=ilike", normalizedEmail], ["type", "=", "contact"]], ["id"], { limit: 2 });
+    const matches = await odooSearchRead<{ id: number }>(odooConfig, "res.partner", [["email", "=ilike", escapeLike(normalizedEmail)], ["type", "=", "contact"]], ["id"], { limit: 2 });
     if (matches.length === 1) {
       await db.from("profiles").update({ odoo_partner_id: matches[0].id }).eq("id", userId).is("odoo_partner_id", null);
       return matches[0].id;

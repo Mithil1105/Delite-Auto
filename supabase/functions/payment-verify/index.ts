@@ -17,6 +17,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { getRazorpayConfig, verifyPaymentSignature } from "../_shared/payments/razorpay.ts";
 import { finalizePaidAttempt } from "../_shared/payments/finalize.ts";
+import { withRateLimit } from "../_shared/limit/index.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -30,7 +31,7 @@ interface VerifyBody {
   razorpay_signature: string;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withRateLimit({ name: "payment-verify", limit: 30, windowSeconds: 600 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -86,7 +87,7 @@ Deno.serve(async (req: Request) => {
     return json({ paid: true, orderId: null, message: "Payment received — your order is being finalized." }, 200);
   }
   return json({ paid: true, orderId: result.orderId ?? null, odooOrderName: result.odooOrderName ?? null }, 200);
-});
+}));
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });

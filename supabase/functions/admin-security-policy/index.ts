@@ -12,6 +12,7 @@
 // Function) read, so the frontend's displayed policy can never drift from what's actually
 // enforced. This used to read Deno.env.get("REQUIRE_ADMIN_MFA") — that mechanism is retired.
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 const CORS_HEADERS: Record<string, string> = {
@@ -19,7 +20,7 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -35,9 +36,10 @@ Deno.serve(async (req: Request) => {
   const { data: userData, error: userError } = await db.auth.getUser(jwt);
   if (userError || !userData.user) return json({ error: "Invalid or expired session" }, 401);
 
-  const { data: configRow } = await db.schema("private").from("app_config").select("value").eq("key", "require_admin_mfa").maybeSingle();
-  return json({ requireAdminMfa: configRow?.value === "true" }, 200);
-});
+  const { data: required, error: policyError } = await db.rpc("admin_mfa_required");
+  if (policyError) return json({ error: "Couldn't read the security policy" }, 503);
+  return json({ requireAdminMfa: required === true }, 200);
+}));
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });

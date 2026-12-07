@@ -137,7 +137,6 @@ export default function Payments() {
       p_offset: page * PAGE_SIZE,
     });
     if (error) {
-      console.error("[Payments] admin_payments_list failed", error.message);
       setRows([]);
       setTotal(0);
       return;

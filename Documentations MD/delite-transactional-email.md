@@ -10,7 +10,7 @@
 | Owner          | Claude |
 | Status         | Code complete, gracefully "unconfigured" — no real Resend account exists in this environment, see Known gaps |
 | Created        | 2026-09-29 |
-| Last updated   | 2026-09-29 |
+| Last updated   | 2026-12-07 |
 
 ## Summary
 
@@ -174,6 +174,25 @@ larger, business/legal-reviewed effort, not started here.
   `order_id` null for this email type (the idempotency key, a plain text column, still uses the
   attempt id correctly).
 
+## Resend setup for this project (2026-12-07)
+
+Sender: `noreply@solar.byteosaurus.com`, name `Delite Auto`. There are **two separate mail paths**, and both need
+configuring on the live Supabase project `zafjmlwbolgdattfdgch`:
+
+1. **This service** (order, review, contact, dealer-order mail) reads Edge Function secrets:
+   `npx supabase secrets set --env-file supabase/.env.mail.local --project-ref zafjmlwbolgdattfdgch`
+   (the file is git-ignored and holds only mail/portal values).
+2. **Supabase Auth mail** (dealer invite and reset, admin invite, password reset) ignores those secrets. Set it in
+   Supabase Dashboard -> Authentication -> SMTP Settings: host `smtp.resend.com`, port `465`, username `resend`,
+   password = the Resend API key, sender as above.
+3. Authentication -> URL Configuration: allow `http://localhost:5173/dealer/**` (and the production dealer URLs later).
+
+`DEALER_PORTAL_URL` is `http://localhost:5173/dealer` for local testing, so invite links only open on the developer's
+machine. Change it to `https://dealers.deliteauto.com` once that site is deployed.
+
+Troubleshooting: the admin shows a generic "Couldn't send the invite" message. The real reason is in the Edge
+Function logs for `admin-dealers`, on the line starting `[dealer-auth] invite failed:`.
+
 ## Email testing (#66 — run once a real Resend API key exists)
 
 1. Order confirmation: place a real COD and a real online (test-mode) order → confirm delivery via
@@ -192,3 +211,5 @@ larger, business/legal-reviewed effort, not started here.
 |------------|--------|------------------------------------------|
 | 2026-09-29 | Claude | Initial version — shared email service (_shared/email/index.ts), email_log table + idempotency, order-confirmation/processing-delay/review-approved templates wired into create-order and payment finalize, abandoned-cart-recovery template built but disabled by default (ABANDONED_CART_RECOVERY_ENABLED, unset). No real Resend account existed in this environment — built entirely in the graceful "unconfigured" mode; not live-tested against a real send. |
 | 2026-09-29 | Claude | Production-ops phase — Email Delivery admin page + admin-retry-email (retry_of/attempt_number model), sendContactNotification(), and a real FK bug fix in sendOrderProcessingDelay. Full detail in `Documentations MD/delite-production-operations.md`. |
+| 2026-12-07 | Claude | Added Resend setup for sender noreply@solar.byteosaurus.com: local env values, Supabase secrets and Auth SMTP steps. No code change; live Supabase not yet configured and no send tested. |
+| 2026-12-07 | Claude | Verified dealer reset mail end to end up to the inbox provider: Supabase secrets and Auth SMTP configured, Resend reports 3 "Reset your password" mails delivered. Link click-through not yet verified. |

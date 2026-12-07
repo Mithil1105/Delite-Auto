@@ -121,3 +121,23 @@ describe("dealer portal address", () => {
     });
   });
 });
+
+describe("dealer support contact", () => {
+  it("each dealer sees only their own Delite contact, and it can be cleared", async () => {
+    const a = await dealer("Apex", "a@apex.test");
+    const b = await dealer("Bolt", "b@bolt.test");
+    await admin("dealers.update", { id: a.id, supportName: "Asha", supportEmail: "Asha@Delite.test", supportPhone: "+91 90000 00000" });
+    const sa = await activate(a.id, "a@apex.test");
+    const sb = await activate(b.id, "b@bolt.test");
+    expect((await call(sa, "me")).support).toEqual({ name: "Asha", email: "asha@delite.test", phone: "+91 90000 00000" });
+    expect((await call(sb, "me")).support).toEqual({ name: null, email: null, phone: null });
+    await admin("dealers.update", { id: a.id, supportName: null, supportEmail: "", supportPhone: null });
+    expect((await call(await engine.resolveSession(auth.users.get("a@apex.test")!), "me")).support).toEqual({ name: null, email: null, phone: null });
+  });
+
+  it("rejects an invalid support email or phone", async () => {
+    const a = await dealer("Apex", "a@apex.test");
+    await expectCode(admin("dealers.update", { id: a.id, supportEmail: "not-an-email" }), "VALIDATION");
+    await expectCode(admin("dealers.update", { id: a.id, supportPhone: "12" }), "VALIDATION");
+  });
+});

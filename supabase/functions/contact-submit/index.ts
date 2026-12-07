@@ -8,6 +8,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { sendContactNotification } from "../_shared/email/index.ts";
+import { withRateLimit } from "../_shared/limit/index.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -40,7 +41,7 @@ interface ContactBody {
   website?: string;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withRateLimit({ name: "contact-submit", limit: 5, windowSeconds: 600 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -110,7 +111,7 @@ Deno.serve(async (req: Request) => {
   }
 
   return json({ ok: true }, 200);
-});
+}));
 
 function validateBody(body: ContactBody): string | null {
   if (!body.name?.trim()) return "Name is required";

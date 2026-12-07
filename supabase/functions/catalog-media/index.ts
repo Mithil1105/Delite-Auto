@@ -56,7 +56,7 @@ async function fetchOdooMediaBytesWithRetry(
   model: MediaModel,
   id: number,
   field: MediaField
-): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+): ReturnType<typeof fetchOdooMediaBytes> {
   try {
     return await fetchOdooMediaBytes(config, model, id, field);
   } catch (err) {
@@ -108,7 +108,7 @@ async function uploadToCache(supabaseUrl: string, path: string, bytes: Uint8Arra
 // lock (a cold start or a different isolate can still race once), which is an accepted, practical
 // tradeoff — the eventual Storage write is idempotent either way, so a rare double-fetch is wasted
 // work, never a correctness problem.
-const inFlightFetches = new Map<string, Promise<{ bytes: Uint8Array; contentType: string } | null>>();
+const inFlightFetches = new Map<string, ReturnType<typeof fetchOdooMediaBytes>>();
 
 function fetchOdooMediaDeduped(
   config: Parameters<typeof fetchOdooMediaBytes>[0],
@@ -116,7 +116,7 @@ function fetchOdooMediaDeduped(
   id: number,
   field: MediaField,
   dedupeKey: string
-): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+): ReturnType<typeof fetchOdooMediaBytes> {
   const existing = inFlightFetches.get(dedupeKey);
   if (existing) return existing;
   const promise = fetchOdooMediaBytesWithRetry(config, model, id, field).finally(() => {
@@ -166,7 +166,11 @@ Deno.serve(async (req: Request) => {
       const media = await fetchOdooMediaDeduped(config, model as MediaModel, id, field, storagePath);
       if (!media) return json({ error: "No image" }, 404);
 
-      const uploadPromise = uploadToCache(supabaseUrl, storagePath, media.bytes, media.contentType);
+      // `v` comes from the URL. Store a copy only when it is this record's real version, otherwise
+      // anyone could fill the public bucket by inventing new values.
+      const uploadPromise = sanitizeMediaVersion(media.writeDate) === v
+        ? uploadToCache(supabaseUrl, storagePath, media.bytes, media.contentType)
+        : Promise.resolve();
       // deno-lint-ignore no-explicit-any
       const runtime = globalThis as any;
       if (typeof runtime.EdgeRuntime?.waitUntil === "function") {

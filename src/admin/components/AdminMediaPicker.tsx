@@ -1,3 +1,4 @@
+import { uploadMedia } from "../../lib/uploadMedia";
 import { useEffect, useRef, useState } from "react";
 import { Upload, ImageOff, X } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
@@ -49,9 +50,8 @@ export function AdminMediaPicker({ open, onClose, onSelect }: { open: boolean; o
     if (!supabase || !user) return;
     if (!ALLOWED_TYPES.includes(file.type) || file.size > MAX_SIZE_BYTES) return;
     setUploading(true);
-    const path = `${user.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-    const { error: uploadError } = await supabase.storage.from("marketing-media").upload(path, file, { contentType: file.type });
-    if (!uploadError) {
+    const path = await uploadMedia("marketing-media", file);
+    if (path) {
       await supabase.from("cms_media").insert({ storage_path: path, filename: file.name, mime_type: file.type, size_bytes: file.size, uploaded_by: user.id });
       logActivity("media.uploaded", "cms_media", path, { filename: file.name });
       onSelect(path);

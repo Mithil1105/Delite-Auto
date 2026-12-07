@@ -22,6 +22,9 @@ export interface DealerFormValues {
   creditLimitRupees: string;
   isPilot: boolean;
   portalSlug: string;
+  supportName: string;
+  supportEmail: string;
+  supportPhone: string;
 }
 
 /** Lower-case, hyphenated suggestion for a dealer's own portal address. */
@@ -40,6 +43,9 @@ export function termsPayload(v: DealerFormValues) {
     creditLimitPaise: v.creditLimitRupees.trim() ? rupees(v.creditLimitRupees) : null,
     isPilot: v.isPilot,
     portalSlug: v.portalSlug.trim().toLowerCase() || null,
+    supportName: v.supportName.trim() || null,
+    supportEmail: v.supportEmail.trim() || null,
+    supportPhone: v.supportPhone.trim() || null,
   };
 }
 
@@ -60,6 +66,9 @@ export function valuesFromDealer(d?: DealerRecord): DealerFormValues {
     creditLimitRupees: d?.credit_limit_paise ? String(d.credit_limit_paise / 100) : "",
     isPilot: d?.is_pilot ?? false,
     portalSlug: d?.portal_slug ?? "",
+    supportName: d?.support_name ?? "",
+    supportEmail: d?.support_email ?? "",
+    supportPhone: d?.support_phone ?? "",
   };
 }
 
@@ -167,6 +176,15 @@ export function DealerForm({ initial, submitLabel, onSubmit, autosave = false }:
           <div><label className={labelClass} htmlFor="df-credit">Credit limit (₹, optional)</label><input id="df-credit" type="number" min="0" step="1" className={inputClass} value={v.creditLimitRupees} onChange={text("creditLimitRupees")} /></div>
           <div className="sm:col-span-2"><label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" checked={v.isPilot} onChange={(e) => field("isPilot", e.target.checked)} /> <span>Pilot dealer<br /><span className="text-[12px] text-steel-500">While the portal rollout is set to “Pilot only”, only dealers with this box ticked can sign in.</span></span></label></div>
         </div>
+      </fieldset>
+      <fieldset className="border border-line rounded-lg p-4">
+        <legend className="px-2 text-[12px] font-medium uppercase tracking-wide text-steel-500">Delite support contact</legend>
+        <div className="grid sm:grid-cols-3 gap-3">
+          <div><label className={labelClass} htmlFor="df-sname">Name</label><input id="df-sname" className={inputClass} value={v.supportName} onChange={text("supportName")} maxLength={120} /></div>
+          <div><label className={labelClass} htmlFor="df-semail">Email</label><input id="df-semail" type="email" className={inputClass} value={v.supportEmail} onChange={text("supportEmail")} /></div>
+          <div><label className={labelClass} htmlFor="df-sphone">Phone</label><input id="df-sphone" className={inputClass} value={v.supportPhone} onChange={text("supportPhone")} /></div>
+        </div>
+        <p className="text-[12px] text-steel-500 mt-1.5">Shown to this dealer on their Support page. Leave empty to show the general Delite contact.</p>
       </fieldset>
       <p className="text-[12px] text-steel-500">Currency is INR (fixed). Saving a draft does <strong>not</strong> give the dealer any access.</p>
       {error && <p role="alert" className="text-[13px] text-sale">{error}</p>}

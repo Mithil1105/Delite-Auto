@@ -465,6 +465,7 @@ export const en = {
     signOut: "Sign Out",
     noAccount: "Don't have an account?",
     haveAccount: "Already have an account?",
+    passwordPolicy: "Use at least 10 characters, with a letter and a number.",
     passwordMismatch: "Passwords don't match.",
     notConfigured: "Accounts aren't set up yet.",
     checkEmailTitle: "Check your email",

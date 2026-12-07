@@ -36,3 +36,6 @@ supabase/.temp/
 *.njsproj
 *.sln
 *.sw?
+
+# Claude Code's own local tooling state (launch config, agent worktrees) — not app code.
+.claude/

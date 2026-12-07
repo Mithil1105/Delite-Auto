@@ -15,10 +15,12 @@ export default function OrderPrint() {
   if (loading) return <PageSkeleton rows={3} />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
   if (!data) return null;
-  const { order, items, dealer } = data;
+  const { order, items, dealer, timeline } = data;
   const a = order.shippingAddress;
   const b = dealer.billingAddress;
   const fmt = (x: typeof a) => [x.line1, x.line2, x.city, x.state, x.pincode].filter(Boolean).join(", ");
+  const confirmed = order.status === "confirmed" || order.status === "completed";
+  const acceptedAt = timeline.find((t) => t.event === "order.accepted")?.at ?? null;
 
   return (
     <div className="max-w-3xl">
@@ -33,8 +35,9 @@ export default function OrderPrint() {
             <div className="text-steel-500">{site.email} · {site.phone}</div>
           </div>
           <div className="text-right">
-            <div className="font-display uppercase text-[18px]">Order {order.orderNumber}</div>
-            <div className="text-steel-500">{formatDateTime(order.createdAt)}</div>
+            <div className="font-display uppercase text-[18px]">{confirmed ? "Order confirmation" : "Order"} {order.orderNumber}</div>
+            <div className="text-steel-500">Placed {formatDateTime(order.createdAt)}</div>
+            {confirmed && acceptedAt && <div className="text-steel-500">Confirmed {formatDateTime(acceptedAt)}</div>}
             {order.odooOrderName && <div className="text-steel-500">Ref {order.odooOrderName}</div>}
           </div>
         </header>
@@ -75,7 +78,8 @@ export default function OrderPrint() {
         </dl>
         <footer className="mt-8 pt-4 border-t border-line text-[11.5px] text-steel-500">
           {dealer.paymentTerms && <p>Payment terms: {dealer.paymentTerms}.</p>}
-          <p>This is a purchase request at your agreed prices, confirmed by Delite. Prices are fixed as of the order date and are not changed by later price updates.</p>
+          <p>Prices are fixed as of the order date and are not changed by later price updates.</p>
+          <p className="mt-1 font-medium">{confirmed ? "This is an order confirmation, not a payment receipt or tax invoice." : "This is a purchase request at your agreed prices, confirmed by Delite once accepted."}</p>
         </footer>
       </article>
     </div>

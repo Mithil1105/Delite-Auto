@@ -10,7 +10,9 @@
 // Every check below is independently try/caught so one missing module/model doesn't blank the
 // whole report — an absence is reported as `installed: false` / `exists: false`, never guessed.
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
 import { getOdooConfig, odooFieldsGet, odooSearchCount, odooSearchRead, type OdooConfig } from "../_shared/odoo/client.ts";
+import { withRateLimit } from "../_shared/limit/index.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -33,7 +35,7 @@ const TARGET_MODULES = [
   "sale_stock",
 ];
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(withRateLimit({ name: "odoo-checkout-capability-audit", limit: 10, windowSeconds: 600 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
 
   const requiredToken = Deno.env.get("INTERNAL_DIAGNOSTICS_TOKEN");
@@ -66,7 +68,7 @@ Deno.serve(async (req: Request) => {
   out.returnWizardSafety = await safe(() => auditReturnWizardSafety(config));
 
   return json(out);
-});
+})));
 
 async function safe<T>(fn: () => Promise<T>): Promise<T | { error: string }> {
   try {

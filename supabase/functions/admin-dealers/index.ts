@@ -10,8 +10,9 @@
 import { requireAdmin } from "../_shared/auth/requireAdmin.ts";
 import { buildDeps, errorResponse, jsonResponse, rateLimit, readJsonBody, withHeaders, corsHeaders } from "../_shared/dealer/deps.ts";
 import { createDealerEngine } from "../_shared/dealer/engine.ts";
+import { withRateLimit } from "../_shared/limit/index.ts";
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withRateLimit({ name: "admin-dealers", limit: 600, windowSeconds: 60 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders(req) });
   const requestId = crypto.randomUUID();
   if (req.method !== "POST") return jsonResponse(req, { error: { code: "VALIDATION", message: "Method not allowed" } }, 405, requestId);
@@ -28,4 +29,4 @@ Deno.serve(async (req: Request) => {
   } catch (err) {
     return errorResponse(req, err, requestId);
   }
-});
+}, corsHeaders));

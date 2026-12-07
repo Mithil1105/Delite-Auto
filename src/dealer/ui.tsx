@@ -97,7 +97,7 @@ export function Spinner({ className = "w-4 h-4" }: { className?: string }) {
   return <Loader2 className={`${className} animate-spin motion-reduce:animate-none`} aria-hidden />;
 }
 
-const ORDER_STATUS: Record<string, { label: string; cls: string }> = {
+export const ORDER_STATUS: Record<string, { label: string; cls: string }> = {
   pending_sync: { label: "Received", cls: "bg-amber-100 text-amber-800" },
   quotation: { label: "Awaiting confirmation", cls: "bg-sky-100 text-sky-800" },
   confirmed: { label: "Confirmed", cls: "bg-emerald-100 text-emerald-800" },
@@ -105,7 +105,11 @@ const ORDER_STATUS: Record<string, { label: string; cls: string }> = {
   cancelled: { label: "Cancelled", cls: "bg-sale/10 text-sale" },
 };
 
-export function OrderStatusBadge({ status }: { status: string }) {
+/** `rejected` = true when the order has a rejection reason — a cancelled order an admin actively
+ * turned down reads as "Rejected" to the dealer, never the generic "Cancelled" (spec: distinguish
+ * an admin rejection from any other cancellation). */
+export function OrderStatusBadge({ status, rejected }: { status: string; rejected?: boolean }) {
+  if (status === "cancelled" && rejected) return <span className="inline-block text-[11.5px] font-semibold px-2 py-0.5 rounded-full bg-sale/10 text-sale">Rejected</span>;
   const s = ORDER_STATUS[status] ?? { label: status, cls: "bg-steel-100 text-steel-700" };
   return <span className={`inline-block text-[11.5px] font-semibold px-2 py-0.5 rounded-full ${s.cls}`}>{s.label}</span>;
 }

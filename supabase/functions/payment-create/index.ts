@@ -22,6 +22,8 @@ import { computeAuthoritativeQuote, assertQuoteUnchanged, type Quote } from "../
 import { formatShippingAddress, type AddressInput } from "../_shared/orders/customerIdentity.ts";
 import { getRazorpayConfig, createRazorpayOrder } from "../_shared/payments/razorpay.ts";
 import { CheckoutError, checkoutErrorResponse } from "../_shared/errors/checkoutErrors.ts";
+import { withRateLimit } from "../_shared/limit/index.ts";
+import { checkoutFieldProblem } from "../_shared/orders/inputRules.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -62,7 +64,7 @@ interface AttemptRow {
   amount: number;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withRateLimit({ name: "payment-create", limit: 15, windowSeconds: 600 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -88,7 +90,7 @@ Deno.serve(async (req: Request) => {
   } catch {
     return json({ error: "Invalid request body" }, 400);
   }
-  const validationError = validateBody(body, !userId);
+  const validationError = validateBody(body, !userId) ?? checkoutFieldProblem(body);
   if (validationError) return json({ error: validationError }, 400);
 
   const customerEmail = userEmail ?? body.guestEmail!;
@@ -194,7 +196,7 @@ Deno.serve(async (req: Request) => {
     console.error("[payment-create]", err instanceof Error ? err.message : err);
     return json({ error: "Could not start payment — please try again" }, 502);
   }
-});
+}));
 
 function validateBody(body: PaymentCreateBody, isGuest: boolean): string | null {
   if (body.checkoutAttemptId !== undefined && !UUID_RE.test(body.checkoutAttemptId)) return "Invalid checkout attempt";

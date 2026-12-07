@@ -1,11 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, CheckCircle2, Mail } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, Mail } from "lucide-react";
 import { ApiError } from "../../../dealer/lib/transport";
 import { brandingImageUrl } from "../../../dealer/lib/media";
 import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageSkeleton, Spinner, useApi } from "../../../dealer/ui";
+import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { AdminMediaField } from "../../components/AdminMediaPicker";
-import { adminDealers, type AdminOrderRow, type AuditEntry, type DealerUserView, type OfferView, type ReconcileReport } from "./adminDealerApi";
+import { useConfirmDialog } from "../../hooks/useConfirmDialog";
+import { adminDealers, MANUAL_TRACKING_MILESTONES, MILESTONE_LABELS, type AdminOrderRow, type AuditEntry, type DealerListRow, type DealerUserView, type OfferView, type ReconcileReport } from "./adminDealerApi";
 import { useDealerDetail } from "./DealerDetail";
 import { DealerForm, termsPayload, valuesFromDealer } from "./DealerForm";
 import { adminInput, Modal, useAdminBase } from "./dealerAdminUi";
@@ -352,12 +354,24 @@ export function DealerBranding() {
 // Orders (per dealer and global)
 // -------------------------------------------------------------------------------------------------
 
-export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showDealer: boolean }) {
+export function OrdersPanel({ dealerId, showDealer, onTotalChange }: { dealerId?: string; showDealer: boolean; onTotalChange?: (total: number) => void }) {
   const [status, setStatus] = useState("");
+  const [dealerFilter, setDealerFilter] = useState("");
   const [page, setPage] = useState(1);
   const [openId, setOpenId] = useState<string | null>(null);
-  const { data, error, loading, reload } = useApi(() => adminDealers.orders({ dealerId, status: status || undefined, page, pageSize: 25 }), [dealerId, status, page]);
+  const effectiveDealerId = dealerId ?? (dealerFilter || undefined);
+  const { data, error, loading, reload } = useApi(() => adminDealers.orders({ dealerId: effectiveDealerId, status: status || undefined, page, pageSize: 25 }), [effectiveDealerId, status, page]);
+  // Only the "All dealer orders" view needs a dealer picker — a single dealer's own Orders tab
+  // already has `dealerId` fixed and showDealer=false, so skip the extra list call there.
+  const { data: dealerOpts } = useApi(
+    () => (showDealer ? adminDealers.list({ pageSize: 100, sortBy: "name", sortDir: "asc" }) : Promise.resolve({ rows: [] as DealerListRow[], total: 0, page: 1, pageSize: 0 })),
+    [showDealer]
+  );
+  useAdminPendingOrdersRealtime(true, reload);
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  useEffect(() => {
+    if (data) onTotalChange?.(data.total);
+  }, [data, onTotalChange]);
 
   return (
     <div>
@@ -371,6 +385,15 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
           <option value="completed">Completed</option>
           <option value="cancelled">Cancelled</option>
         </select>
+        {showDealer && (
+          <>
+            <label className="sr-only" htmlFor="ord-dealer">Dealer</label>
+            <select id="ord-dealer" className={adminInput} value={dealerFilter} onChange={(e) => { setDealerFilter(e.target.value); setPage(1); }}>
+              <option value="">All dealers</option>
+              {dealerOpts?.rows.map((d) => <option key={d.id} value={d.id}>{d.displayName} ({d.dealerCode})</option>)}
+            </select>
+          </>
+        )}
       </div>
       {loading && <PageSkeleton rows={3} />}
       {error && <ErrorState error={error} onRetry={reload} />}
@@ -386,9 +409,14 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
                 {data.rows.map((o) => (
                   <tr key={o.id} className="hover:bg-steel-50/50 cursor-pointer" onClick={() => setOpenId(o.id)}>
                     <td className="p-3 font-semibold">{o.orderNumber}{o.poReference && <div className="font-normal text-[11.5px] text-steel-500">PO {o.poReference}</div>}</td>
-                    {showDealer && <td className="p-3">{o.dealerName}</td>}
+                    {showDealer && (
+                      <td className="p-3">
+                        <Link to={`/admin/dealers/${o.dealerId}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{o.dealerName}</Link>
+                        {o.dealerCode && <div className="font-normal text-[11.5px] text-steel-500">{o.dealerCode}</div>}
+                      </td>
+                    )}
                     <td className="p-3 text-steel-700">{formatDateTime(o.createdAt)}</td>
-                    <td className="p-3"><OrderStatusBadge status={o.status} /></td>
+                    <td className="p-3"><OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} /></td>
                     <td className="p-3">{o.odooOrderName ?? (o.syncPending ? <span className="text-amber-700 font-medium">Sync pending</span> : "—")}</td>
                     <td className="p-3 text-right price font-semibold">{money(o.totalPaise)}</td>
                   </tr>
@@ -396,12 +424,10 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
               </tbody>
             </table>
           </div>
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between mt-4 text-[13px]">
-              <span className="text-steel-500">{data.total} orders · page {page} of {totalPages}</span>
-              <div className="flex gap-2"><button type="button" className={btnOutline} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button><button type="button" className={btnOutline} disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</button></div>
-            </div>
-          )}
+          <div className="flex items-center justify-between mt-4 text-[13px]">
+            <span className="text-steel-500">{data.total} order{data.total === 1 ? "" : "s"}{totalPages > 1 ? ` · page ${page} of ${totalPages}` : ""}</span>
+            {totalPages > 1 && <div className="flex gap-2"><button type="button" className={btnOutline} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button><button type="button" className={btnOutline} disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</button></div>}
+          </div>
         </>
       )}
       {openId && <OrderModal id={openId} onClose={() => setOpenId(null)} onChanged={reload} />}
@@ -409,10 +435,55 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
   );
 }
 
+/** Renders the resulting tracking fields after an `order.tracking_updated` audit entry, admin-only —
+ * so the admin timeline shows what was actually changed on each entry instead of three identical-looking
+ * "tracking updated" rows. The dealer's own timeline never shows this (it's filtered out of the audit
+ * trail it's given in the first place, same as every other admin-only event). */
+function trackingChangeSummary(newValue: unknown): string | null {
+  if (!newValue || typeof newValue !== "object") return null;
+  const v = newValue as { carrier?: string | null; ref?: string | null; milestone?: string | null; eta?: string | null; note?: string | null };
+  const parts: string[] = [];
+  if (v.carrier) parts.push(`Carrier: ${v.carrier}`);
+  if (v.ref) parts.push(`Ref: ${v.ref}`);
+  if (v.milestone) parts.push(`Milestone: ${MILESTONE_LABELS[v.milestone as keyof typeof MILESTONE_LABELS] ?? v.milestone}`);
+  if (v.eta) parts.push(`ETA: ${v.eta}`);
+  if (v.note) parts.push(`Note: ${v.note}`);
+  return parts.length > 0 ? parts.join(" · ") : null;
+}
+
 function OrderModal({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const { data, error, loading, reload } = useApi(() => adminDealers.order(id), [id]);
+  // Keeps this open modal live too — another admin tab/session accepting, rejecting or updating
+  // tracking on this same order shows up here immediately, not just in the underlying list.
+  useAdminPendingOrdersRealtime(true, reload);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [showReject, setShowReject] = useState(false);
+  const [trackBusy, setTrackBusy] = useState(false);
+  const [trackMsg, setTrackMsg] = useState<string | null>(null);
+  const { confirm, dialog } = useConfirmDialog();
+  const saveTracking = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    setTrackBusy(true);
+    setTrackMsg(null);
+    const fd = new FormData(e.currentTarget);
+    try {
+      await adminDealers.updateTracking(id, {
+        carrier: String(fd.get("carrier") ?? ""),
+        trackingRef: String(fd.get("trackingRef") ?? ""),
+        trackingUrl: String(fd.get("trackingUrl") ?? ""),
+        milestone: String(fd.get("milestone") ?? ""),
+        eta: String(fd.get("eta") ?? ""),
+        note: String(fd.get("note") ?? ""),
+      });
+      setTrackMsg("Tracking updated — the dealer sees this immediately.");
+      reload();
+    } catch (err) {
+      setTrackMsg(err instanceof ApiError ? err.message : "Couldn't update tracking");
+    } finally {
+      setTrackBusy(false);
+    }
+  };
   const retry = async () => {
     setBusy(true);
     setMsg(null);
@@ -427,19 +498,64 @@ function OrderModal({ id, onClose, onChanged }: { id: string; onClose: () => voi
       setBusy(false);
     }
   };
+  const accept = async () => {
+    const o = data?.order;
+    if (!o || !(await confirm(`Confirm order ${o.orderNumber} in Odoo? The dealer will be notified and the order moves to "Confirmed".`, { title: "Accept this order?", confirmLabel: "Accept order", cancelLabel: "Cancel" }))) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      await adminDealers.acceptOrder(id);
+      setMsg("Order accepted and confirmed in Odoo.");
+      reload();
+      onChanged();
+    } catch (err) {
+      setMsg(err instanceof ApiError ? err.message : "Couldn't accept this order");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const reject = async (reason: string) => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await adminDealers.rejectOrder(id, reason);
+      setMsg("Order rejected and cancelled in Odoo.");
+      setShowReject(false);
+      reload();
+      onChanged();
+    } catch (err) {
+      setMsg(err instanceof ApiError ? err.message : "Couldn't reject this order");
+    } finally {
+      setBusy(false);
+    }
+  };
   const o: AdminOrderRow | undefined = data?.order;
+  const eligible = !!o && o.status === "quotation" && !o.syncPending;
   return (
     <Modal title={o ? `Order ${o.orderNumber}` : "Order"} onClose={onClose} wide>
       {loading && <PageSkeleton rows={2} />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {o && data && (
         <div className="space-y-4 text-[13px]">
-          <div className="flex flex-wrap items-center gap-3"><OrderStatusBadge status={o.status} /><span className="text-steel-500">{o.dealerName} · {formatDateTime(o.createdAt)}</span>{o.odooOrderName && <span>Odoo: <strong>{o.odooOrderName}</strong></span>}</div>
+          <div className="flex flex-wrap items-center gap-3"><OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} /><span className="text-steel-500">{o.dealerName} · {formatDateTime(o.createdAt)}</span>{o.odooOrderName && <span>Odoo: <strong>{o.odooOrderName}</strong></span>}</div>
           {o.syncPending && (
             <div role="alert" className="border border-amber-300 bg-amber-50 rounded-lg p-3">
               <p className="font-semibold">Not yet in Odoo{o.retryCount ? ` (${o.retryCount} failed attempt${o.retryCount === 1 ? "" : "s"})` : ""}</p>
               {o.lastSyncError && <p className="text-amber-900 mt-1 break-words">{o.lastSyncError}</p>}
               <button type="button" className={`${btnPrimary} mt-3`} disabled={busy} onClick={retry}>{busy && <Spinner />} Retry Odoo sync</button>
+            </div>
+          )}
+          {eligible && (
+            <div className="flex flex-wrap items-center gap-3 border border-line rounded-lg p-3 bg-steel-50/50">
+              <span className="text-steel-700">Awaiting your decision —</span>
+              <button type="button" className={btnPrimary} disabled={busy} onClick={accept}>{busy && <Spinner />} <CheckCircle2 className="w-4 h-4" aria-hidden /> Accept order</button>
+              <button type="button" className={`${btnOutline} text-sale`} disabled={busy} onClick={() => setShowReject(true)}><Ban className="w-4 h-4" aria-hidden /> Reject order</button>
+            </div>
+          )}
+          {o.status === "cancelled" && o.rejectionReason && (
+            <div role="status" className="border border-line rounded-lg p-3 text-steel-700">
+              <p className="font-semibold">Rejected</p>
+              <p className="mt-1 break-words">{o.rejectionReason}</p>
             </div>
           )}
           {msg && <p role="status" className="text-steel-700">{msg}</p>}
@@ -450,8 +566,88 @@ function OrderModal({ id, onClose, onChanged }: { id: string; onClose: () => voi
           <div className="flex justify-between border-t border-line pt-3 font-semibold"><span>Total (incl. {money(o.taxPaise)} tax)</span><span className="price">{money(o.totalPaise)}</span></div>
           <p className="text-steel-500">Ship to: {[o.shippingAddress.name, o.shippingAddress.phone, o.shippingAddress.line1, o.shippingAddress.line2, o.shippingAddress.city, o.shippingAddress.state, o.shippingAddress.pincode].filter(Boolean).join(", ")}</p>
           {o.notes && <p className="text-steel-500">Notes: {o.notes}</p>}
+          {(o.status === "confirmed" || o.status === "completed") && (
+            <div className="border border-line rounded-lg p-3 space-y-3">
+              <p className="font-semibold">Tracking — {MILESTONE_LABELS[data.milestone]}</p>
+              {data.deliveries.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-[11.5px] uppercase tracking-wide text-steel-500">From Odoo ({data.deliveries.length} shipment{data.deliveries.length === 1 ? "" : "s"})</p>
+                  {data.deliveries.map((dv, i) => (
+                    <p key={i} className="text-steel-700">
+                      {dv.state.replace(/_/g, " ")}{dv.doneAt ? ` · ${formatDateTime(dv.doneAt)}` : ""}
+                      {dv.trackingRef && <> · {dv.trackingUrl ? <a href={dv.trackingUrl} target="_blank" rel="noreferrer" className="underline">{dv.trackingRef}</a> : dv.trackingRef}</>}
+                    </p>
+                  ))}
+                </div>
+              )}
+              <form onSubmit={saveTracking} className="grid grid-cols-2 gap-3">
+                <label className={labelClass}>Carrier<input name="carrier" defaultValue={o.tracking?.carrier ?? ""} className={inputClass} /></label>
+                <label className={labelClass}>Tracking reference<input name="trackingRef" defaultValue={o.tracking?.ref ?? ""} className={inputClass} /></label>
+                <label className={labelClass}>Tracking URL<input name="trackingUrl" type="url" placeholder="https://" defaultValue={o.tracking?.url ?? ""} className={inputClass} /></label>
+                <label className={labelClass}>
+                  Milestone
+                  <select name="milestone" defaultValue={o.tracking?.milestone ?? ""} className={inputClass}>
+                    <option value="">— not set —</option>
+                    {MANUAL_TRACKING_MILESTONES.map((m) => <option key={m} value={m}>{MILESTONE_LABELS[m]}</option>)}
+                  </select>
+                </label>
+                <label className={labelClass}>Estimated delivery<input name="eta" type="date" defaultValue={o.tracking?.eta ?? ""} className={inputClass} /></label>
+                <label className={`${labelClass} col-span-2`}>Note<input name="note" defaultValue={o.tracking?.note ?? ""} className={inputClass} /></label>
+                <div className="col-span-2 flex items-center gap-3">
+                  <button type="submit" className={btnPrimary} disabled={trackBusy}>{trackBusy && <Spinner />} Save tracking</button>
+                  {trackMsg && <span className="text-steel-700">{trackMsg}</span>}
+                </div>
+              </form>
+            </div>
+          )}
+          {data.timeline.length > 0 && (
+            <div>
+              <p className="font-semibold mb-2">Timeline</p>
+              <ol className="space-y-2 border-l border-line pl-4">
+                {data.timeline.map((t, i) => {
+                  const detail = t.event === "order.tracking_updated" ? trackingChangeSummary(t.newValue) : null;
+                  return (
+                    <li key={i} className="relative">
+                      <span className="absolute -left-[21px] top-1 w-2 h-2 rounded-full bg-steel-400" aria-hidden />
+                      <span className="text-steel-700">{t.event.replace(/^order\./, "").replace(/_/g, " ")}</span>
+                      <span className="text-steel-500"> · {formatDateTime(t.at)} · {t.by}</span>
+                      {detail && <div className="text-steel-500 text-[12px] mt-0.5">{detail}</div>}
+                    </li>
+                  );
+                })}
+              </ol>
+            </div>
+          )}
         </div>
       )}
+      {dialog}
+      {showReject && <RejectOrderModal busy={busy} onCancel={() => setShowReject(false)} onConfirm={reject} />}
+    </Modal>
+  );
+}
+
+function RejectOrderModal({ busy, onCancel, onConfirm }: { busy: boolean; onCancel: () => void; onConfirm: (reason: string) => void }) {
+  const [reason, setReason] = useState("");
+  const trimmed = reason.trim();
+  return (
+    <Modal title="Reject this order" onClose={onCancel}>
+      <form
+        className="space-y-3 text-[13px]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (trimmed) onConfirm(trimmed);
+        }}
+      >
+        <p className="text-steel-700">This cancels the quotation in Odoo and the dealer is notified. This can't be undone from here.</p>
+        <div>
+          <label htmlFor="reject-reason" className={labelClass}>Reason (shown to the dealer)</label>
+          <textarea id="reject-reason" required maxLength={500} rows={3} className={`${inputClass} h-auto py-2`} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
+        </div>
+        <div className="flex items-center justify-end gap-3 pt-1">
+          <button type="button" className={btnOutline} onClick={onCancel} disabled={busy}>Cancel</button>
+          <button type="submit" className={`${btnPrimary} !bg-sale`} disabled={busy || !trimmed}>{busy && <Spinner />} Reject order</button>
+        </div>
+      </form>
     </Modal>
   );
 }
@@ -496,12 +692,20 @@ function ReconcilePanel() {
 }
 
 export function AllDealerOrders() {
+  const [total, setTotal] = useState<number | null>(null);
   return (
     <div className="p-6 lg:p-10 max-w-7xl">
-      <h2 className="font-display uppercase text-[15px] mb-1">Dealer orders</h2>
+      <div className="flex items-center gap-2 mb-1">
+        <h2 className="font-display uppercase text-[15px]">Dealer orders</h2>
+        {total !== null && (
+          <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] leading-5 text-center font-semibold bg-steel-100 text-steel-700" aria-label={`${total} order${total === 1 ? "" : "s"} in total`}>
+            {total}
+          </span>
+        )}
+      </div>
       <p className="text-[12.5px] text-steel-500 mb-5">Every order placed through the dealer portal. Prices are the contract-price snapshot taken at order time.</p>
       <ReconcilePanel />
-      <OrdersPanel showDealer />
+      <OrdersPanel showDealer onTotalChange={setTotal} />
     </div>
   );
 }
@@ -516,16 +720,74 @@ function summarise(v: unknown): string {
   return text.length > 160 ? `${text.slice(0, 157)}…` : text;
 }
 
+const ACTIVITY_CATEGORIES = [
+  { value: "", label: "All types" },
+  { value: "order", label: "Orders" },
+  { value: "dealer", label: "Dealer profile" },
+  { value: "branding", label: "Branding" },
+  { value: "price", label: "Pricing" },
+  { value: "access", label: "Catalogue access" },
+  { value: "team", label: "Team" },
+  { value: "invite", label: "Invites" },
+  { value: "temp_login", label: "Temporary logins" },
+  { value: "auth", label: "Authentication" },
+  { value: "offer", label: "Offers" },
+  { value: "security", label: "Security" },
+];
+
 export function DealerActivity() {
   const { detail } = useDealerDetail();
   const [page, setPage] = useState(1);
-  const { data, error, loading, reload } = useApi(() => adminDealers.audit(detail.dealer.id, page), [detail.dealer.id, page]);
+  const [category, setCategory] = useState("");
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search), 250);
+    return () => clearTimeout(t);
+  }, [search]);
+  useEffect(() => setPage(1), [category, debouncedSearch, from, to]);
+
+  const { data, error, loading, reload } = useApi(
+    () => adminDealers.audit(detail.dealer.id, { page, category: category || undefined, search: debouncedSearch || undefined, from: from || undefined, to: to || undefined }),
+    [detail.dealer.id, page, category, debouncedSearch, from, to]
+  );
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const hasFilters = !!(category || search || from || to);
+  const resetFilters = () => {
+    setCategory("");
+    setSearch("");
+    setFrom("");
+    setTo("");
+  };
   return (
     <div>
+      <div className="flex flex-wrap items-end gap-3 mb-4">
+        <div>
+          <label htmlFor="act-category" className={labelClass}>Type</label>
+          <select id="act-category" className={adminInput} value={category} onChange={(e) => setCategory(e.target.value)}>
+            {ACTIVITY_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+          </select>
+        </div>
+        <div>
+          <label htmlFor="act-from" className={labelClass}>From</label>
+          <input id="act-from" type="date" className={adminInput} value={from} onChange={(e) => setFrom(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="act-to" className={labelClass}>To</label>
+          <input id="act-to" type="date" className={adminInput} value={to} onChange={(e) => setTo(e.target.value)} />
+        </div>
+        <div className="flex-1 min-w-[180px]">
+          <label htmlFor="act-search" className={labelClass}>Search</label>
+          <input id="act-search" type="search" placeholder="Event, e.g. order.accepted" className={adminInput} value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+        {hasFilters && <button type="button" className={btnOutline} onClick={resetFilters}>Reset</button>}
+      </div>
       {loading && <PageSkeleton rows={3} />}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {!loading && data && data.rows.length === 0 && <EmptyState title="No activity yet" />}
+      {!loading && data && data.rows.length === 0 && <EmptyState title={hasFilters ? "No events match these filters" : "No activity yet"} />}
       {!loading && data && data.rows.length > 0 && (
         <>
           <div className="bg-white border border-line rounded-lg overflow-x-auto">

@@ -5,6 +5,7 @@ import { useAuth } from "../../../context/AuthContext";
 import { ApiError } from "../../../dealer/lib/transport";
 import { brandingImageUrl } from "../../../dealer/lib/media";
 import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, PageSkeleton, Spinner, useApi } from "../../../dealer/ui";
+import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { adminDealers, type DealerListRow, type DealerStatus, type PortalMode, type SortKey } from "./adminDealerApi";
 import { adminInput, ADMIN_ACCENT_STYLE, DealerStatusBadge, Modal, useAdminBase } from "./dealerAdminUi";
 
@@ -24,6 +25,7 @@ export default function DealersList() {
   const [search, setSearch] = useState("");
   const [debounced, setDebounced] = useState("");
   const [status, setStatus] = useState("");
+  const [awaitingOrder, setAwaitingOrder] = useState(false);
   const [sortBy, setSortBy] = useState<SortKey>("created");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [page, setPage] = useState(1);
@@ -37,9 +39,10 @@ export default function DealersList() {
     const t = setTimeout(() => setDebounced(search), 250);
     return () => clearTimeout(t);
   }, [search]);
-  useEffect(() => setPage(1), [debounced, status, sortBy, sortDir]);
+  useEffect(() => setPage(1), [debounced, status, awaitingOrder, sortBy, sortDir]);
 
-  const { data, error, loading, reload } = useApi(() => adminDealers.list({ search: debounced || undefined, status: status || undefined, page, pageSize: 25, sortBy, sortDir }), [debounced, status, page, sortBy, sortDir]);
+  const { data, error, loading, reload } = useApi(() => adminDealers.list({ search: debounced || undefined, status: status || undefined, awaitingOrder: awaitingOrder || undefined, page, pageSize: 25, sortBy, sortDir }), [debounced, status, awaitingOrder, page, sortBy, sortDir]);
+  useAdminPendingOrdersRealtime(true, reload);
   const security = useApi(() => adminDealers.securitySummary(), []);
   const mode = useApi(() => adminDealers.portalMode(), []);
 
@@ -139,6 +142,9 @@ export default function DealersList() {
           <option value="">All statuses</option>
           {["draft", "invited", "active", "suspended", "archived"].map((s) => <option key={s} value={s} className="capitalize">{s}</option>)}
         </select>
+        <label className="flex items-center gap-2 text-[13px] text-steel-700">
+          <input type="checkbox" checked={awaitingOrder} onChange={(e) => setAwaitingOrder(e.target.checked)} /> Awaiting decision only
+        </label>
         {selected.size > 0 && <button type="button" className={btnDanger} onClick={() => setConfirm({ bulk: true })}>Suspend {selected.size} selected</button>}
       </div>
       {notice && <p role="status" className="mb-3 text-[13px] bg-steel-50 border border-line rounded px-3 py-2">{notice}</p>}
@@ -154,7 +160,7 @@ export default function DealersList() {
                 <tr>
                   <th className="p-3 w-8"><span className="sr-only">Select</span></th>
                   <Th k="name">Dealer</Th><th className="p-3 font-medium uppercase tracking-wide">Owner email</th><Th k="status">Status</Th>
-                  <th className="p-3 font-medium uppercase tracking-wide text-right">Products</th><th className="p-3 font-medium uppercase tracking-wide">Last order</th><th className="p-3 font-medium uppercase tracking-wide">Last login</th>
+                  <th className="p-3 font-medium uppercase tracking-wide text-right">Products</th><th className="p-3 font-medium uppercase tracking-wide">Order alerts</th><th className="p-3 font-medium uppercase tracking-wide">Last login</th>
                   <th className="p-3"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -173,7 +179,15 @@ export default function DealersList() {
                       <td className="p-3 text-steel-700">{d.ownerEmail}</td>
                       <td className="p-3"><DealerStatusBadge status={d.status} /></td>
                       <td className="p-3 text-right tabular-nums">{d.assignedCount}</td>
-                      <td className="p-3 text-steel-700">{d.lastOrderAt ? formatDateTime(d.lastOrderAt) : "—"}</td>
+                      <td className="p-3">
+                        {d.pendingOrder ? (
+                          <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-sale">
+                            <span className="w-1.5 h-1.5 rounded-full bg-sale" aria-hidden /> New order — {d.pendingOrder.orderNumber} — Awaiting confirmation
+                          </span>
+                        ) : (
+                          <span className="text-[12.5px] text-steel-500">No new orders</span>
+                        )}
+                      </td>
                       <td className="p-3 text-steel-700">{d.lastLoginAt ? formatDateTime(d.lastLoginAt) : "Never"}</td>
                       <td className="p-3 text-right" onClick={(e) => e.stopPropagation()}><RowMenu dealer={d} base={base} onAction={(to) => setConfirm({ dealer: d, to })} /></td>
                     </tr>

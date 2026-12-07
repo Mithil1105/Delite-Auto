@@ -12,7 +12,9 @@
 // Protected the same way as odoo-schema (x-internal-token / INTERNAL_DIAGNOSTICS_TOKEN, fails
 // closed). Never returns secrets. Read-only (search_read/search_count only).
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
 import { getOdooConfig, odooExecuteKw, odooSearchRead } from "../_shared/odoo/client.ts";
+import { withRateLimit } from "../_shared/limit/index.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -25,7 +27,7 @@ interface CategoryRow {
   parent_id: [number, string] | false;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(withRateLimit({ name: "odoo-catalog-classify", limit: 10, windowSeconds: 600 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
 
   const requiredToken = Deno.env.get("INTERNAL_DIAGNOSTICS_TOKEN");
@@ -98,7 +100,7 @@ Deno.serve(async (req: Request) => {
   } catch (err) {
     return json({ configured: true, error: err instanceof Error ? err.message : "Classification introspection failed" }, 500);
   }
-});
+})));
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

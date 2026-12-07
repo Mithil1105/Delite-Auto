@@ -1,16 +1,19 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Clock, Printer, RotateCcw } from "lucide-react";
-import { dealerApi } from "../lib/dealerApi";
+import { dealerApi, MILESTONE_LABELS, ORDER_MILESTONES } from "../lib/dealerApi";
+import { useDealerOrderRealtime } from "../lib/realtime";
 import { ApiError } from "../lib/transport";
 import { useMe } from "../DealerShell";
 import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, money, OrderStatusBadge, PageSkeleton, Spinner, useApi } from "../ui";
 
 export function Orders() {
+  const { me } = useMe();
   const [params, setParams] = useSearchParams();
   const page = Math.max(1, Number(params.get("page")) || 1);
   const status = params.get("status") ?? "";
   const { data, error, loading, reload } = useApi(() => dealerApi.orders({ page, pageSize: 15, status: status || undefined }), [page, status]);
+  useDealerOrderRealtime(me.dealer.id, reload);
 
   return (
     <div className="max-w-5xl">
@@ -28,12 +31,15 @@ export function Orders() {
           </select>
         </label>
       </div>
-      {loading && <PageSkeleton rows={4} />}
+      {/* First load gets the full skeleton; a refetch (status/page change) keeps the existing
+          rows visible with a lightweight dimmed state instead of blanking the page. */}
+      {loading && data && <div className="h-0.5 bg-ink/70 animate-pulse mb-3" aria-hidden />}
+      {loading && !data && <PageSkeleton rows={4} />}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {!loading && data && data.rows.length === 0 && <EmptyState title="No orders found" action={<Link to="/catalog" className={btnPrimary}>Start an order</Link>}>{status ? "No orders with that status." : "Orders you place will appear here."}</EmptyState>}
-      {!loading && data && data.rows.length > 0 && (
+      {data && data.rows.length === 0 && !loading && <EmptyState title="No orders found" action={<Link to="/catalog" className={btnPrimary}>Start an order</Link>}>{status ? "No orders with that status." : "Orders you place will appear here."}</EmptyState>}
+      {data && data.rows.length > 0 && (
         <>
-          <div className="card-surface rounded-lg overflow-x-auto">
+          <div className={`card-surface rounded-lg overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`}>
             <table className="w-full text-[13.5px]">
               <thead className="text-left text-[12px] uppercase tracking-wide text-steel-500 border-b border-line">
                 <tr><th className="p-4 font-medium">Order</th><th className="p-4 font-medium">Placed</th><th className="p-4 font-medium">Status</th><th className="p-4 font-medium text-right">Total</th></tr>
@@ -43,7 +49,7 @@ export function Orders() {
                   <tr key={o.id} className="hover:bg-steel-50/60">
                     <td className="p-4"><Link to={`/orders/${o.id}`} className="font-semibold underline">{o.orderNumber}</Link>{o.poReference && <div className="text-[12px] text-steel-500">PO {o.poReference}</div>}</td>
                     <td className="p-4 text-steel-700">{formatDateTime(o.createdAt)}</td>
-                    <td className="p-4"><OrderStatusBadge status={o.status} /></td>
+                    <td className="p-4"><OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} /></td>
                     <td className="p-4 text-right price font-semibold">{money(o.totalPaise)}</td>
                   </tr>
                 ))}
@@ -69,9 +75,10 @@ export function OrderDetail() {
   const { id = "" } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const { setCartLines } = useMe();
+  const { me, setCartLines } = useMe();
   const justPlaced = (location.state as { placed?: boolean; synced?: boolean } | null)?.placed === true;
   const { data, error, loading, reload } = useApi(() => dealerApi.order(id), [id]);
+  useDealerOrderRealtime(me.dealer.id, reload);
   const [reordering, setReordering] = useState(false);
   const [reorderMsg, setReorderMsg] = useState<string | null>(null);
 
@@ -110,13 +117,19 @@ export function OrderDetail() {
               <p className="text-[13px] text-steel-500">Placed {formatDateTime(data.order.createdAt)}{data.order.poReference ? ` · PO ${data.order.poReference}` : ""}</p>
             </div>
             <div className="flex items-center gap-3">
-              <OrderStatusBadge status={data.order.status} />
+              <OrderStatusBadge status={data.order.status} rejected={!!data.order.rejectionReason} />
               <Link to={`/orders/${id}/print`} className={btnOutline}><Printer className="w-4 h-4" aria-hidden /> PDF / Print</Link>
               <button type="button" className={btnOutline} onClick={reorder} disabled={reordering}>{reordering ? <Spinner /> : <RotateCcw className="w-4 h-4" aria-hidden />} Reorder</button>
             </div>
           </div>
           {reorderMsg && <p role="status" className="mb-4 text-[13px] text-amber-800 bg-amber-50 border border-amber-200 rounded p-3">{reorderMsg} <Link to="/cart" className="underline font-semibold">View cart</Link></p>}
           {data.order.syncPending && !justPlaced && <p className="mb-4 text-[13px] inline-flex items-center gap-2 text-amber-800"><Clock className="w-4 h-4" aria-hidden /> Received — being passed to our order system.</p>}
+          {data.order.status === "cancelled" && data.order.rejectionReason && (
+            <div role="status" className="mb-5 border border-line rounded-lg p-4 text-[13.5px]">
+              <p className="font-semibold">This order couldn't be processed</p>
+              <p className="mt-1 text-steel-700">{data.order.rejectionReason}</p>
+            </div>
+          )}
 
           <div className="card-surface rounded-lg overflow-x-auto mb-5">
             <table className="w-full text-[13.5px]">
@@ -148,6 +161,57 @@ export function OrderDetail() {
               <div className="flex justify-between border-t border-line pt-2 font-semibold text-[15px]"><span>Total</span><span className="price">{money(data.order.totalPaise)}</span></div>
             </section>
           </div>
+
+          {data.order.status !== "cancelled" && (
+            <section className="card-surface rounded-lg p-5 text-[13.5px] mt-5">
+              <h2 className="font-semibold mb-3">Tracking</h2>
+              <ol className="flex flex-wrap gap-2 mb-3" aria-label="Order progress">
+                {ORDER_MILESTONES.map((m, i) => {
+                  const reached = ORDER_MILESTONES.indexOf(data.milestone) >= i;
+                  return (
+                    <li key={m} className={`text-[11.5px] font-medium px-2.5 py-1 rounded-full ${reached ? "text-white" : "bg-steel-100 text-steel-500"}`} style={reached ? { background: "var(--dealer-accent)" } : undefined}>
+                      {MILESTONE_LABELS[m]}
+                    </li>
+                  );
+                })}
+              </ol>
+              {data.order.tracking && (
+                <div className="text-steel-700 space-y-1 mb-2">
+                  {data.order.tracking.carrier && <p>Carrier: {data.order.tracking.carrier}</p>}
+                  {data.order.tracking.ref && <p>Tracking: {data.order.tracking.url ? <a href={data.order.tracking.url} target="_blank" rel="noreferrer" className="underline">{data.order.tracking.ref}</a> : data.order.tracking.ref}</p>}
+                  {data.order.tracking.eta && <p>Estimated delivery: {data.order.tracking.eta}</p>}
+                  {data.order.tracking.note && <p className="text-steel-500">{data.order.tracking.note}</p>}
+                </div>
+              )}
+              {data.deliveries.length > 0 && (
+                <div className="space-y-1">
+                  <p className="text-[11.5px] uppercase tracking-wide text-steel-500">{data.deliveries.length > 1 ? "Shipments" : "From our order system"}</p>
+                  {data.deliveries.map((dv, i) => (
+                    <p key={i} className="text-steel-500 capitalize">
+                      {data.deliveries.length > 1 ? `Shipment ${i + 1}: ` : ""}{dv.state.replace(/_/g, " ")}
+                      {dv.doneAt && ` · ${formatDateTime(dv.doneAt)}`}
+                      {dv.trackingRef && <> · {dv.trackingUrl ? <a href={dv.trackingUrl} target="_blank" rel="noreferrer" className="underline">{dv.trackingRef}</a> : dv.trackingRef}</>}
+                    </p>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+
+          {data.timeline.length > 0 && (
+            <section className="card-surface rounded-lg p-5 text-[13.5px] mt-5">
+              <h2 className="font-semibold mb-3">Order timeline</h2>
+              <ol className="space-y-2 border-l border-line pl-4">
+                {data.timeline.map((t, i) => (
+                  <li key={i} className="relative">
+                    <span className="absolute -left-[21px] top-1 w-2 h-2 rounded-full bg-[var(--dealer-accent)]" aria-hidden />
+                    <span className="text-steel-700 capitalize">{t.event.replace(/^order\./, "").replace(/_/g, " ")}</span>
+                    <span className="text-steel-500"> · {formatDateTime(t.at)}</span>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
         </>
       )}
     </div>

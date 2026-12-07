@@ -9,6 +9,7 @@
 import { odooFieldsGet, odooSearchRead, type OdooConfig } from "./client.ts";
 import {
   getCategoryNameMap,
+  isCategoryNameMapWarm,
   normalizeProduct,
   normalizeVariant,
   splitFitmentAndAttributes,
@@ -203,8 +204,14 @@ export async function normalizeTemplates(
   // load (see Documentations MD/odoo-supabase-edge-functions.md and odoo-schema's own history of
   // the same issue). Each call here is already batched across the whole page/product, so this is
   // a handful of sequential round trips, not N+1.
+  //
+  // The guard sleep only exists to space out REAL Odoo round trips. getCategoryNameMap has its
+  // own 5-minute in-isolate cache (see catalog.ts) — on a cache hit there's no Odoo call to space
+  // out, so skip the sleep (perf pass: saves 150ms on every warm-isolate request, which is most
+  // of them in steady traffic).
+  const categoryCacheWasWarm = isCategoryNameMapWarm();
   const categoryNameById = await getCategoryNameMap(config);
-  await sleep(150);
+  if (!categoryCacheWasWarm) await sleep(150);
   const variantsByTemplate = await fetchVariantsByTemplateId(config, allVariantIds);
   await sleep(150);
   const attrValuesByTemplate = await fetchTemplateAttributeValuesByTemplateId(config, templateIds);

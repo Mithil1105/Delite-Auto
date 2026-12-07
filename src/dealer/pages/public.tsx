@@ -1,7 +1,9 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, Headset, LockKeyhole, Tags } from "lucide-react";
+import { useCaptcha } from "../../components/auth/useCaptcha";
 import { site } from "../../data/site";
+import { passwordProblem } from "../../lib/passwordPolicy";
 import { useDealerAuth } from "../DealerAuth";
 import { brandingImageUrl } from "../lib/media";
 import { usePortalBrand } from "../lib/portalBrand";
@@ -176,6 +178,8 @@ export function Login() {
     return () => clearInterval(t);
   }, [locked]);
 
+  const captcha = useCaptcha();
+
   if (ready && signedIn) return <Navigate to={returnTo} replace />;
 
   const submit = async (e: FormEvent) => {
@@ -183,7 +187,8 @@ export function Login() {
     if (locked) return;
     setError(null);
     setBusy(true);
-    const res = trap ? { error: "Invalid email or password" } : await signIn(email, password);
+    const res = trap ? { error: "Invalid email or password" } : await signIn(email, password, captcha.token);
+    captcha.reset();
     setBusy(false);
     if (res.error) {
       const fails = throttle.fails + 1;
@@ -219,7 +224,8 @@ export function Login() {
           </div>
           {error && !locked && <p role="alert" className="text-[13px] text-sale">{error}</p>}
           {locked && <p role="alert" className="text-[13px] text-sale">Too many attempts. Please wait {Math.ceil((throttle.until - now) / 1000)} seconds, or use “Forgot your password?”.</p>}
-          <button type="submit" disabled={busy || locked || !email || !password} className={`${btnPrimary} w-full`}>
+          {captcha.widget}
+          <button type="submit" disabled={busy || locked || !email || !password || !captcha.ready} className={`${btnPrimary} w-full`}>
             {busy && <Spinner />} Sign in
           </button>
           <p className="text-center text-[13px]"><Link to="/forgot-password" className="underline text-steel-700">Forgot your password?</Link></p>
@@ -234,10 +240,12 @@ export function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const captcha = useCaptcha();
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    await requestReset(email);
+    await requestReset(email, captcha.token);
+    captcha.reset();
     setBusy(false);
     setSent(true);
   };
@@ -253,20 +261,14 @@ export function ForgotPassword() {
               <label htmlFor="fp-email" className={labelClass}>Email</label>
               <input id="fp-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
             </div>
-            <button type="submit" disabled={busy || !email} className={`${btnPrimary} w-full`}>{busy && <Spinner />} Send reset link</button>
+            {captcha.widget}
+            <button type="submit" disabled={busy || !email || !captcha.ready} className={`${btnPrimary} w-full`}>{busy && <Spinner />} Send reset link</button>
           </form>
         )}
         <p className="mt-4 text-[13px]"><Link to="/login" className="underline">Back to sign in</Link></p>
       </div>
     </PublicFrame>
   );
-}
-
-/** Secure password policy (spec §10): 10+ characters with at least one letter and one number. */
-export function passwordProblem(pw: string): string | null {
-  if (pw.length < 10) return "Use at least 10 characters.";
-  if (!/[A-Za-z]/.test(pw) || !/\d/.test(pw)) return "Include at least one letter and one number.";
-  return null;
 }
 
 /** Landing page of the single-use invite / reset link: Supabase establishes a session from the link,
@@ -291,6 +293,7 @@ export function SetPassword({ mode }: { mode: "invite" | "reset" | "change" }) {
     const res = await setPassword(pw);
     setBusy(false);
     if (res.error) return setError(res.error);
+    if (res.signedOut) return navigate("/login", { replace: true });
     if (mode === "reset") {
       await signOut();
       navigate("/login", { replace: true });

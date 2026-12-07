@@ -1,3 +1,4 @@
+import { uploadMedia } from "../../lib/uploadMedia";
 import { useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Star, Upload, X } from "lucide-react";
@@ -129,9 +130,8 @@ export function ReviewsSection({ odooTemplateId }: { odooTemplateId?: number }) 
 
     const photoPaths: string[] = [];
     for (const file of photos) {
-      const path = `${user.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      const { error: uploadError } = await supabase.storage.from("review-media").upload(path, file, { contentType: file.type });
-      if (uploadError) {
+      const path = await uploadMedia("review-media", file);
+      if (!path) {
         setSubmitting(false);
         setError(t("reviews.photoUploadFailed"));
         return;

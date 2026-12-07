@@ -1,11 +1,20 @@
 import { callApi } from "../../../dealer/lib/transport";
-import type { Address, CatalogPage, OrderItem } from "../../../dealer/lib/dealerApi";
+import type { Address, CatalogPage, OrderItem, DeliveryInfo, OrderMilestone, OrderTimelineEvent } from "../../../dealer/lib/dealerApi";
+
+export type { DeliveryInfo, OrderMilestone, OrderTimelineEvent };
+export { MANUAL_TRACKING_MILESTONES, MILESTONE_LABELS } from "../../../dealer/lib/dealerApi";
 
 // Response shapes of the `admin-dealers` function (supabase/functions/_shared/dealer/engine.ts).
 
 export type DealerStatus = "draft" | "invited" | "active" | "suspended" | "archived";
 export type TaxBasis = "exclusive" | "inclusive";
 export type PortalMode = "off" | "pilot" | "on";
+
+export interface PendingOrderSummary {
+  id: string;
+  orderNumber: string;
+  status: "pending_sync" | "quotation" | "confirmed" | "completed" | "cancelled";
+}
 
 export interface DealerListRow {
   id: string;
@@ -21,6 +30,7 @@ export interface DealerListRow {
   lastOrderAt: string | null;
   lastLoginAt: string | null;
   updatedAt: string;
+  pendingOrder: PendingOrderSummary | null;
 }
 
 export type SortKey = "name" | "status" | "code" | "created" | "updated";
@@ -46,6 +56,9 @@ export interface DealerRecord {
   credit_limit_paise: number | null;
   is_pilot: boolean;
   portal_slug: string | null;
+  support_name?: string | null;
+  support_email?: string | null;
+  support_phone?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -171,11 +184,14 @@ export interface AdminOrderRow {
   createdAt: string;
   dealerId: string;
   dealerName: string;
+  dealerCode: string | null;
   lastSyncError: string | null;
   retryCount: number;
   syncPending: boolean;
   shippingAddress: Address;
   notes: string | null;
+  rejectionReason: string | null;
+  tracking: { carrier: string | null; ref: string | null; url: string | null; milestone: OrderMilestone | null; eta: string | null; note: string | null; updatedAt: string | null } | null;
 }
 
 export interface AuditEntry {
@@ -208,7 +224,7 @@ export interface ManagerView {
 const a = <T>(action: string, payload: Record<string, unknown> = {}) => callApi<T>("admin-dealers", action, payload);
 
 export const adminDealers = {
-  list: (p: { search?: string; status?: string; page?: number; pageSize?: number; sortBy?: SortKey; sortDir?: "asc" | "desc" }) => a<{ rows: DealerListRow[]; total: number; page: number; pageSize: number }>("dealers.list", p),
+  list: (p: { search?: string; status?: string; page?: number; pageSize?: number; sortBy?: SortKey; sortDir?: "asc" | "desc"; awaitingOrder?: boolean }) => a<{ rows: DealerListRow[]; total: number; page: number; pageSize: number }>("dealers.list", p),
   get: (id: string) => a<DealerDetailData>("dealers.get", { id }),
   create: (p: Record<string, unknown>) => a<{ dealer: DealerRecord }>("dealers.create", p),
   update: (p: Record<string, unknown>) => a<{ dealer: DealerRecord; terms: Terms }>("dealers.update", p),
@@ -244,10 +260,16 @@ export const adminDealers = {
   previewCatalog: (dealerId: string, q?: string) => a<{ preview: true; dealer: { displayName: string }; branding: BrandingRecord | null; catalog: CatalogPage }>("preview.catalog", { dealerId, q }),
 
   orders: (p: { dealerId?: string; status?: string; page?: number; pageSize?: number }) => a<{ rows: AdminOrderRow[]; total: number; page: number; pageSize: number }>("orders.list", p),
-  order: (id: string) => a<{ order: AdminOrderRow; items: OrderItem[] }>("orders.get", { id }),
+  order: (id: string) => a<{ order: AdminOrderRow; items: OrderItem[]; deliveries: DeliveryInfo[]; milestone: OrderMilestone; timeline: OrderTimelineEvent[] }>("orders.get", { id }),
   retrySync: (id: string) => a<{ synced: boolean }>("orders.retrySync", { id }),
+  acceptOrder: (id: string) => a<{ order: AdminOrderRow }>("orders.accept", { id }),
+  rejectOrder: (id: string, reason: string) => a<{ order: AdminOrderRow }>("orders.reject", { id, reason }),
+  updateTracking: (id: string, p: { carrier?: string; trackingRef?: string; trackingUrl?: string; milestone?: string; eta?: string; note?: string }) =>
+    a<{ order: AdminOrderRow; milestone: OrderMilestone }>("orders.trackingUpdate", { id, ...p }),
   reconcile: () => a<ReconcileReport>("orders.reconcile"),
-  audit: (dealerId: string, page = 1) => a<{ rows: AuditEntry[]; total: number; page: number; pageSize: number }>("audit.list", { dealerId, page }),
+  pendingCount: () => a<{ count: number }>("orders.pendingCount"),
+  audit: (dealerId: string, p: { page?: number; category?: string; search?: string; from?: string; to?: string } = {}) =>
+    a<{ rows: AuditEntry[]; total: number; page: number; pageSize: number }>("audit.list", { dealerId, page: p.page ?? 1, category: p.category, search: p.search, from: p.from, to: p.to }),
 
   securitySummary: () => a<{ sinceHours: number; denied: number; crossTenant: number; alert: boolean }>("security.summary"),
   portalMode: () => a<{ mode: PortalMode }>("portal.getMode"),

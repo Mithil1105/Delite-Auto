@@ -12,6 +12,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { getOdooConfig, odooSearchRead } from "../_shared/odoo/client.ts";
+import { withRateLimit } from "../_shared/limit/index.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -26,7 +27,7 @@ interface SubmitReviewBody {
   photoPaths?: string[];
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withRateLimit({ name: "submit-review", limit: 10, windowSeconds: 600 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -102,7 +103,7 @@ Deno.serve(async (req: Request) => {
   }
 
   return json({ ok: true, verifiedPurchase });
-});
+}));
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });

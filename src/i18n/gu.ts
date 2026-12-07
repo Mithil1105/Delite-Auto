@@ -469,6 +469,7 @@ export const gu: Translations = {
     signOut: "સાઇન આઉટ કરો",
     noAccount: "ખાતું નથી?",
     haveAccount: "પહેલેથી ખાતું છે?",
+    passwordPolicy: "ઓછામાં ઓછા 10 અક્ષર રાખો, જેમાં એક અક્ષર અને એક અંક હોય.",
     passwordMismatch: "પાસવર્ડ મેળ ખાતા નથી.",
     notConfigured: "ખાતાં હજુ સેટ કરેલાં નથી.",
     checkEmailTitle: "તમારો ઈમેલ તપાસો",

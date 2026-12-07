@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createDealerEngine, type AdminActor, type DealerSession } from "./engine.ts";
 import { DealerError } from "./errors.ts";
-import { FakeAuth, FakeOdoo, MemoryRepo, RecordingNotifier } from "./memory.ts";
+import { FakeAuth, FakeOdoo, MemoryRepo, RecordingNotifier, RecordingRealtime } from "./memory.ts";
 
 const OWNER: AdminActor = { id: "11111111-1111-4111-8111-111111111111", role: "owner" };
 const SUPPORT: AdminActor = { id: "22222222-2222-4222-8222-222222222222", role: "support" };
@@ -16,6 +16,7 @@ let repo: MemoryRepo;
 let odoo: FakeOdoo;
 let auth: FakeAuth;
 let notifier: RecordingNotifier;
+let realtime: RecordingRealtime;
 let engine: ReturnType<typeof createDealerEngine>;
 
 const admin = <T = any>(action: string, payload: Record<string, unknown> = {}, actor: AdminActor = OWNER) => engine.callAdmin(actor, action, payload) as Promise<T>;
@@ -35,8 +36,9 @@ beforeEach(() => {
   odoo = new FakeOdoo();
   auth = new FakeAuth();
   notifier = new RecordingNotifier();
+  realtime = new RecordingRealtime();
   let seed = 0.12;
-  engine = createDealerEngine({ repo, odoo, auth, notifier, now: () => clock, random: () => (seed = (seed * 7.3) % 1) });
+  engine = createDealerEngine({ repo, odoo, auth, notifier, realtime, now: () => clock, random: () => (seed = (seed * 7.3) % 1) });
 });
 
 async function createDealer(name: string, email: string) {
@@ -611,5 +613,289 @@ describe("Phase 4 — reorder", () => {
     const cart = (await call(s, "cart.get")).quote;
     expect(cart.lines).toHaveLength(1);
     expect(cart.lines[0]).toMatchObject({ variantId: 1011, quantity: 2, unitPricePaise: 390000, priceChanged: false });
+  });
+});
+
+describe("Phase 5 — admin accept/reject dealer orders", () => {
+  async function syncedOrder(key = "order-key-accept-0000001") {
+    const email = `owner-${key}@apex.test`;
+    const d = await setupPricedDealer("Apex Motors", email, [[1011, 380000]]);
+    const s = await activate(d.id, email);
+    await call(s, "cart.setItem", { variantId: 1011, quantity: 1 });
+    const { quote } = await call(s, "cart.get");
+    const placed = await call(s, "orders.place", { idempotencyKey: key, acceptedFingerprint: quote.fingerprint, shippingAddress: ADDRESS });
+    expect(placed.order.status).toBe("quotation"); // already synced — a fresh quotation, ready to decide
+    return { d, s, orderId: placed.order.id as string };
+  }
+
+  it("accept confirms the Odoo quotation and moves the portal status to confirmed, audited", async () => {
+    const { orderId } = await syncedOrder();
+    const res = await admin("orders.accept", { id: orderId });
+    expect(res.order.status).toBe("confirmed");
+    expect(odoo.quotations[0].state).toBe("sale");
+    const log = (await admin("audit.list", { dealerId: repo.state.orders[0].dealer_id })).rows;
+    const entry = log.find((r: any) => r.event === "order.accepted");
+    expect(entry).toMatchObject({ actorType: "admin", entity: "order", entityId: orderId });
+    expect(entry.oldValue).toMatchObject({ status: "quotation" });
+    expect(entry.newValue).toMatchObject({ status: "confirmed" });
+    expect(notifier.decisions).toEqual([{ orderNumber: repo.state.orders[0].order_number, dealer: "Apex Motors", decision: "accepted", reason: undefined }]);
+  });
+
+  it("reject requires a reason, cancels the Odoo quotation and records it on the order and the audit log", async () => {
+    const { s, orderId } = await syncedOrder("order-key-reject-0000001");
+    await expectCode(admin("orders.reject", { id: orderId }), "VALIDATION"); // no reason
+    await expectCode(admin("orders.reject", { id: orderId, reason: "" }), "VALIDATION"); // blank reason
+    const res = await admin("orders.reject", { id: orderId, reason: "Out of stock at the warehouse" });
+    expect(res.order.status).toBe("cancelled");
+    expect(res.order.rejectionReason).toBe("Out of stock at the warehouse");
+    expect(odoo.quotations[0].state).toBe("cancel");
+    const log = (await admin("audit.list", { dealerId: repo.state.orders[0].dealer_id })).rows;
+    const entry = log.find((r: any) => r.event === "order.rejected");
+    expect(entry.newValue).toMatchObject({ status: "cancelled", reason: "Out of stock at the warehouse" });
+    expect(notifier.decisions).toEqual([{ orderNumber: repo.state.orders[0].order_number, dealer: "Apex Motors", decision: "rejected", reason: "Out of stock at the warehouse" }]);
+    // The dealer sees the same reason on their own order read.
+    expect((await call(s, "orders.get", { id: orderId })).order.rejectionReason).toBe("Out of stock at the warehouse");
+  });
+
+  it("only a quotation can be accepted or rejected — not pending_sync, confirmed, completed or already-cancelled", async () => {
+    const { orderId: pendingId } = await (async () => {
+      const d = await setupPricedDealer("Beta Autos", "owner@beta.test", [[1011, 380000]]);
+      const s = await activate(d.id, "owner@beta.test");
+      await call(s, "cart.setItem", { variantId: 1011, quantity: 1 });
+      const { quote } = await call(s, "cart.get");
+      const realCreate = odoo.createQuotation.bind(odoo);
+      odoo.createQuotation = async () => {
+        throw new Error("Odoo request failed: HTTP 503");
+      };
+      const placed = await call(s, "orders.place", { idempotencyKey: "order-key-pending-0000001", acceptedFingerprint: quote.fingerprint, shippingAddress: ADDRESS });
+      odoo.createQuotation = realCreate;
+      expect(placed.order.status).toBe("pending_sync");
+      return { orderId: placed.order.id as string };
+    })();
+    await expectCode(admin("orders.accept", { id: pendingId }), "CONFLICT"); // never synced to Odoo yet
+    await expectCode(admin("orders.reject", { id: pendingId, reason: "x" }), "CONFLICT");
+
+    const { orderId: confirmedId } = await syncedOrder("order-key-confirmed-0000001");
+    await admin("orders.accept", { id: confirmedId });
+    await expectCode(admin("orders.accept", { id: confirmedId }), "CONFLICT"); // already confirmed
+    await expectCode(admin("orders.reject", { id: confirmedId, reason: "x" }), "CONFLICT");
+
+    const { orderId: cancelledId } = await syncedOrder("order-key-cancelled-0000001");
+    await admin("orders.reject", { id: cancelledId, reason: "Price mismatch" });
+    await expectCode(admin("orders.reject", { id: cancelledId, reason: "y" }), "CONFLICT"); // already rejected
+    await expectCode(admin("orders.accept", { id: cancelledId }), "CONFLICT");
+  });
+
+  it("an Odoo failure on accept/reject leaves the order exactly as it was", async () => {
+    const { orderId } = await syncedOrder("order-key-odoofail-0000001");
+    odoo.down = true;
+    await expectCode(admin("orders.accept", { id: orderId }), "ODOO_UNAVAILABLE");
+    expect(repo.state.orders[0].status).toBe("quotation");
+    await expectCode(admin("orders.reject", { id: orderId, reason: "x" }), "ODOO_UNAVAILABLE");
+    expect(repo.state.orders[0].status).toBe("quotation");
+    expect(repo.state.orders[0].rejection_reason).toBeNull();
+    odoo.down = false;
+    const res = await admin("orders.accept", { id: orderId }); // recovers once Odoo is back
+    expect(res.order.status).toBe("confirmed");
+  });
+
+  it("a duplicate/concurrent accept on the same order is rejected, not double-applied", async () => {
+    const { orderId } = await syncedOrder("order-key-dupe-0000001");
+    const [first, second] = await Promise.allSettled([admin("orders.accept", { id: orderId }), admin("orders.accept", { id: orderId })]);
+    const results = [first, second];
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1); // exactly one winner
+    const loser = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+    expect(loser.reason).toBeInstanceOf(DealerError);
+    expect(loser.reason.code).toBe("CONFLICT");
+    expect(repo.state.orders[0].status).toBe("confirmed"); // net state is still correct
+    const log = (await admin("audit.list", { dealerId: repo.state.orders[0].dealer_id })).rows;
+    expect(log.filter((r: any) => r.event === "order.accepted")).toHaveLength(1); // only one write landed
+  });
+
+  it("permissions: support can view orders but not decide them; a dealer cannot call the admin action at all", async () => {
+    const { orderId } = await syncedOrder("order-key-perm-0000001");
+    expect((await admin("orders.get", { id: orderId }, SUPPORT)).order.status).toBe("quotation");
+    await expectCode(admin("orders.accept", { id: orderId }, SUPPORT), "FORBIDDEN");
+    await expectCode(admin("orders.reject", { id: orderId, reason: "x" }, SUPPORT), "FORBIDDEN");
+    expect(repo.state.orders[0].status).toBe("quotation"); // nothing changed
+  });
+});
+
+describe("Phase 6 — order tracking, dealer notifications, realtime signals", () => {
+  async function syncedOrder(key: string) {
+    const email = `owner-${key}@apex.test`;
+    const d = await setupPricedDealer("Apex Motors", email, [[1011, 380000]]);
+    const s = await activate(d.id, email);
+    await call(s, "cart.setItem", { variantId: 1011, quantity: 1 });
+    const { quote } = await call(s, "cart.get");
+    const placed = await call(s, "orders.place", { idempotencyKey: key, acceptedFingerprint: quote.fingerprint, shippingAddress: ADDRESS });
+    return { d, s, email, orderId: placed.order.id as string };
+  }
+
+  it("orders.get exposes a dealer-safe timeline (admin sees the same + internal events) and delivery only once there's a real Odoo picking", async () => {
+    const { s, orderId } = await syncedOrder("order-key-track-0000001");
+    await admin("orders.accept", { id: orderId });
+
+    const adminView = await admin("orders.get", { id: orderId });
+    expect(adminView.deliveries).toEqual([]); // no stock.picking yet — never fabricated
+    expect(adminView.milestone).toBe("confirmed");
+    const events = adminView.timeline.map((t: any) => t.event);
+    expect(events).toEqual(["order.placed", "order.synced", "order.accepted"]);
+
+    const dealerView = await call(s, "orders.get", { id: orderId });
+    expect(dealerView.timeline.map((t: any) => t.event)).toEqual(["order.placed", "order.synced", "order.accepted"]);
+    expect(dealerView.deliveries).toEqual([]);
+
+    // A real stock.picking appears once Odoo has one — surfaced verbatim, never guessed.
+    const saleOrderId = odoo.quotations[0].id;
+    odoo.deliveries.set(saleOrderId, [{ state: "assigned", doneAt: null, trackingRef: "TRK-9001", trackingUrl: "https://track.test/TRK-9001" }]);
+    const withDelivery = await call(s, "orders.get", { id: orderId });
+    expect(withDelivery.deliveries).toEqual([{ state: "assigned", doneAt: null, trackingRef: "TRK-9001", trackingUrl: "https://track.test/TRK-9001" }]);
+    // Odoo "assigned" only means stock was reserved (Odoo's own "Ready") — not a human confirming the
+    // order was packed, so the milestone stays at "confirmed" until an admin says otherwise or Odoo
+    // actually ships it.
+    expect(withDelivery.milestone).toBe("confirmed");
+  });
+
+  it("a dealer's timeline never includes internal sync-failure text or security events", async () => {
+    const { s, d, orderId } = await syncedOrder("order-key-track-0000002");
+    await repo.appendAudit({ dealer_id: d.id, actor_type: "system", actor_id: null, event_type: "order.sync_failed", entity: "order", entity_id: orderId, old_value: null, new_value: { error: "Odoo credentials rejected — do not leak" }, request_id: null });
+    await repo.appendAudit({ dealer_id: d.id, actor_type: "system", actor_id: null, event_type: "security.denied", entity: "order", entity_id: orderId, old_value: null, new_value: { reason: "internal" }, request_id: null });
+    const dealerView = await call(s, "orders.get", { id: orderId });
+    expect(dealerView.timeline.some((t: any) => t.event === "order.sync_failed" || t.event === "security.denied")).toBe(false);
+    const adminView = await admin("orders.get", { id: orderId });
+    expect(adminView.timeline.some((t: any) => t.event === "order.sync_failed")).toBe(true); // admins DO see it
+  });
+
+  it("notifications.list surfaces accept/reject/status events with unread based on notifications_seen_before; markSeen clears unread", async () => {
+    const { s, email, orderId } = await syncedOrder("order-key-notif-0000001");
+    await admin("orders.accept", { id: orderId });
+
+    const before = await call(s, "notifications.list");
+    expect(before.items).toHaveLength(1);
+    expect(before.items[0]).toMatchObject({ event: "order.accepted", orderId, unread: true });
+
+    await call(s, "notifications.markSeen");
+    // A fresh request re-resolves the session from the DB — the in-memory `s` is a per-request snapshot.
+    const s2 = await asDealer(auth.users.get(email)!);
+    const after = await call(s2, "notifications.list");
+    expect(after.items[0].unread).toBe(false);
+  });
+
+  it("orders.pendingCount and the dealers.list awaitingOrder filter both use the same definition: status = quotation", async () => {
+    const a = await syncedOrder("order-key-pending-count-a");
+    const b = await setupPricedDealer("Beta Autos", "owner-pc-b@beta.test", [[1011, 380000]]);
+
+    expect((await admin("orders.pendingCount")).count).toBe(1); // only Apex has a quotation awaiting decision
+
+    const awaiting = await admin("dealers.list", { awaitingOrder: true });
+    expect(awaiting.rows.map((r: any) => r.id)).toEqual([a.d.id]);
+    expect(awaiting.rows[0].pendingOrder).toMatchObject({ orderNumber: (await admin("orders.get", { id: a.orderId })).order.orderNumber, status: "quotation" });
+
+    const all = await admin("dealers.list", {});
+    expect(all.rows.map((r: any) => r.id).sort()).toEqual([a.d.id, b.id].sort());
+
+    await admin("orders.accept", { id: a.orderId });
+    expect((await admin("orders.pendingCount")).count).toBe(0);
+    expect((await admin("dealers.list", { awaitingOrder: true })).rows).toHaveLength(0);
+  });
+
+  it("audit.list filters by category, free-text search and a date range, independent of each other", async () => {
+    const { d, orderId } = await syncedOrder("order-key-audit-filter-0000001");
+    await admin("orders.accept", { id: orderId });
+
+    const byCategory = await admin("audit.list", { dealerId: d.id, category: "order" });
+    expect(byCategory.rows.every((r: any) => r.event.startsWith("order."))).toBe(true);
+    expect(byCategory.rows.some((r: any) => r.event === "dealer.created")).toBe(false);
+
+    const bySearch = await admin("audit.list", { dealerId: d.id, search: "accepted" });
+    expect(bySearch.rows.map((r: any) => r.event)).toEqual(["order.accepted"]);
+
+    const futureOnly = await admin("audit.list", { dealerId: d.id, from: "2099-01-01" });
+    expect(futureOnly.rows).toHaveLength(0);
+
+    const unfiltered = await admin("audit.list", { dealerId: d.id });
+    // A bare "to" date (no time) is inclusive of the whole day — everything happened "today" in test time.
+    const sameDay = await admin("audit.list", { dealerId: d.id, from: "2026-10-28", to: "2026-10-28" });
+    expect(sameDay.total).toBe(unfiltered.total);
+    const beforeToday = await admin("audit.list", { dealerId: d.id, to: "2026-10-27" });
+    expect(beforeToday.rows).toHaveLength(0);
+  });
+
+  it("publishes realtime signals on accept/reject (dealer channel + admin recount) and on a dealer placing an order that syncs straight to quotation", async () => {
+    const { d, orderId } = await syncedOrder("order-key-rt-0000001");
+    // Placing a synced order already told admins to recount.
+    expect(realtime.published).toEqual(expect.arrayContaining([{ channel: "admin-dealer-orders", event: "pending_count_changed", payload: {} }]));
+    realtime.published = [];
+
+    await admin("orders.accept", { id: orderId });
+    expect(realtime.published).toEqual(expect.arrayContaining([
+      { channel: `dealer-orders:${d.id}`, event: "order_updated", payload: { orderId, status: "confirmed", cause: "accepted" } },
+      { channel: "admin-dealer-orders", event: "pending_count_changed", payload: {} },
+    ]));
+
+    const { d: d2, orderId: orderId2 } = await syncedOrder("order-key-rt-0000002");
+    realtime.published = [];
+    await admin("orders.reject", { id: orderId2, reason: "Out of stock" });
+    expect(realtime.published).toEqual(expect.arrayContaining([
+      { channel: `dealer-orders:${d2.id}`, event: "order_updated", payload: { orderId: orderId2, status: "cancelled", cause: "rejected" } },
+      { channel: "admin-dealer-orders", event: "pending_count_changed", payload: {} },
+    ]));
+  });
+
+  it("getDelivery returns every shipment, not just the furthest-along one — partial deliveries are never collapsed", async () => {
+    const { orderId } = await syncedOrder("order-key-partial-0000001");
+    await admin("orders.accept", { id: orderId });
+    const saleOrderId = odoo.quotations[0].id;
+    odoo.deliveries.set(saleOrderId, [
+      { state: "done", doneAt: "2026-10-29T00:00:00Z", trackingRef: "TRK-1", trackingUrl: "https://track.test/TRK-1" },
+      { state: "confirmed", doneAt: null, trackingRef: null, trackingUrl: null },
+    ]);
+    const view = await admin("orders.get", { id: orderId });
+    expect(view.deliveries).toHaveLength(2);
+    expect(view.deliveries.map((d: any) => d.state)).toEqual(["done", "confirmed"]);
+    // One shipment done, one still confirmed-not-shipped — the system never claims the whole order shipped.
+    expect(view.milestone).toBe("processing");
+  });
+
+  it("an all-done picking maps to shipped, never a fabricated delivered — Odoo's 'done' only means goods left the warehouse", async () => {
+    const { orderId } = await syncedOrder("order-key-shipped-0000001");
+    await admin("orders.accept", { id: orderId });
+    const saleOrderId = odoo.quotations[0].id;
+    odoo.deliveries.set(saleOrderId, [{ state: "done", doneAt: "2026-10-29T00:00:00Z", trackingRef: "TRK-2", trackingUrl: null }]);
+    expect((await admin("orders.get", { id: orderId })).milestone).toBe("shipped");
+  });
+
+  describe("manual admin tracking (spec: admin sets tracking, dealer sees it live)", () => {
+    it("an admin sets carrier/ref/milestone/eta/note; the dealer sees it at once, audited, pushed over the dealer realtime channel", async () => {
+      const { s, d, orderId } = await syncedOrder("order-key-manual-0000001");
+      await admin("orders.accept", { id: orderId });
+      realtime.published = [];
+
+      const res = await admin("orders.trackingUpdate", { id: orderId, carrier: "BlueDart", trackingRef: "BD-123", trackingUrl: "https://bluedart.test/BD-123", milestone: "shipped", eta: "2026-11-05", note: "Left warehouse" });
+      expect(res.order.tracking).toMatchObject({ carrier: "BlueDart", ref: "BD-123", url: "https://bluedart.test/BD-123", milestone: "shipped", eta: "2026-11-05", note: "Left warehouse" });
+      expect(res.milestone).toBe("shipped"); // manual milestone wins over any Odoo-derived state
+
+      const dealerView = await call(s, "orders.get", { id: orderId });
+      expect(dealerView.order.tracking).toMatchObject({ carrier: "BlueDart", ref: "BD-123" });
+      expect(dealerView.milestone).toBe("shipped");
+      expect(dealerView.timeline.map((t: any) => t.event)).toContain("order.tracking_updated"); // dealer-safe event
+
+      const log = (await admin("audit.list", { dealerId: d.id })).rows;
+      expect(log.find((r: any) => r.event === "order.tracking_updated")).toMatchObject({ actorType: "admin", entity: "order", entityId: orderId });
+
+      expect(realtime.published).toEqual(expect.arrayContaining([{ channel: `dealer-orders:${d.id}`, event: "order_updated", payload: { orderId, status: "confirmed" } }]));
+    });
+
+    it("tracking can only be set once an order is confirmed, rejects an unknown milestone, and is admin-scoped like every other order action", async () => {
+      const { orderId: quotationId } = await syncedOrder("order-key-manual-0000002"); // still a quotation, not confirmed
+      await expectCode(admin("orders.trackingUpdate", { id: quotationId, carrier: "X" }), "CONFLICT");
+
+      const { orderId } = await syncedOrder("order-key-manual-0000003");
+      await admin("orders.accept", { id: orderId });
+      await expectCode(admin("orders.trackingUpdate", { id: orderId, milestone: "awaiting_confirmation" }), "VALIDATION"); // not a manually-settable milestone
+      await expectCode(admin("orders.trackingUpdate", { id: orderId, trackingUrl: "not-a-url" }), "VALIDATION");
+      await expectCode(admin("orders.trackingUpdate", { id: orderId, carrier: "X" }, SUPPORT), "FORBIDDEN"); // support can view, not decide/edit
+    });
   });
 });

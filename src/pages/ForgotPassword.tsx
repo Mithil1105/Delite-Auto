@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../i18n/LanguageContext";
+import { useCaptcha } from "../components/auth/useCaptcha";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -17,11 +18,13 @@ export default function ForgotPassword() {
   const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const captcha = useCaptcha();
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
-    const { error: reqError } = await requestPasswordReset(email);
+    const { error: reqError } = await requestPasswordReset(email, captcha.token);
+    captcha.reset();
     setSubmitting(false);
     if (reqError) {
       setError(t("auth.notConfigured"));
@@ -44,7 +47,8 @@ export default function ForgotPassword() {
             <input id="forgot-email" required type="email" autoComplete="email" className={inputClass} value={email} onChange={(e) => setEmail(e.target.value)} />
           </div>
           {error && <p className="text-[13px] text-sale">{error}</p>}
-          <button type="submit" disabled={submitting || !configured} className="btn-primary justify-center disabled:opacity-50 disabled:pointer-events-none">
+          {captcha.widget}
+          <button type="submit" disabled={submitting || !configured || !captcha.ready} className="btn-primary justify-center disabled:opacity-50 disabled:pointer-events-none">
             {submitting ? t("auth.forgotPasswordSending") : t("auth.forgotPasswordCta")}
           </button>
         </form>

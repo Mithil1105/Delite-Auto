@@ -9,7 +9,7 @@ import { PageSkeleton } from "./ui";
 
 const Dashboard = lazy(() => import("./pages/Dashboard"));
 const Catalog = lazy(() => import("./pages/Catalog").then((m) => ({ default: m.Catalog })));
-const ProductDetail = lazy(() => import("./pages/Catalog").then((m) => ({ default: m.ProductDetail })));
+const ProductDetail = lazy(() => import("./pages/ProductDetail").then((m) => ({ default: m.ProductDetail })));
 const Cart = lazy(() => import("./pages/Cart").then((m) => ({ default: m.Cart })));
 const Checkout = lazy(() => import("./pages/Cart").then((m) => ({ default: m.Checkout })));
 const Orders = lazy(() => import("./pages/Orders").then((m) => ({ default: m.Orders })));

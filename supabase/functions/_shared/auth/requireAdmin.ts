@@ -7,8 +7,8 @@
 //
 // Also enforces REQUIRE_ADMIN_MFA server-side — the ONLY previous enforcement was the frontend
 // RoleRoute guard, a UX gate, not a security boundary. The policy flag's single source of truth is
-// `private.app_config` (a Postgres table, readable here via the service-role client bypassing
-// RLS) — the SAME table the RLS-level `private.admin_mfa_satisfied()` helper reads, so the
+// `private.app_config`, read through the service-role-only `public.admin_mfa_required()` function
+// (the REST API does not expose the `private` schema) — the SAME table the RLS-level `private.admin_mfa_satisfied()` helper reads, so the
 // frontend, every Edge Function, and RLS itself can never disagree about whether the policy is on.
 //
 // AAL is read by decoding the JWT payload's `aal` claim locally — every Supabase-issued JWT always
@@ -60,9 +60,13 @@ export async function requireAdmin(req: Request, allowedRoles: AdminRole[]): Pro
 
   const aal = decodeJwtAal(jwt);
 
-  const { data: configRow } = await db.schema("private").from("app_config").select("value").eq("key", "require_admin_mfa").maybeSingle();
-  const mfaRequired = configRow?.value === "true";
-  if (mfaRequired && aal !== "aal2") {
+  // Fails closed: if the policy can't be read, no admin action runs.
+  const { data: mfaRequired, error: policyError } = await db.rpc("admin_mfa_required");
+  if (policyError) {
+    console.error("[require-admin] MFA policy lookup failed:", policyError.message);
+    return json({ error: "Couldn't verify the security policy — please try again" }, 503);
+  }
+  if (mfaRequired !== false && aal !== "aal2") {
     return json({ error: "Two-factor authentication is required for this action", code: "mfa_required" }, 403);
   }
 

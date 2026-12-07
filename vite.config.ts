@@ -12,21 +12,27 @@ import { defineConfig, type Plugin } from 'vitest/config'
 // `_shared/` (e.g. `_shared/auth/jwt.ts`'s AAL decoding) can be unit-tested directly — see
 // Documentations MD/delite-production-operations.md, "Deno Edge Function test harness".
 // Dealer portal (B2B) — two ways it shares this repo with the storefront (see dealer-portal.md):
-//  - DEV: the dealer SPA is served at /dealer/* from the same dev server (rewritten to dealer.html).
-//  - BUILD: `npm run build:dealer` (APP_TARGET=dealer) produces a dealer-ONLY bundle whose entry is
-//    emitted as index.html, for the second Vercel project on dealers.deliteauto.com. A normal
-//    `vite build` (the storefront project) contains no dealer code at all.
+//  - BUILD (normal): two pages, index.html (storefront) and dealer.html (dealer portal), so the main
+//    website serves the portal at www.deliteauto.com/dealer (rewrite in vercel.json). They are
+//    separate entry points: the storefront page loads no dealer screens.
+//  - DEV / `vite preview`: /dealer/* is rewritten to dealer.html the same way.
+//  - `npm run build:dealer` (APP_TARGET=dealer) produces a dealer-ONLY bundle for the second Vercel
+//    project; it emits index.html plus dealer.html so the same vercel.json rewrites work there.
 const dealerTarget = process.env.APP_TARGET === 'dealer'
 
 function dealerDevRoutes(): Plugin {
+  const rewrite = (req: { url?: string }, _res: unknown, next: () => void) => {
+    const path = (req.url ?? '').split('?')[0]
+    if (/^\/dealer(\/|$)/.test(path) && !/\.[a-z0-9]+$/i.test(path)) req.url = '/dealer.html'
+    next()
+  }
   return {
     name: 'dealer-dev-routes',
     configureServer(server) {
-      server.middlewares.use((req, _res, next) => {
-        const path = (req.url ?? '').split('?')[0]
-        if (/^\/dealer(\/|$)/.test(path) && !/\.[a-z0-9]+$/i.test(path)) req.url = '/dealer.html'
-        next()
-      })
+      server.middlewares.use(rewrite)
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(rewrite)
     },
   }
 }
@@ -40,7 +46,7 @@ function dealerEntryAsIndex(): Plugin {
       order: 'post',
       handler(_options, bundle) {
         const html = bundle['dealer.html']
-        if (dealerTarget && html) html.fileName = 'index.html'
+        if (dealerTarget && html?.type === 'asset') this.emitFile({ type: 'asset', fileName: 'index.html', source: html.source })
       },
     },
   }
@@ -48,7 +54,7 @@ function dealerEntryAsIndex(): Plugin {
 
 export default defineConfig({
   plugins: [react(), dealerDevRoutes(), dealerEntryAsIndex()],
-  build: dealerTarget ? { rollupOptions: { input: 'dealer.html' } } : undefined,
+  build: { rollupOptions: { input: dealerTarget ? 'dealer.html' : ['index.html', 'dealer.html'] } },
   test: {
     include: ['src/**/*.test.{ts,tsx}', 'server/**/*.test.ts', 'supabase/functions/_shared/**/*.test.ts'],
   },

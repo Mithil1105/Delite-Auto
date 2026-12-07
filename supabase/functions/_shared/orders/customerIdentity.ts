@@ -15,6 +15,7 @@
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { odooCreate, odooExecuteKw, odooSearchRead, type OdooConfig } from "../odoo/client.ts";
+import { escapeLike, phoneKey } from "./inputRules.ts";
 import { resolveStructuredAddress, formatShippingAddress as formatShippingAddressImpl, type AddressInput, type StructuredOdooAddress } from "../address/resolveAddress.ts";
 
 export type { AddressInput };
@@ -55,7 +56,8 @@ function normalizeEmail(email: string): string {
  *   1. An authenticated customer's existing `profiles.odoo_partner_id` mapping (fast path, no
  *      Odoo search needed — this is the durable mapping spec #2 asks for).
  *   2. A live, exact (normalized) email search against `res.partner` — 0 matches -> create;
- *      exactly 1 -> reuse; 2+ -> never guess, create a new contact instead (spec #4/#65) and flag
+ *      exactly 1 -> reuse (a guest, whose email is unverified, only when the phone number also
+ *      matches, and a guest never rewrites that contact); 2+ -> never guess, create a new contact instead (spec #4/#65) and flag
  *      `ambiguousMatch` for logging/operational follow-up, rather than silently picking one or
  *      blocking the checkout.
  * Then resolves a delivery child contact (type='delivery', parent_id=partnerId) for the submitted
@@ -77,14 +79,14 @@ export async function resolveCustomer(params: ResolveCustomerParams): Promise<Re
 
   // 2. Safe, ambiguity-aware email search — only when not already mapped.
   if (!partnerId && normalizedEmail) {
-    const matches = await odooSearchRead<{ id: number }>(
+    const matches = await odooSearchRead<{ id: number; phone: string | false }>(
       odooConfig,
       "res.partner",
-      [["email", "=ilike", normalizedEmail], ["type", "=", "contact"]],
-      ["id"],
+      [["email", "=ilike", escapeLike(normalizedEmail)], ["type", "=", "contact"]],
+      ["id", "phone"],
       { limit: 3 }
     );
-    if (matches.length === 1) {
+    if (matches.length === 1 && (supabaseUserId || (phoneKey(phone) && phoneKey(matches[0].phone) === phoneKey(phone)))) {
       partnerId = matches[0].id;
     } else if (matches.length > 1) {
       ambiguousMatch = true; // fall through to create — never guess which one is the real customer
@@ -105,8 +107,8 @@ export async function resolveCustomer(params: ResolveCustomerParams): Promise<Re
       state_id: structured.state_id,
       country_id: structured.country_id,
     });
-  } else {
-    // Keep the existing partner's contact details current — same as the previous
+  } else if (supabaseUserId) {
+    // Signed-in customers only. Keep the existing partner's contact details current — same as the previous
     // findOrCreatePartner() behavior, now scoped to the resolved (not guessed) partner only.
     await odooExecuteKw(odooConfig, "res.partner", "write", [[partnerId], { name, phone: phone || undefined }]);
   }

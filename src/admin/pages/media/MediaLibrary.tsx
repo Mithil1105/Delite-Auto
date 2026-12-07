@@ -1,3 +1,4 @@
+import { uploadMedia } from "../../../lib/uploadMedia";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Upload, Copy, Trash2, ImageOff, Search } from "lucide-react";
 import clsx from "clsx";
@@ -100,9 +101,8 @@ export default function MediaLibrary() {
         showToast(`${file.name}: file too large (max 8MB)`, "error");
         continue;
       }
-      const path = `${user.id}/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
-      const { error: uploadError } = await supabase.storage.from("marketing-media").upload(path, file, { contentType: file.type });
-      if (uploadError) {
+      const path = await uploadMedia("marketing-media", file);
+      if (!path) {
         showToast(`${file.name}: upload failed`, "error");
         continue;
       }

@@ -525,6 +525,11 @@ export function normalizeCategoryRecord(record: OdooPublicCategoryRecord): { id:
 let categoryCache: { expiresAt: number; map: Map<number, string> } | null = null;
 const CATEGORY_CACHE_TTL_MS = 5 * 60 * 1000;
 
+/** True when `getCategoryNameMap` can answer from cache — lets callers skip a rate-limit-guard sleep that only matters before a REAL Odoo round trip (perf pass). */
+export function isCategoryNameMapWarm(): boolean {
+  return !!categoryCache && categoryCache.expiresAt > Date.now();
+}
+
 export async function getCategoryNameMap(config: OdooConfig): Promise<Map<number, string>> {
   if (categoryCache && categoryCache.expiresAt > Date.now()) return categoryCache.map;
   const records = await odooSearchRead<OdooPublicCategoryRecord>(config, "product.public.category", [], ["id", "name"], { limit: 1000 });

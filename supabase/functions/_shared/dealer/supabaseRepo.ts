@@ -81,16 +81,19 @@ export class SupabaseDealerRepo implements DealerRepo {
     const users = check(await this.db.from("dealer_users").select("dealer_id,email,last_login_at").in("dealer_id", ids), "dealerStats.users") as { dealer_id: string; email: string; last_login_at: string | null }[];
     await Promise.all(
       ids.map(async (id) => {
-        const [count, last] = await Promise.all([
+        const [count, last, pending] = await Promise.all([
           this.db.from("dealer_product_access").select("id", { count: "exact", head: true }).eq("dealer_id", id),
           this.db.from("dealer_orders").select("created_at").eq("dealer_id", id).order("created_at", { ascending: false }).limit(1),
+          this.db.from("dealer_orders").select("id,order_number,status").eq("dealer_id", id).eq("status", "quotation").order("created_at", { ascending: false }).limit(1),
         ]);
         const mine = users.filter((u) => u.dealer_id === id);
+        const pendingRow = pending.data?.[0] as { id: string; order_number: string; status: OrderStatus } | undefined;
         out.set(id, {
           assignedCount: count.count ?? 0,
           lastOrderAt: (last.data?.[0] as { created_at: string } | undefined)?.created_at ?? null,
           lastLoginAt: mine.map((u) => u.last_login_at).filter((x): x is string => !!x).sort().pop() ?? null,
           ownerEmail: mine[0]?.email ?? null,
+          pendingOrder: pendingRow ? { id: pendingRow.id, orderNumber: pendingRow.order_number, status: pendingRow.status } : null,
         });
       })
     );
@@ -215,6 +218,26 @@ export class SupabaseDealerRepo implements DealerRepo {
     const { id: _id, ...rest } = patch;
     return check(await this.db.from("dealer_orders").update({ ...rest, updated_at: new Date().toISOString() }).eq("id", id).select("*").single(), "updateOrder") as OrderRow;
   }
+  async updateOrderIfStatus(id: string, expectedStatus: OrderStatus, patch: Partial<OrderRow>) {
+    const { id: _id, ...rest } = patch;
+    // `.maybeSingle()` returns { data: null, error: null } when the WHERE matched 0 rows (status
+    // already changed concurrently) — exactly the signal orders.accept/orders.reject need.
+    const res = await this.db.from("dealer_orders").update({ ...rest, updated_at: new Date().toISOString() }).eq("id", id).eq("status", expectedStatus).select("*").maybeSingle();
+    return check(res, "updateOrderIfStatus") as OrderRow | null;
+  }
+  async dealerIdsWithPendingOrders(dealerIds?: string[]) {
+    let q = this.db.from("dealer_orders").select("dealer_id").eq("status", "quotation");
+    if (dealerIds) q = q.in("dealer_id", dealerIds.length ? dealerIds : ["00000000-0000-0000-0000-000000000000"]);
+    const rows = check(await q, "dealerIdsWithPendingOrders") as { dealer_id: string }[];
+    return new Set(rows.map((r) => r.dealer_id));
+  }
+  async countOrdersAwaitingDecision(dealerIds?: string[]) {
+    let q = this.db.from("dealer_orders").select("id", { count: "exact", head: true }).eq("status", "quotation");
+    if (dealerIds) q = q.in("dealer_id", dealerIds.length ? dealerIds : ["00000000-0000-0000-0000-000000000000"]);
+    const res = await q;
+    if (res.error) check(res as never, "countOrdersAwaitingDecision");
+    return res.count ?? 0;
+  }
   async countOrdersByStatus(dealerId: string) {
     const rows = check(await this.db.from("dealer_orders").select("status").eq("dealer_id", dealerId).limit(10000), "countOrdersByStatus") as { status: string }[];
     const out: Record<string, number> = {};
@@ -227,16 +250,25 @@ export class SupabaseDealerRepo implements DealerRepo {
     // An audit write failing must never take down the user's action, but it must be loud in the logs.
     if (res.error) console.error("[dealer-repo] AUDIT WRITE FAILED", entry.event_type, res.error.message);
   }
-  async listAudit(f: { dealerId: string; offset: number; limit: number }) {
-    const res = await this.db.from("dealer_audit_log").select("*", { count: "exact" }).eq("dealer_id", f.dealerId).order("id", { ascending: false }).range(f.offset, f.offset + f.limit - 1);
+  async listAudit(f: { dealerId: string; offset: number; limit: number; category?: string; entity?: string; entityId?: string; fromIso?: string; toIso?: string; search?: string }) {
+    let q = this.db.from("dealer_audit_log").select("*", { count: "exact" }).eq("dealer_id", f.dealerId).order("id", { ascending: false }).range(f.offset, f.offset + f.limit - 1);
+    if (f.category) q = q.ilike("event_type", `${safeSearch(f.category)}.%`);
+    if (f.entity) q = q.eq("entity", f.entity);
+    if (f.entityId) q = q.eq("entity_id", f.entityId);
+    if (f.fromIso) q = q.gte("created_at", f.fromIso);
+    if (f.toIso) q = q.lte("created_at", f.toIso);
+    if (f.search) q = q.ilike("event_type", `%${safeSearch(f.search)}%`);
+    const res = await q;
     if (res.error) check(res as never, "listAudit");
     return { rows: (res.data ?? []) as AuditRow[], total: res.count ?? 0 };
   }
-  async countAudit(f: { eventTypes: string[]; sinceIso: string }) {
+  async countAudit(f: { eventTypes: string[]; sinceIso: string; dealerIds?: string[] }) {
     const out: Record<string, number> = {};
     await Promise.all(
       f.eventTypes.map(async (type) => {
-        const res = await this.db.from("dealer_audit_log").select("id", { count: "exact", head: true }).eq("event_type", type).gte("created_at", f.sinceIso);
+        let q = this.db.from("dealer_audit_log").select("id", { count: "exact", head: true }).eq("event_type", type).gte("created_at", f.sinceIso);
+        if (f.dealerIds) q = q.in("dealer_id", f.dealerIds);
+        const res = await q;
         out[type] = res.count ?? 0;
       })
     );

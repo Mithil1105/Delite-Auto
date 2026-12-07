@@ -19,6 +19,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { getOdooConfig, type OrderLineInput } from "../_shared/orders/placeOdooOrder.ts";
 import { computeAuthoritativeQuote } from "../_shared/orders/quote.ts";
 import { CheckoutError, checkoutErrorResponse } from "../_shared/errors/checkoutErrors.ts";
+import { withRateLimit } from "../_shared/limit/index.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -30,7 +31,7 @@ interface QuoteBody {
   deliveryMethodId?: number | null;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withRateLimit({ name: "checkout-quote", limit: 60, windowSeconds: 60 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -83,7 +84,7 @@ Deno.serve(async (req: Request) => {
     console.error("[checkout-quote]", err instanceof Error ? err.message : err);
     return checkoutErrorResponse(new CheckoutError("PRICING_UNAVAILABLE", "Couldn't price your cart right now — please try again shortly"));
   }
-});
+}));
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });

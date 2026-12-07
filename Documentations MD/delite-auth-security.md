@@ -10,7 +10,7 @@
 | Owner          | Claude |
 | Status         | Done — all Supabase-Auth-native (no custom crypto), live-verified where this session's own account allows, one dashboard-only setting flagged rather than falsely claimed enabled. Backend (Edge Function + RLS) MFA enforcement added 2026-09-30, still OFF by default. Role matrix + live support-role verification added 2026-09-30 (second pass). Owner-password-exposure remediated + `profiles` RLS narrowed to least-privilege 2026-09-30 (third pass, see below). |
 | Created        | 2026-09-29 |
-| Last updated   | 2026-09-30 (security cleanup pass — owner password rotation triggered, `admin-system-health` deployed, `profiles` RLS narrowed, support test account rotated; new `return_requests` RLS added — see revision log) |
+| Last updated   | 2026-12-07 (server side deployed; critical profile-privilege fix) |
 
 ## Summary
 
@@ -777,6 +777,48 @@ media positioning — none touched. No broader security re-audit beyond the five
    a non-production project/branch) → confirm the database trigger blocks it with a clear error,
    not a silent success.
 
+## Security hardening pass (2026-12-07, spec section 10)
+
+**Status: implemented locally. Not deployed, not committed. Mandatory MFA is written but not switched on.**
+
+### Changed
+- **MFA policy lookup.** `requireAdmin` and `admin-security-policy` read `private.app_config` through the REST API, which does not expose the `private` schema, so the check could read as "not required" even when on. They now call `public.admin_mfa_required()` and refuse the request if it fails.
+- **MFA coverage.** `private.has_admin_role()` / `is_admin()` include the AAL2 check, so every admin RLS policy, storage policy and RPC is covered.
+- **Mandatory MFA.** Separate migration `20261207130100_require_admin_mfa.sql`.
+- **Temporary dealer passwords.** Marker in `app_metadata`; `dealer-portal` refuses every action until the password is replaced (`account.setInitialPassword`), and it expires after 72 hours. Logins created before this change carry no marker.
+- **Password policy.** 10+ characters with a letter and a number on dealer, reset, sign-up and bootstrap screens.
+- **Bot protection.** Cloudflare Turnstile on all sign-in, sign-up and reset forms, active only when `VITE_TURNSTILE_SITE_KEY` is set.
+- **CORS.** Admin and Odoo diagnostic functions use an origin allow-list (`_shared/cors/adminCors.ts`, `ADMIN_ALLOWED_ORIGINS`). `odoo-health` now requires an admin session (it had none).
+- **Headers.** `vercel.json` sends CSP and security headers on non-dealer hosts too.
+- **Uploads.** `marketing-media` and `review-media` limited to 8 MB JPEG/PNG/WebP by Storage.
+- **Tenant scope.** `security.summary` is filtered for dealer managers; admin order search strips PostgREST syntax.
+- **Tests.** `engine.idor.test.ts` covers every dealer and admin engine action and fails when a new one is not classified.
+
+### Live status (2026-12-07)
+
+Server side is deployed, and a critical self-promotion-to-owner hole on `profiles` was closed. Details,
+what is still pending and why are in [system-security-hardening-audit.md](system-security-hardening-audit.md),
+"Remediation status". The steps below are the original plan; the database and function steps are done.
+
+### Deploy order
+1. Apply `20261207130000_security_hardening.sql` (the functions below fail closed without it).
+2. Redeploy `dealer-portal`, `admin-dealers`, every `admin-*` and `odoo-*` function, `review-notify`, and anything else importing `_shared/auth/requireAdmin.ts`.
+3. If the admin site is not on `deliteauto.com` / `www.deliteauto.com`, set `ADMIN_ALLOWED_ORIGINS` first.
+4. Deploy the frontends with `VITE_TURNSTILE_SITE_KEY`, then enable CAPTCHA protection in Supabase Auth with the Turnstile secret. Automated sign-in tests need Turnstile test keys after this.
+5. Each admin enrols an authenticator, then apply `20261207130100_require_admin_mfa.sql`.
+
+Rollbacks are in `supabase/rollbacks/20261207_*`.
+
+### Supabase dashboard settings (not stored in the repository, not verified)
+Email confirmation on; minimum password length 10 with letters and digits; leaked-password protection; email link expiry of 1 hour or less; Auth rate limits for sign-in and reset; redirect URL allow-list.
+
+### Not covered
+- Failed-password attempts are logged by Supabase Auth, not in the app's audit log, and nothing alerts on them.
+- Uploads are checked by declared MIME type and size, not by file content.
+- Sessions stay in browser storage (supabase-js default) rather than httpOnly cookies.
+- Temporary logins still mark the email as confirmed without a mailbox check; prefer email invites.
+- The main-site CSP has not been exercised against a live Razorpay payment.
+
 ## Revision log
 
 | Date       | Author | Change                                  |
@@ -787,3 +829,5 @@ media positioning — none touched. No broader security re-audit beyond the five
 | 2026-09-29 | Claude | Initial version — forgot/reset password (shared customer+admin routes, generic non-enumerating response), admin TOTP MFA (enroll/challenge/verify/unenroll via Supabase Auth's own auth.mfa.* API, real AAL2 enforcement in AdminLogin.tsx), real Admin Users page + admin-users-manage Edge Function (invite/role-change/revoke, never reusing admin-bootstrap), database-level last-owner-protection trigger (applies even to service-role callers), signOut() switched to local-scope only. No dashboard-only Supabase Auth setting was changed or falsely claimed enabled. |
 | 2026-09-29 | Claude | Production-ops follow-up — added the `REQUIRE_ADMIN_MFA` mandatory-MFA foundation (default off): new `admin-security-policy` Edge Function, `AuthContext` exposes `requireAdminMfa`/`aal`, `RoleRoute` enforces AAL2 on every admin page except Security itself once the flag is set. Not enabled. See Known issues for the RLS-layer caveat and enable procedure. |
 | 2026-09-30 | Claude | CMS visual-editor phase's security follow-up — moved MFA enforcement from frontend-only into the backend: new `private.app_config` table (single source of truth, replacing the env-var mechanism), `private.admin_mfa_satisfied()` RLS helper (additively ANDed onto `cms_section_drafts`/`cms_media`/`cms_promotions`/`product_reviews`/`contact_enquiries`'s write policies), new shared `_shared/auth/requireAdmin.ts` Edge Function helper applied to all 7 admin-session-based `admin-*` functions plus `review-notify` (also fixed `admin-odoo-link`'s legacy `is_admin`-only check). Still off by default; security/performance advisors re-run clean, `private.app_config` confirmed not client-readable/writable. See the new `delite-cms-visual-editor.md` for the rest of this phase. |
+| 2026-12-07 | Claude | Security hardening pass: MFA lookup fixed and coverage widened, mandatory-MFA migration (not applied), temporary-password expiry, Turnstile, CORS/CSP/upload limits, IDOR action matrix. Local only. |
+| 2026-12-07 | Claude | Hardening migrations and functions deployed live; browsers can no longer change `admin_role`/`odoo_partner_id`. |

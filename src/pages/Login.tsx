@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useLang } from "../i18n/LanguageContext";
+import { useCaptcha } from "../components/auth/useCaptcha";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -18,11 +19,13 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  const captcha = useCaptcha();
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setSubmitting(true);
-    const { error: signInError } = await signIn(email, password);
+    const { error: signInError } = await signIn(email, password, captcha.token);
+    captcha.reset();
     setSubmitting(false);
     if (signInError) {
       setError(signInError === "auth-not-configured" ? t("auth.notConfigured") : signInError);
@@ -45,7 +48,8 @@ export default function Login() {
           <input id="login-password" required type="password" autoComplete="current-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         {error && <p className="text-[13px] text-sale">{error}</p>}
-        <button type="submit" disabled={submitting || !configured} className="btn-primary justify-center disabled:opacity-50 disabled:pointer-events-none">
+        {captcha.widget}
+        <button type="submit" disabled={submitting || !configured || !captcha.ready} className="btn-primary justify-center disabled:opacity-50 disabled:pointer-events-none">
           {submitting ? t("auth.signingIn") : t("auth.signInCta")}
         </button>
         <Link to="/forgot-password" className="text-[12.5px] text-steel-500 hover:text-ink text-center">

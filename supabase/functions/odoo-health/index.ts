@@ -12,6 +12,9 @@
 // The response NEVER includes the secret values themselves, and nothing here is logged — see
 // Documentations MD/odoo-supabase-edge-functions.md.
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
+import { requireAdmin } from "../_shared/auth/requireAdmin.ts";
+
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -31,9 +34,15 @@ interface HealthResult {
   json2DatabaseHeaderRequired?: boolean;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: CORS_HEADERS });
+  }
+
+  // Signed-in admins only: connection status and server version are not public information.
+  const auth = await requireAdmin(req, ["owner", "admin", "content", "merchandising", "support", "analytics", "dealer_manager"]);
+  if (auth instanceof Response) {
+    return new Response(auth.body, { status: auth.status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });
   }
 
   const baseUrl = Deno.env.get("ODOO_BASE_URL");
@@ -134,7 +143,7 @@ Deno.serve(async (req: Request) => {
   }
 
   return json(result);
-});
+}));
 
 /**
  * Odoo 19's native JSON-2 API — Bearer-token auth, no database/username in the auth step itself.

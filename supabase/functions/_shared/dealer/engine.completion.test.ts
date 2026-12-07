@@ -297,6 +297,25 @@ describe("dealer_manager role: scoped, pricing only by explicit grant (spec §2)
     await expectCode(admin("roles.setGrant", { userId: "55555555-5555-4555-8555-555555555555", canManagePricing: true }), "VALIDATION");
     expect((await admin("roles.listManagers", {})).managers).toEqual([{ userId: MANAGER.id, name: "Dee Manager", dealerIds: null, hasGrant: true, canManagePricing: false }]);
   });
+
+  it("orders.accept/reject are dealer-scoped exactly like every other order action", async () => {
+    const a = await newDealer("Alpha", "a@alpha.test", [[1011, 380000]]);
+    const b = await newDealer("Beta", "b@beta.test", [[1011, 400000]]);
+    const sa = await activate(a.id, "a@alpha.test");
+    const sb = await activate(b.id, "b@beta.test");
+    const orderA = (await order(sa, 1011, 1, "key-grant-a-0000001")).order.id;
+    const orderB = (await order(sb, 1011, 1, "key-grant-b-0000001")).order.id;
+    await admin("roles.setGrant", { userId: MANAGER.id, dealerIds: [a.id], canManagePricing: false });
+    await expectCode(admin("orders.accept", { id: orderB }, MANAGER), "NOT_FOUND"); // outside the grant
+    await expectCode(admin("orders.reject", { id: orderB, reason: "x" }, MANAGER), "NOT_FOUND");
+    const res = await admin("orders.accept", { id: orderA }, MANAGER); // in scope, and orders.manage is in the base role
+    expect(res.order.status).toBe("confirmed");
+    // orders.trackingUpdate follows the exact same dealer-scope rule.
+    await admin("orders.accept", { id: orderB }); // owner confirms B so it's eligible for tracking too
+    await expectCode(admin("orders.trackingUpdate", { id: orderB, carrier: "X" }, MANAGER), "NOT_FOUND"); // outside the grant
+    const tracked = await admin("orders.trackingUpdate", { id: orderA, carrier: "BlueDart" }, MANAGER); // in scope
+    expect(tracked.order.tracking).toMatchObject({ carrier: "BlueDart" });
+  });
 });
 
 describe("automatic retry and reconciliation (spec §11)", () => {
@@ -394,6 +413,27 @@ describe("category navigation, unassigned view, offers, insights, security summa
     expect((await call(s, "me")).offers).toEqual([]);
     await admin("offers.delete", { dealerId: d.id, offerId: offer.id });
     expect((await admin("offers.list", { dealerId: d.id })).offers.map((o: any) => o.title)).toEqual(["Future"]);
+  });
+
+  it("me.essential/me.extra split (perf pass): essential never touches Odoo, extra carries exactly what the full `me` used to", async () => {
+    const d = await newDealer("Apex", "a@apex.test", [[1011, 380000]], { creditLimitPaise: 1_000_000 });
+    const s = await activate(d.id, "a@apex.test");
+    await order(s, 1011, 2, "key-split-aaaaaaaaaa1"); // 2 x 3,800 + 18% = ₹8,968
+
+    // me.essential must succeed with ZERO Odoo calls — proven by making Odoo unreachable and
+    // confirming it still returns the chrome fields (would throw/degrade if it called Odoo).
+    odoo.down = true;
+    const essential = await call<any>(s, "me.essential");
+    expect(essential).toMatchObject({ dealer: { code: d.dealer_code }, user: { email: "a@apex.test", role: "owner" }, cartLines: 0 });
+    odoo.down = false;
+
+    const full = await call<any>(s, "me");
+    const extra = await call<any>(s, "me.extra");
+    // essential + extra together must carry exactly the same information as the original,
+    // unsplit `me` action for the same dealer/session.
+    expect({ dealer: essential.dealer, user: essential.user, branding: essential.branding, terms: essential.terms }).toEqual({ dealer: full.dealer, user: full.user, branding: full.branding, terms: full.terms });
+    expect(extra).toEqual({ credit: full.credit, offers: full.offers, stats: { assignedProducts: full.stats.assignedProducts, orderableProducts: full.stats.orderableProducts, totalOrders: full.stats.totalOrders, openOrders: full.stats.openOrders }, recentOrders: full.recentOrders, featured: full.featured });
+    expect(extra.credit).toEqual({ limitPaise: 1_000_000, usedPaise: 896800, availablePaise: 103200 });
   });
 
   it("insights summarise spend, monthly trend and top products from order snapshots", async () => {

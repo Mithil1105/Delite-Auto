@@ -12,6 +12,7 @@
 // NEW email_log row is created with retry_of/attempt_number pointing back at the original, so the
 // original failure stays a permanent, auditable record (spec: "don't bypass idempotency").
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
 import { getOdooConfig, odooRead } from "../_shared/odoo/client.ts";
 import { sendOrderConfirmation, sendOrderProcessingDelay, sendReviewApproved } from "../_shared/email/index.ts";
 import { requireAdmin } from "../_shared/auth/requireAdmin.ts";
@@ -35,7 +36,7 @@ interface CheckoutSnapshotQuoteLine {
   unitPrice: number;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -156,7 +157,7 @@ Deno.serve(async (req: Request) => {
     });
     return json({ error: "Retry failed — please try again" }, 502);
   }
-});
+}));
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });

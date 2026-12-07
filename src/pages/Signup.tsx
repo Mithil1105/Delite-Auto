@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { passwordProblem } from "../lib/passwordPolicy";
 import { useLang } from "../i18n/LanguageContext";
+import { useCaptcha } from "../components/auth/useCaptcha";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -21,6 +23,7 @@ export default function Signup() {
   const [submitting, setSubmitting] = useState(false);
   const [needsConfirmation, setNeedsConfirmation] = useState(false);
 
+  const captcha = useCaptcha();
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -28,8 +31,13 @@ export default function Signup() {
       setError(t("auth.passwordMismatch"));
       return;
     }
+    if (passwordProblem(password)) {
+      setError(t("auth.passwordPolicy"));
+      return;
+    }
     setSubmitting(true);
-    const result = await signUp(email, password, fullName || undefined);
+    const result = await signUp(email, password, fullName || undefined, captcha.token);
+    captcha.reset();
     setSubmitting(false);
     if (result.error) {
       setError(result.error === "auth-not-configured" ? t("auth.notConfigured") : result.error);
@@ -66,14 +74,15 @@ export default function Signup() {
         </div>
         <div>
           <label htmlFor="signup-password" className={labelClass}>{t("auth.password")}</label>
-          <input id="signup-password" required minLength={6} type="password" autoComplete="new-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
+          <input id="signup-password" required minLength={10} type="password" autoComplete="new-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
         </div>
         <div>
           <label htmlFor="signup-confirm-password" className={labelClass}>{t("auth.confirmPassword")}</label>
-          <input id="signup-confirm-password" required minLength={6} type="password" autoComplete="new-password" className={inputClass} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+          <input id="signup-confirm-password" required minLength={10} type="password" autoComplete="new-password" className={inputClass} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
         </div>
         {error && <p className="text-[13px] text-sale">{error}</p>}
-        <button type="submit" disabled={submitting || !configured} className="btn-primary justify-center disabled:opacity-50 disabled:pointer-events-none">
+        {captcha.widget}
+        <button type="submit" disabled={submitting || !configured || !captcha.ready} className="btn-primary justify-center disabled:opacity-50 disabled:pointer-events-none">
           {submitting ? t("auth.signingUp") : t("auth.signUpCta")}
         </button>
       </form>

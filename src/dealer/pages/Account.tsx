@@ -155,13 +155,16 @@ function TeamPanel() {
 }
 
 export function Support() {
+  const { me } = useMe();
+  const email = me.support?.email ?? site.email;
+  const phone = me.support?.phone ?? site.phone;
   return (
     <div className="max-w-2xl space-y-5">
       <h1 className="text-2xl font-semibold">Support</h1>
       <div className="card-surface rounded-lg p-6 space-y-4 text-[14px]">
-        <p className="text-steel-500">Your dedicated Delite dealer team can help with orders, pricing questions, deliveries and account changes.</p>
-        <p className="flex items-center gap-3"><Mail className="w-4 h-4 text-steel-500" aria-hidden /><a className="underline" href={`mailto:${site.email}`}>{site.email}</a></p>
-        <p className="flex items-center gap-3"><Phone className="w-4 h-4 text-steel-500" aria-hidden /><a className="underline" href={`tel:${site.phone.replace(/\s/g, "")}`}>{site.phone}</a> <span className="text-steel-500">· {site.phoneAlt}</span></p>
+        <p className="text-steel-500">{me.support?.name ? <><strong className="text-ink">{me.support.name}</strong> is your Delite contact for</> : "Your dedicated Delite dealer team can help with"} orders, pricing questions, deliveries and account changes.</p>
+        <p className="flex items-center gap-3"><Mail className="w-4 h-4 text-steel-500" aria-hidden /><a className="underline" href={`mailto:${email}`}>{email}</a></p>
+        <p className="flex items-center gap-3"><Phone className="w-4 h-4 text-steel-500" aria-hidden /><a className="underline" href={`tel:${phone.replace(/\s/g, "")}`}>{phone}</a> {!me.support?.phone && <span className="text-steel-500">· {site.phoneAlt}</span>}</p>
         <p className="text-[12.5px] text-steel-500">When you contact us, quote your order number (for example DLR-001234) so we can find it immediately.</p>
       </div>
     </div>

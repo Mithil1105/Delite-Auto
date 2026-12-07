@@ -14,6 +14,7 @@ import type {
   DealerRow,
   DealerStatus,
   DealerUserRow,
+  DeliveryInfo,
   InsightItem,
   OdooProductSummary,
   OdooVariantInfo,
@@ -31,6 +32,9 @@ export interface DealerStats {
   lastOrderAt: string | null;
   lastLoginAt: string | null;
   ownerEmail: string | null;
+  /** The dealer's most recent order still awaiting an admin decision (status = quotation), for the
+   * Dealers list "Order alerts" column. Null = no new orders. */
+  pendingOrder: { id: string; orderNumber: string; status: OrderStatus } | null;
 }
 
 export type NewDealer = Omit<DealerRow, "id" | "created_at" | "updated_at">;
@@ -85,11 +89,33 @@ export interface DealerRepo {
   listInsightItems(dealerId: string, sinceIso: string): Promise<InsightItem[]>;
   listOrderItems(orderId: string): Promise<OrderItemRow[]>;
   updateOrder(id: string, patch: Partial<OrderRow>): Promise<OrderRow>;
+  /** Atomic conditional update (`WHERE id = ? AND status = ?`) — returns null if the order no longer
+   * has `expectedStatus` (changed concurrently), so a duplicate/overlapping accept or reject never
+   * silently double-applies. Used by orders.accept / orders.reject. */
+  updateOrderIfStatus(id: string, expectedStatus: OrderStatus, patch: Partial<OrderRow>): Promise<OrderRow | null>;
   countOrdersByStatus(dealerId: string): Promise<Record<string, number>>;
+  /** Dealers (within `dealerIds`, or every dealer when omitted) that currently have at least one
+   * order awaiting an admin decision (status = quotation) — for the Dealers list order-status filter. */
+  dealerIdsWithPendingOrders(dealerIds?: string[]): Promise<Set<string>>;
+  /** Count of orders awaiting an admin decision (status = quotation), scoped to `dealerIds` when
+   * given — drives the admin sidebar "Dealers" badge. */
+  countOrdersAwaitingDecision(dealerIds?: string[]): Promise<number>;
 
   appendAudit(entry: NewAudit): Promise<void>;
-  listAudit(f: { dealerId: string; offset: number; limit: number }): Promise<{ rows: AuditRow[]; total: number }>;
-  countAudit(f: { eventTypes: string[]; sinceIso: string }): Promise<Record<string, number>>;
+  listAudit(f: {
+    dealerId: string;
+    offset: number;
+    limit: number;
+    /** e.g. "order" — matches event types like "order.accepted" (event_type LIKE 'order.%'). */
+    category?: string;
+    entity?: string;
+    entityId?: string;
+    fromIso?: string;
+    toIso?: string;
+    /** Free-text match against the event type (e.g. "reject"). */
+    search?: string;
+  }): Promise<{ rows: AuditRow[]; total: number }>;
+  countAudit(f: { eventTypes: string[]; sinceIso: string; dealerIds?: string[] }): Promise<Record<string, number>>;
 
   listOffers(dealerId: string): Promise<OfferRow[]>;
   insertOffer(row: Omit<OfferRow, "id" | "created_at">): Promise<OfferRow>;
@@ -107,8 +133,12 @@ export interface DealerRepo {
 export interface OdooPort {
   /** Live facts per variant id; ids Odoo doesn't know are simply absent from the map. */
   getVariantInfo(variantIds: number[]): Promise<Map<number, OdooVariantInfo>>;
-  /** Published/sellable products only. `templateIds` restricts the search server-side (scoping). */
-  searchProducts(q: { text?: string; templateIds?: number[]; excludeTemplateIds?: number[]; offset: number; limit: number }): Promise<{ items: OdooProductSummary[]; total: number }>;
+  /**
+   * Published/sellable products only. `templateIds` restricts the search server-side (scoping).
+   * `detail` requests the extra fields (e.g. description) a single-product page needs — list
+   * pages omit it to keep the common-case payload/Odoo-field-read lightweight (perf pass).
+   */
+  searchProducts(q: { text?: string; templateIds?: number[]; excludeTemplateIds?: number[]; offset: number; limit: number; detail?: boolean }): Promise<{ items: OdooProductSummary[]; total: number }>;
   /** Public categories per product template (one batched read) — for the dealer's category navigation. */
   templateCategories(templateIds: number[]): Promise<Map<number, { id: number; name: string }[]>>;
   findVariantsBySku(skus: string[]): Promise<Map<string, OdooVariantInfo[]>>;
@@ -120,6 +150,15 @@ export interface OdooPort {
     note?: string;
   }): Promise<{ saleOrderId: number; name: string; amountTotal: number }>;
   getOrderStates(ids: number[]): Promise<Map<number, { state: string; amountTotalPaise: number }>>;
+  /** Confirms a draft/sent quotation (`sale.order.action_confirm`) — moves it to Odoo's "sale" state. */
+  confirmOrder(saleOrderId: number): Promise<{ state: string; amountTotalPaise: number }>;
+  /** Cancels a quotation (`sale.order.action_cancel`) — moves it to Odoo's "cancel" state. */
+  cancelOrder(saleOrderId: number): Promise<{ state: string; amountTotalPaise: number }>;
+  /** Real fulfillment facts from EVERY stock.picking on the order — one entry per shipment, so a
+   * partial delivery (some lines shipped, some still packing) is never collapsed into a single
+   * "best" record. Empty array = no picking yet. Best-effort — a failure here must never fail an
+   * order read. */
+  getDelivery(saleOrderId: number): Promise<DeliveryInfo[]>;
 }
 
 export interface AuthPort {
@@ -135,6 +174,16 @@ export interface AuthPort {
 
 export interface NotifierPort {
   orderPlaced(args: { dealer: DealerRow; order: OrderRow; items: OrderItemRow[] }): Promise<void>;
+  /** Tells the dealer their order was accepted or rejected (with the admin's reason, if rejected). */
+  orderDecision(args: { dealer: DealerRow; order: OrderRow; decision: "accepted" | "rejected"; reason?: string | null }): Promise<void>;
+}
+
+/** Push "something changed, go refetch" signals only — never raw order/dealer data (so a
+ * broadcast topic can be unauthenticated-adjacent without ever leaking content; the receiving
+ * client still has to call back through the normal capability-checked engine action to read the
+ * real data). Best-effort: a failure here must never fail the action that triggered it. */
+export interface RealtimePort {
+  publish(channel: string, event: string, payload: Record<string, unknown>): Promise<void>;
 }
 
 export interface EngineDeps {
@@ -142,6 +191,7 @@ export interface EngineDeps {
   odoo: OdooPort;
   auth: AuthPort;
   notifier?: NotifierPort;
+  realtime?: RealtimePort;
   now?: () => Date;
   /** Injectable for deterministic tests. */
   random?: () => number;

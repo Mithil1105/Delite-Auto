@@ -10,6 +10,7 @@
 // re-checked for an existing odoo_sale_order_id/order_id before ever calling Odoo again — clicking
 // Retry repeatedly can never create a second Odoo order.
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
 import { getOdooConfig, createSaleOrder, fetchSaleOrder } from "../_shared/orders/placeOdooOrder.ts";
 import { computeAuthoritativeQuote, type QuoteLine } from "../_shared/orders/quote.ts";
 import { resolveCustomer, type AddressInput } from "../_shared/orders/customerIdentity.ts";
@@ -35,7 +36,7 @@ interface CheckoutSnapshot {
   guestEmail?: string;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -174,7 +175,7 @@ Deno.serve(async (req: Request) => {
     await logActivity(db, caller.id, "payment_attempt.odoo_retry_failed", "payment_attempt", attempt.id, { reason: message.slice(0, 300) });
     return json({ error: "Retry failed — the attempt remains pending and can be retried again" }, 502);
   }
-});
+}));
 
 // deno-lint-ignore no-explicit-any
 async function logActivity(db: any, actorId: string, action: string, targetType: string, targetId: string, metadata: Record<string, unknown>) {

@@ -7,6 +7,7 @@
 // Never trusts a client-sent price — every price/availability check re-reads live Odoo, same
 // principle already applied to catalog/stock elsewhere in this project.
 
+import { CATALOG_ELIGIBILITY_DOMAIN } from "../odoo/catalog.ts";
 import { getOdooConfig, odooCreate, odooSearchRead, type OdooConfig } from "../odoo/client.ts";
 import type { QuoteLine } from "./quote.ts";
 
@@ -89,6 +90,16 @@ export async function validateAndPriceLines(
     const v = byId.get(line.odooVariantId);
     if (!v) throw new OrderValidationError(`A product in your cart is no longer available (id ${line.odooVariantId})`);
     if (v.active === false) throw new OrderValidationError(`${v.name} is no longer available`);
+    if (!(v.list_price > 0)) throw new OrderValidationError("A product in your cart can't be ordered online — please remove it");
+  }
+
+  // Same rule the storefront lists by: an unpublished, internal or service product cannot be
+  // ordered just by sending its id.
+  const templateIds = [...new Set(variants.map((v) => v.product_tmpl_id[0]))];
+  const sellable = await odooSearchRead<{ id: number }>(config, "product.template", [...CATALOG_ELIGIBILITY_DOMAIN, ["id", "in", templateIds]], ["id"]);
+  const sellableIds = new Set(sellable.map((t) => t.id));
+  if (variants.some((v) => !sellableIds.has(v.product_tmpl_id[0]))) {
+    throw new OrderValidationError("A product in your cart is no longer available — please remove it");
   }
 
   return { resolvedLines, byId };
@@ -130,13 +141,13 @@ export async function createSaleOrder(
   });
 
   await sleep(300);
-  const [saleOrder] = await odooSearchRead<{ id: number; name: string; amount_total: number }>(
-    config,
-    "sale.order",
-    [["id", "=", saleOrderId]],
-    ["id", "name", "amount_total"]
-  );
-  return { saleOrderId, name: saleOrder?.name ?? "", amountTotal: saleOrder?.amount_total ?? 0 };
+  try {
+    return await fetchSaleOrder(config, saleOrderId);
+  } catch (err) {
+    // The order exists in Odoo. Throwing here would lose its id and let a retry create a second one.
+    console.error("[placeOdooOrder] read-back failed for sale.order", saleOrderId, err instanceof Error ? err.message : err);
+    return { saleOrderId, name: "", amountTotal: quoteLines.reduce((sum, l) => sum + l.subtotal + l.tax, 0) };
+  }
 }
 
 /** Re-reads an already-created sale.order's authoritative name/total — used when resuming an

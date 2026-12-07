@@ -16,7 +16,9 @@
 // Documentations MD/odoo-supabase-edge-functions.md for the broader architecture, and
 // Documentations MD/odoo-checkout-finalization.md for the Phase 4 tax/fiscal-position/pricing audit.
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
 import { getOdooConfig, odooExecuteKw, odooFieldsGet, odooSearchCount, odooSearchRead, type OdooConfig, type OdooFieldMeta } from "../_shared/odoo/client.ts";
+import { withRateLimit } from "../_shared/limit/index.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -109,7 +111,7 @@ const SAMPLE_LIMITS: Record<string, number> = {
 };
 const DEFAULT_SAMPLE_LIMIT = 3;
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(withRateLimit({ name: "odoo-schema", limit: 20, windowSeconds: 600 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
 
   const requiredToken = Deno.env.get("INTERNAL_DIAGNOSTICS_TOKEN");
@@ -161,7 +163,7 @@ Deno.serve(async (req: Request) => {
   } catch (err) {
     return json({ configured: true, error: err instanceof Error ? err.message : "Schema introspection failed" }, 500);
   }
-});
+})));
 
 /**
  * Targeted (not blind-sampled) res.country/res.country.state lookup — proves whether the exact

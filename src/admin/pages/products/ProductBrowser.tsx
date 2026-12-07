@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ExternalLink, Search } from "lucide-react";
 import { catalogService } from "../../../services/catalog/catalogService";
@@ -18,17 +18,33 @@ const PAGE_SIZE = 20;
 export default function ProductBrowser() {
   const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
   const [result, setResult] = useState<{ items: Product[]; total: number; totalPages: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [openingId, setOpeningId] = useState<string | null>(null);
 
+  // Debounce the search box — typing "brake pad" shouldn't fire 9 server requests, one per
+  // keystroke. 300ms settles after a normal typing pause without feeling sluggish.
   useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(q), 300);
+    return () => clearTimeout(t);
+  }, [q]);
+
+  // requestIdRef guards against out-of-order responses: if the user keeps typing, an older
+  // request's result must never overwrite a newer one that already resolved.
+  const requestIdRef = useRef(0);
+  useEffect(() => {
+    const requestId = ++requestIdRef.current;
     setLoading(true);
     catalogService
-      .getProductsPage({ page, pageSize: PAGE_SIZE, q: q || undefined })
-      .then((r) => setResult(r))
-      .finally(() => setLoading(false));
-  }, [page, q]);
+      .getProductsPage({ page, pageSize: PAGE_SIZE, q: debouncedQ || undefined })
+      .then((r) => {
+        if (requestId === requestIdRef.current) setResult(r);
+      })
+      .finally(() => {
+        if (requestId === requestIdRef.current) setLoading(false);
+      });
+  }, [page, debouncedQ]);
 
   const openInOdoo = async (odooId: number) => {
     if (!supabase) return;
@@ -62,7 +78,10 @@ export default function ProductBrowser() {
         Product data comes live from Odoo — to change name, price, stock, or images, edit it in Odoo. This view never writes.
       </p>
 
-      <div className="border border-line overflow-x-auto">
+      {/* A refined search/page keeps the previous results visible (dimmed) with a thin top bar,
+          instead of blanking the whole table on every keystroke-settle or page change. */}
+      {loading && result && <div className="h-0.5 bg-ink/70 animate-pulse mb-px" aria-hidden />}
+      <div className={`border border-line overflow-x-auto transition-opacity ${loading && result ? "opacity-60" : ""}`}>
         <table className="w-full text-[13px]">
           <thead>
             <tr className="border-b border-line bg-steel-50 text-left text-[11px] uppercase tracking-wide text-steel-500">
@@ -77,7 +96,7 @@ export default function ProductBrowser() {
             </tr>
           </thead>
           <tbody>
-            {loading && (
+            {loading && !result && (
               <tr>
                 <td colSpan={8} className="p-6 text-center text-steel-500">Loading…</td>
               </tr>
@@ -87,8 +106,7 @@ export default function ProductBrowser() {
                 <td colSpan={8} className="p-6 text-center text-steel-500">No products found.</td>
               </tr>
             )}
-            {!loading &&
-              result?.items.map((p) => (
+            {result?.items.map((p) => (
                 <tr key={p.id} className="border-b border-line last:border-b-0 hover:bg-steel-50/50">
                   <td className="p-3">
                     <div className="flex items-center gap-2.5">

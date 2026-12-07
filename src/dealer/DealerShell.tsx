@@ -3,12 +3,35 @@ import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useSearchPar
 import { ChevronDown, Headset, LayoutDashboard, LogOut, Menu, Package, Search, ShoppingCart, ClipboardList, UserRound, X } from "lucide-react";
 import { useDealerAuth } from "./DealerAuth";
 import { dealerApi, type Me } from "./lib/dealerApi";
+import { NotificationBell } from "./NotificationBell";
 import { brandingImageUrl } from "./lib/media";
 import { ApiError } from "./lib/transport";
-import { btnOutline, btnPrimary, ErrorState, PageSkeleton, Spinner } from "./ui";
+import { useDealerOrderRealtime } from "./lib/realtime";
+import { ORDER_STATUS, btnOutline, btnPrimary, ErrorState, PageSkeleton, Spinner } from "./ui";
+import { DealerToastProvider, useDealerToast } from "./components/DealerToastProvider";
+
+/** Mounted once, always, inside the shell — pops a toast on any realtime order update regardless
+ * of which page the dealer is currently on (spec: "a toast for new updates while the dealer is
+ * active"). Pages that also need to refetch their own data subscribe separately (NotificationBell,
+ * Orders.tsx) — multiple subscriptions to the same broadcast topic are fine and already the
+ * existing pattern. */
+function OrderUpdateToast({ dealerId }: { dealerId: string }) {
+  const { showToast } = useDealerToast();
+  const { reconnecting } = useDealerOrderRealtime(dealerId, () => {}, (p) => {
+    // `cause` is only set for an admin's own accept/reject decision — a clearer, dedicated message
+    // than the generic one below, which still covers everything else (tracking updates, Odoo drift).
+    if (p.cause === "accepted") return showToast("Your order was accepted — now confirmed.");
+    if (p.cause === "rejected") return showToast("Your order was rejected by the admin.");
+    showToast(`Order update — now ${ORDER_STATUS[p.status]?.label ?? p.status}`);
+  });
+  if (!reconnecting) return null;
+  return <p role="status" className="fixed bottom-3 left-3 z-50 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-[12px] print:hidden">Live updates paused — reconnecting…</p>;
+}
 
 interface MeContextValue {
   me: Me;
+  /** True while the background `me.extra` fetch (stats/credit/offers/recentOrders/featured) is still in flight. */
+  extraLoading: boolean;
   cartLines: number;
   setCartLines: (n: number) => void;
   reloadMe: () => void;
@@ -63,6 +86,7 @@ export function DealerShell() {
   const location = useLocation();
   const navigate = useNavigate();
   const [me, setMe] = useState<Me | null>(null);
+  const [extraLoading, setExtraLoading] = useState(true);
   const [error, setError] = useState<ApiError | null>(null);
   const [cartLines, setCartLines] = useState(0);
   const [drawer, setDrawer] = useState(false);
@@ -71,15 +95,41 @@ export function DealerShell() {
   const [sessionEnded, setSessionEnded] = useState(false);
   const [menu, setMenu] = useState(false);
 
+  // Two-phase load (perf pass): `me.essential` is DB-only and fast — it unblocks first paint of
+  // the shell (header/branding/nav/cart badge) without waiting on `me.extra`'s Odoo-backed
+  // featured-products call. `me.extra` (stats/credit/offers/recentOrders/featured) then fills in
+  // the dashboard in the background; a failure there must never block or break the portal.
   useEffect(() => {
     if (!ready || !signedIn) return;
     let cancelled = false;
     setError(null);
-    dealerApi.me().then(
-      (res) => {
+    setExtraLoading(true);
+    dealerApi.meEssential().then(
+      (essential) => {
         if (cancelled) return;
-        setMe(res);
-        setCartLines(res.stats.cartLines);
+        setMe({
+          dealer: essential.dealer,
+          user: essential.user,
+          branding: essential.branding,
+          terms: essential.terms,
+          support: essential.support,
+          credit: null,
+          offers: [],
+          stats: { assignedProducts: 0, orderableProducts: 0, totalOrders: 0, openOrders: 0, cartLines: essential.cartLines },
+          recentOrders: [],
+          featured: [],
+        });
+        setCartLines(essential.cartLines);
+        dealerApi.meExtra().then(
+          (extra) => {
+            if (cancelled) return;
+            setMe((prev) => (prev ? { ...prev, credit: extra.credit, offers: extra.offers, stats: { ...extra.stats, cartLines: prev.stats.cartLines }, recentOrders: extra.recentOrders, featured: extra.featured } : prev));
+            setExtraLoading(false);
+          },
+          () => {
+            if (!cancelled) setExtraLoading(false);
+          }
+        );
       },
       (err) => {
         if (cancelled) return;
@@ -130,7 +180,9 @@ export function DealerShell() {
   );
 
   return (
-    <MeContext.Provider value={{ me, cartLines, setCartLines, reloadMe }}>
+    <MeContext.Provider value={{ me, extraLoading, cartLines, setCartLines, reloadMe }}>
+    <DealerToastProvider>
+      <OrderUpdateToast dealerId={me.dealer.id} />
       <div className="min-h-screen bg-paper text-ink flex flex-col print:bg-white" style={style}>
         <RouteProgress />
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3">Skip to content</a>
@@ -147,6 +199,7 @@ export function DealerShell() {
               <input id="shell-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search your catalogue" className="w-full h-10 pl-9 pr-3 border border-line rounded-md text-[14px] bg-paper focus:bg-white focus:outline-none focus:border-ink" />
             </form>
             <div className="ml-auto flex items-center gap-1">
+              <NotificationBell dealerId={me.dealer.id} />
               <Link to="/cart" className="relative p-2.5 rounded-md hover:bg-steel-50" aria-label={`Cart, ${cartLines} item${cartLines === 1 ? "" : "s"}`}>
                 <ShoppingCart className="w-5 h-5" />
                 {cartLines > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] leading-[18px] text-center text-white font-semibold" style={{ background: accent }}>{cartLines}</span>}
@@ -191,6 +244,7 @@ export function DealerShell() {
         </div>
         <footer className="border-t border-line bg-white text-[12px] text-steel-500 px-6 py-3 print:hidden">Exclusive partner portal powered by Delite Auto</footer>
       </div>
+    </DealerToastProvider>
     </MeContext.Provider>
   );
 }

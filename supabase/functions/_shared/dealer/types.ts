@@ -42,6 +42,10 @@ export interface DealerRow {
   is_pilot: boolean;
   /** Own address: `<portal_slug>.<dealer base domain>`; null = only the shared dealer portal address. */
   portal_slug: string | null;
+  /** The Delite person this dealer contacts; unset = the general Delite contact. */
+  support_name?: string | null;
+  support_email?: string | null;
+  support_phone?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
@@ -57,6 +61,9 @@ export interface DealerUserRow {
   invited_at: string;
   last_login_at: string | null;
   sessions_revoked_before: string | null;
+  /** Lifecycle notifications (order accepted/rejected/fulfillment) with `created_at` at or before this
+   * are "seen" — drives the dealer notification bell's unread count. Null = nothing seen yet. */
+  notifications_seen_before: string | null;
 }
 
 export interface BrandingRow {
@@ -134,9 +141,34 @@ export interface OrderRow {
   placed_by: string | null;
   retry_count: number;
   last_sync_error: string | null;
+  /** Set only when an admin rejects this order (status -> cancelled via orders.reject). */
+  rejection_reason: string | null;
+  /** Manual fulfillment tracking an admin enters directly (carrier doesn't always reach Odoo, or
+   * the admin wants to supplement/override what Odoo's stock.picking reports). Null fields fall
+   * back to the Odoo-derived delivery facts. Set only via orders.trackingUpdate. */
+  tracking_carrier: string | null;
+  tracking_ref: string | null;
+  tracking_url: string | null;
+  /** One of ORDER_MILESTONES, restricted to the post-confirmation stages an admin may assert by
+   * hand (never "placed"/"awaiting_confirmation" — those follow order.status automatically). */
+  tracking_milestone: OrderMilestone | null;
+  tracking_eta: string | null;
+  tracking_note: string | null;
+  tracking_updated_at: string | null;
+  tracking_updated_by: string | null;
   created_at: string;
   updated_at: string;
 }
+
+/** The dealer-visible fulfillment ladder (spec: "Order placed → Awaiting confirmation → Confirmed →
+ * Processing → Packed/Ready → Shipped → Delivered"). "delivered" is reachable only by an admin's
+ * manual tracking entry or a carrier-confirmed signal — Odoo's own stock.picking "done" state means
+ * goods left the warehouse (shipped), never customer-confirmed delivery, so the system itself never
+ * advances past "shipped" on its own. See Documentations MD/dealer-order-tracking.md. */
+export const ORDER_MILESTONES = ["placed", "awaiting_confirmation", "confirmed", "processing", "packed", "shipped", "delivered"] as const;
+export type OrderMilestone = typeof ORDER_MILESTONES[number];
+/** Milestones an admin may set by hand via orders.trackingUpdate — only the post-confirmation ones. */
+export const MANUAL_TRACKING_MILESTONES = ["processing", "packed", "shipped", "delivered"] as const satisfies readonly OrderMilestone[];
 
 export interface OrderItemRow {
   id: string;
@@ -193,6 +225,14 @@ export interface OdooVariantInfo {
   inventoryTracked?: boolean;
 }
 
+/** One gallery entry — mirrors `_shared/odoo/catalog.ts`'s `CatalogMediaItem` (the public
+ * storefront's shape), trimmed to what the dealer portal needs (no video). */
+export interface OdooProductMediaItem {
+  id: string;
+  url: string;
+  alt: string;
+}
+
 export interface OdooProductSummary {
   templateId: number;
   name: string;
@@ -200,6 +240,10 @@ export interface OdooProductSummary {
   imageUrl: string | null;
   categories: string[];
   description?: string;
+  /** Full gallery (primary + product.image rows) — only populated on a single-product `detail`
+   * read (see OdooPort.searchProducts); a plain list/search read leaves this undefined to stay
+   * lightweight, same as `description` already does implicitly via TEMPLATE_LIST_FIELDS. */
+  media?: OdooProductMediaItem[];
   variants: OdooVariantInfo[];
 }
 
@@ -224,6 +268,16 @@ export interface AdminGrantRow {
   can_manage_pricing: boolean;
   granted_by: string | null;
   updated_at: string;
+}
+
+/** Real Odoo delivery/fulfillment facts only — never a fabricated "Shipped"/"Delivered" state.
+ * Mirrors the same stock.picking fields `customer-order-detail` already proves work on this
+ * instance (see Documentations MD/dealer-order-tracking.md). */
+export interface DeliveryInfo {
+  state: string;
+  doneAt: string | null;
+  trackingRef: string | null;
+  trackingUrl: string | null;
 }
 
 export interface InsightItem {

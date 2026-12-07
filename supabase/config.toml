@@ -6,3 +6,20 @@ verify_jwt = false
 # inside the function itself. See Documentations MD/delite-payments.md.
 [functions.razorpay-webhook]
 verify_jwt = false
+
+# These accept signed-out visitors (guest checkout, public images) or check the session themselves.
+# Matches the live settings on 2026-12-07; without it a plain `functions deploy` would turn them off.
+[functions.create-order]
+verify_jwt = false
+
+[functions.payment-create]
+verify_jwt = false
+
+[functions.payment-verify]
+verify_jwt = false
+
+[functions.catalog-media]
+verify_jwt = false
+
+[functions.submit-review]
+verify_jwt = false

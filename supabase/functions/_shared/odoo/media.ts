@@ -43,11 +43,11 @@ export async function fetchOdooMediaBytes(
   model: MediaModel,
   id: number,
   field: MediaField
-): Promise<{ bytes: Uint8Array; contentType: string } | null> {
-  const rows = await odooExecuteKw<Array<Record<string, unknown>>>(config, model, "read", [[id], [field]]);
+): Promise<{ bytes: Uint8Array; contentType: string; writeDate: string } | null> {
+  const rows = await odooExecuteKw<Array<Record<string, unknown>>>(config, model, "read", [[id], [field, "write_date"]]);
   const raw = rows[0]?.[field];
   if (!raw || typeof raw !== "string") return null;
   const bytes = base64ToBytes(raw);
   if (bytes.length === 0) return null;
-  return { bytes, contentType: sniffImageContentType(bytes) };
+  return { bytes, contentType: sniffImageContentType(bytes), writeDate: String(rows[0]?.write_date ?? "") };
 }

@@ -121,9 +121,6 @@ export default function AdminReviews() {
       setRows([]);
       setTotal(0);
       setLoadError(true);
-      // Surface the function's own message (e.g. "Forbidden", "MFA required") in the console for diagnosis.
-      const ctx = (error as { context?: Response } | null)?.context;
-      if (ctx && typeof ctx.json === "function") ctx.json().then((b) => console.error("[admin-reviews] load failed", b)).catch(() => {});
       return;
     }
     setRows(data.rows);

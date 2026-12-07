@@ -31,11 +31,21 @@ export interface CatalogVariant {
   publicPricePaise: number | null;
 }
 
+export interface ProductMediaItem {
+  id: string;
+  url: string;
+  alt: string;
+}
+
 export interface CatalogProduct {
   templateId: number;
   name: string;
   sku: string | null;
   imageUrl: string | null;
+  /** Full gallery (primary + Odoo product.image rows) — only populated on the single-product
+   * detail read (catalog.get); list/search reads leave this empty and the catalogue grid keeps
+   * using `imageUrl`. */
+  media: ProductMediaItem[];
   categories: string[];
   description: string | null;
   fromPricePaise: number | null;
@@ -62,10 +72,16 @@ export interface OrderSummary {
   shippingAddress: Address;
   poReference: string | null;
   notes: string | null;
+  rejectionReason: string | null;
+  /** Manual, admin-entered tracking overlay (see OrderMilestone) — null until an admin sets it. */
+  tracking: { carrier: string | null; ref: string | null; url: string | null; milestone: OrderMilestone | null; eta: string | null; note: string | null; updatedAt: string | null } | null;
   createdAt: string;
   updatedAt: string;
   syncPending: boolean;
 }
+
+/** Mirrors supabase/functions/_shared/dealer/types.ts ORDER_MILESTONES. */
+export type OrderMilestone = "placed" | "awaiting_confirmation" | "confirmed" | "processing" | "packed" | "shipped" | "delivered";
 
 export interface OrderItem {
   variantId: number;
@@ -126,16 +142,24 @@ export interface Quote {
 }
 
 export interface Me {
-  dealer: { code: string; displayName: string; legalName: string; status: string };
+  dealer: { id: string; code: string; displayName: string; legalName: string; status: string };
   user: { email: string; role: "owner" | "buyer" };
   branding: { logoPath: string | null; coverPath: string | null; accentColor: string; tagline: string | null; welcomeText: string | null } | null;
   terms: { purchaseMethod: "request_order" | "po_required"; paymentTerms: string | null; shippingLabel: string };
+  /** Optional: an older deployed function does not send it. */
+  support?: { name: string | null; email: string | null; phone: string | null };
   credit: CreditInfo | null;
   offers: { id: string; title: string; body: string | null; endsAt: string | null }[];
   stats: { assignedProducts: number; orderableProducts: number; totalOrders: number; openOrders: number; cartLines: number };
   recentOrders: OrderSummary[];
   featured: CatalogProduct[];
 }
+
+/** Fast path for the shell's first paint — DB reads only, no Odoo call. See `Me` for the full shape. */
+export type MeEssential = Pick<Me, "dealer" | "user" | "branding" | "terms" | "support"> & { cartLines: number };
+
+/** Slower, non-essential dashboard data loaded in the background after `MeEssential`. */
+export type MeExtra = Pick<Me, "credit" | "offers" | "recentOrders" | "featured"> & { stats: Omit<Me["stats"], "cartLines"> };
 
 export interface AccountInfo {
   legalName: string;
@@ -169,11 +193,48 @@ export interface TeamUser {
   isYou: boolean;
 }
 
+export interface DeliveryInfo {
+  state: string;
+  doneAt: string | null;
+  trackingRef: string | null;
+  trackingUrl: string | null;
+}
+
+export const ORDER_MILESTONES: OrderMilestone[] = ["placed", "awaiting_confirmation", "confirmed", "processing", "packed", "shipped", "delivered"];
+export const MANUAL_TRACKING_MILESTONES: OrderMilestone[] = ["processing", "packed", "shipped", "delivered"];
+export const MILESTONE_LABELS: Record<OrderMilestone, string> = {
+  placed: "Order placed",
+  awaiting_confirmation: "Awaiting confirmation",
+  confirmed: "Confirmed",
+  processing: "Processing",
+  packed: "Packed / ready",
+  shipped: "Shipped",
+  delivered: "Delivered",
+};
+
+export interface OrderTimelineEvent {
+  at: string;
+  event: string;
+  by: string;
+  newValue: unknown;
+}
+
+export interface NotificationItem {
+  id: number;
+  at: string;
+  event: string;
+  orderId: string | null;
+  orderNumber: string | null;
+  unread: boolean;
+}
+
 export const dealerApi = {
   me: () => callApi<Me>("dealer-portal", "me"),
+  meEssential: () => callApi<MeEssential>("dealer-portal", "me.essential"),
+  meExtra: () => callApi<MeExtra>("dealer-portal", "me.extra"),
   catalog: (p: { q?: string; page?: number; pageSize?: number; categoryId?: number }) => callApi<CatalogPage>("dealer-portal", "catalog.list", p),
   categories: () => callApi<{ categories: { id: number; name: string; count: number }[] }>("dealer-portal", "catalog.categories"),
-  product: (templateId: number) => callApi<{ product: CatalogProduct }>("dealer-portal", "catalog.get", { templateId }),
+  product: (templateId: number) => callApi<{ product: CatalogProduct; related: CatalogProduct[] }>("dealer-portal", "catalog.get", { templateId }),
   cart: () => callApi<{ quote: Quote }>("dealer-portal", "cart.get"),
   setItem: (variantId: number, quantity: number) => callApi<{ quote: Quote }>("dealer-portal", "cart.setItem", { variantId, quantity }),
   acknowledge: () => callApi<{ quote: Quote }>("dealer-portal", "cart.acknowledge"),
@@ -183,7 +244,14 @@ export const dealerApi = {
     callApi<{ order: OrderSummary; items: OrderItem[]; replayed: boolean; odooSynced: boolean }>("dealer-portal", "orders.place", p),
   orders: (p: { page?: number; pageSize?: number; status?: string }) => callApi<{ rows: OrderSummary[]; total: number; page: number; totalPages: number }>("dealer-portal", "orders.list", p),
   order: (id: string) =>
-    callApi<{ order: OrderSummary; items: OrderItem[]; dealer: { legalName: string; displayName: string; gstin: string | null; billingAddress: Address; paymentTerms: string | null } }>("dealer-portal", "orders.get", { id }),
+    callApi<{
+      order: OrderSummary;
+      items: OrderItem[];
+      deliveries: DeliveryInfo[];
+      milestone: OrderMilestone;
+      timeline: OrderTimelineEvent[];
+      dealer: { legalName: string; displayName: string; gstin: string | null; billingAddress: Address; paymentTerms: string | null };
+    }>("dealer-portal", "orders.get", { id }),
   reorder: (id: string) => callApi<{ added: string[]; skipped: { name: string; reason: string }[] }>("dealer-portal", "orders.reorder", { id }),
   insights: (days = 90) => callApi<Insights>("dealer-portal", "insights", { days }),
   team: () => callApi<{ canManage: boolean; users: TeamUser[] }>("dealer-portal", "team.list"),
@@ -191,4 +259,6 @@ export const dealerApi = {
   setTeamUserStatus: (userId: string, status: "active" | "disabled") => callApi<{ user: { id: string; status: string } }>("dealer-portal", "team.setStatus", { userId, status }),
   account: () => callApi<{ dealer: AccountInfo; role: "owner" | "buyer" }>("dealer-portal", "account.get"),
   updateAccount: (p: { contactName?: string | null; contactPhone?: string | null; shippingAddress?: Address }) => callApi<{ dealer: AccountInfo; role: "owner" | "buyer" }>("dealer-portal", "account.update", p),
+  notifications: () => callApi<{ seenBefore: string | null; items: NotificationItem[] }>("dealer-portal", "notifications.list"),
+  markNotificationsSeen: () => callApi<{ ok: boolean }>("dealer-portal", "notifications.markSeen"),
 };

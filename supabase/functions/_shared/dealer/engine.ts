@@ -30,20 +30,23 @@ import {
   type Payload,
 } from "./payload.ts";
 import type { EngineDeps } from "./ports.ts";
-import type {
-  AccessRow,
-  Address,
-  DealerRow,
-  DealerStatus,
-  DealerUserRow,
-  OdooProductSummary,
-  OdooVariantInfo,
-  OfferRow,
-  OrderItemRow,
-  OrderRow,
-  OrderStatus,
-  PortalMode,
-  PriceRuleRow,
+import {
+  MANUAL_TRACKING_MILESTONES,
+  type AccessRow,
+  type Address,
+  type DealerRow,
+  type DealerStatus,
+  type DealerUserRow,
+  type DeliveryInfo,
+  type OdooProductSummary,
+  type OdooVariantInfo,
+  type OfferRow,
+  type OrderItemRow,
+  type OrderMilestone,
+  type OrderRow,
+  type OrderStatus,
+  type PortalMode,
+  type PriceRuleRow,
 } from "./types.ts";
 
 export type AdminRoleName = "owner" | "admin" | "support" | "dealer_manager" | string;
@@ -97,6 +100,13 @@ const ODOO_STATE_TO_STATUS: Record<string, OrderStatus> = {
   done: "completed",
   cancel: "cancelled",
 };
+
+/** Order-lifecycle events a dealer may see in their own timeline/notifications — never
+ * `order.sync_failed` (its `newValue.error` can carry internal Odoo/network error text) or any
+ * `security.*` event. Admins see every event; this allowlist only narrows the dealer-facing view. */
+const DEALER_SAFE_ORDER_EVENTS = new Set(["order.placed", "order.synced", "order.accepted", "order.rejected", "order.status_changed", "order.tracking_updated"]);
+/** Of those, the ones worth a bell notification (placing your own order isn't "news" to you). */
+const DEALER_NOTIFIABLE_EVENTS = new Set(["order.accepted", "order.rejected", "order.status_changed"]);
 
 const EXPIRING_SOON_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_CART_QTY = 100_000;
@@ -260,6 +270,15 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     if (d.shipping_policy === "flat" && !(d.flat_shipping_paise > 0)) throw new DealerError("VALIDATION", "A flat shipping rate needs an amount greater than zero");
   }
 
+  /** The dealer's own Delite contact; only keys present in the request are changed. */
+  const parseSupport = (p: Payload): Partial<DealerRow> => {
+    const out: Partial<DealerRow> = {};
+    if ("supportName" in p) out.support_name = optStr(p, "supportName", 120, "Support contact name");
+    if ("supportEmail" in p) out.support_email = optStr(p, "supportEmail", 200, "Support email") ? reqEmail(p, "supportEmail", "Support email") : null;
+    if ("supportPhone" in p) out.support_phone = optPhone(p, "supportPhone");
+    return out;
+  };
+
   const termsView = (d: DealerRow) => ({ purchaseMethod: d.purchase_method, shippingPolicy: d.shipping_policy, flatShippingPaise: d.flat_shipping_paise, paymentTerms: d.payment_terms, creditLimitPaise: d.credit_limit_paise, isPilot: d.is_pilot });
 
   const inScope = (actor: AdminActor, dealerId: string): boolean => !actor.scope || actor.scope.all || actor.scope.dealerIds.includes(dealerId);
@@ -277,6 +296,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     templateId?: number;
     featuredOnly?: boolean;
     categoryId?: number | null;
+    /** Related-products fetch: restrict to this dealer's OTHER assigned products, never the one being viewed. */
+    excludeTemplateId?: number;
   }
 
   async function assignedTemplates(dealer: DealerRow, opts: { templateId?: number; featuredOnly?: boolean } = {}) {
@@ -297,7 +318,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     const showPublic = branding?.show_public_price ?? false;
     const rules = effectiveRules(allRules, opts.includeDrafts ?? false);
 
-    let orderedTemplates = ordered;
+    let orderedTemplates = opts.excludeTemplateId !== undefined ? ordered.filter((id) => id !== opts.excludeTemplateId) : ordered;
     if (orderedTemplates.length > 0 && opts.categoryId) {
       // Category navigation is scoped to the dealer's own assigned products — never the master catalogue.
       const cats = await wrapOdoo(() => odoo.templateCategories(orderedTemplates));
@@ -316,7 +337,10 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       total = res.total;
     } else {
       const slice = orderedTemplates.slice(offset, offset + opts.pageSize);
-      const res = slice.length ? await wrapOdoo(() => odoo.searchProducts({ templateIds: slice, offset: 0, limit: slice.length })) : { items: [] as OdooProductSummary[] };
+      // A single-product fetch (catalog.get) is the only caller that needs the real Odoo
+      // description — plain listings (incl. the dashboard's featured strip) stay lightweight.
+      const detail = opts.templateId !== undefined;
+      const res = slice.length ? await wrapOdoo(() => odoo.searchProducts({ templateIds: slice, offset: 0, limit: slice.length, detail })) : { items: [] as OdooProductSummary[] };
       const byId = new Map(res.items.map((p) => [p.templateId, p]));
       products = slice.map((id) => byId.get(id)).filter((p): p is OdooProductSummary => !!p);
       total = orderedTemplates.length;
@@ -354,6 +378,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
           name: product.name,
           sku: product.sku,
           imageUrl: product.imageUrl,
+          media: product.media ?? [],
           categories: product.categories,
           description: product.description ?? null,
           fromPricePaise: prices.length ? Math.min(...prices) : null,
@@ -363,6 +388,28 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       .filter((p) => p.variants.length > 0);
 
     return { items, page: opts.page, pageSize: opts.pageSize, total, totalPages: Math.max(1, Math.ceil(total / opts.pageSize)) };
+  }
+
+  /** Dealer-only "More products in your catalogue" rail for the product-detail page (spec §product
+   * detail). Restricted server-side to THIS dealer's own assigned+visible catalogue (via
+   * buildCatalog -> assignedTemplates(dealer), never another dealer's assignments or the public
+   * list price) and never the product currently being viewed. Hidden entirely (empty array)
+   * unless the dealer has at least 2 eligible assigned products total AND at least one OTHER one
+   * can actually be recommended (has a real, orderable variant — not just "assigned"). Best-effort:
+   * a failure here must never fail the product-detail read itself (same contract as
+   * decorateQuote's image lookup below). */
+  const RELATED_PRODUCTS_LIMIT = 8;
+  async function buildRelatedProducts(dealer: DealerRow, currentTemplateId: number) {
+    try {
+      const { ordered } = await assignedTemplates(dealer);
+      if (ordered.length < 2) return [];
+      const otherIds = ordered.filter((id) => id !== currentTemplateId);
+      if (otherIds.length === 0) return [];
+      const res = await buildCatalog(dealer, { page: 1, pageSize: Math.min(otherIds.length, RELATED_PRODUCTS_LIMIT), excludeTemplateId: currentTemplateId });
+      return res.items.filter((p) => p.variants.some((v) => v.orderable)).slice(0, RELATED_PRODUCTS_LIMIT);
+    } catch {
+      return [];
+    }
   }
 
   // ------------------------------------------------------------------------------------------
@@ -445,6 +492,23 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     }
   }
 
+  /**
+   * Fire a promise off the request's critical path. On a real Edge Function isolate, `EdgeRuntime`
+   * keeps it running after the response is sent (same pattern already used by catalog-media's
+   * cache-fill — see Documentations MD/product-media-cache.md); in environments without it
+   * (Vitest, etc.) there's no background-task support, so it just awaits inline — behavior for
+   * tests is unchanged (perf pass: see Documentations MD/dealer-portal-performance-2026-12.md).
+   */
+  async function background(promise: Promise<unknown>): Promise<void> {
+    // deno-lint-ignore no-explicit-any
+    const runtime = globalThis as any;
+    if (typeof runtime.EdgeRuntime?.waitUntil === "function") {
+      runtime.EdgeRuntime.waitUntil(promise.catch(() => {}));
+    } else {
+      await promise;
+    }
+  }
+
   /** Automatic retry (spec §11 "retry queue"): orders stuck in pending_sync are re-sent with exponential
    * backoff (1, 2, 4 … 60 min) whenever someone lists orders — no separate worker needed, and the real
    * Odoo port is idempotent on the order number so a retry can never create a second quotation. */
@@ -463,6 +527,17 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     return done;
   }
 
+  /** Best-effort "something changed" push — never throws, never carries order/dealer content (see
+   * RealtimePort). A failure here must never fail the action that triggered it. */
+  async function notifyRealtime(channel: string, event: string, payload: Record<string, unknown>): Promise<void> {
+    if (!deps.realtime) return;
+    try {
+      await deps.realtime.publish(channel, event, payload);
+    } catch {
+      /* best-effort only */
+    }
+  }
+
   async function refreshOrderStatus(dealerId: string, order: OrderRow): Promise<OrderRow> {
     if (!order.odoo_sale_order_id || order.status === "completed" || order.status === "cancelled" || order.status === "pending_sync") return order;
     try {
@@ -471,12 +546,58 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       if (mapped && mapped !== order.status) {
         const updated = await repo.updateOrder(order.id, { status: mapped });
         await audit({ dealerId, actorType: "system", actorId: null, event: "order.status_changed", entity: "order", entityId: order.id, oldValue: { status: order.status }, newValue: { status: mapped } });
+        await notifyRealtime(`dealer-orders:${dealerId}`, "order_updated", { orderId: order.id, status: mapped });
         return updated;
       }
     } catch {
       /* status is best-effort — never fail a read because Odoo is slow */
     }
     return order;
+  }
+
+  /** Real Odoo fulfillment facts only (see DeliveryInfo) — one entry per shipment, best-effort,
+   * never fails an order read. */
+  async function fetchDeliveries(order: OrderRow): Promise<DeliveryInfo[]> {
+    if (!order.odoo_sale_order_id || order.status === "pending_sync" || order.status === "quotation") return [];
+    try {
+      return await odoo.getDelivery(order.odoo_sale_order_id);
+    } catch {
+      return [];
+    }
+  }
+
+  /** Maps order status + an admin's manual tracking entry + raw Odoo picking states onto the
+   * dealer-visible ladder. A manual milestone (set via orders.trackingUpdate) always wins — it's a
+   * human asserting a known fact, not the system guessing. Absent that, Odoo's "done" picking state
+   * means goods left the warehouse, so it maps to "shipped", never "delivered" — this system never
+   * invents a customer-confirmed delivery on its own (see ORDER_MILESTONES doc comment).
+   * Odoo's "assigned" picking state only means stock was reserved for the transfer ("Ready" in
+   * Odoo's own Inventory app) — it is not a human confirming the order was actually packed, so it
+   * deliberately does NOT auto-advance to "packed" (that previously made every order look packed the
+   * moment Odoo auto-reserved stock on confirm, before any warehouse action happened). "packed" is
+   * reachable only via an admin's manual tracking entry. */
+  function orderMilestone(order: OrderRow, deliveries: DeliveryInfo[]): OrderMilestone {
+    if (order.status === "pending_sync") return "placed";
+    if (order.status === "quotation") return "awaiting_confirmation";
+    if (order.status === "cancelled") return "placed";
+    if (order.tracking_milestone) return order.tracking_milestone;
+    if (deliveries.length === 0) return "confirmed";
+    const states = deliveries.map((d) => d.state);
+    if (states.every((s) => s === "done")) return "shipped";
+    if (states.some((s) => s === "confirmed" || s === "waiting")) return "processing";
+    return "confirmed";
+  }
+
+  /** The order's lifecycle timeline from the existing audit trail — no new table. `dealerSafe`
+   * narrows to events/fields a dealer may see (see DEALER_SAFE_ORDER_EVENTS); an admin sees every
+   * event, including internal sync-failure detail. */
+  async function orderTimeline(orderId: string, dealerId: string, dealerSafe: boolean) {
+    const { rows } = await repo.listAudit({ dealerId, offset: 0, limit: 100, entity: "order", entityId: orderId });
+    const visible = dealerSafe ? rows.filter((r) => DEALER_SAFE_ORDER_EVENTS.has(r.event_type)) : rows;
+    return visible
+      .slice()
+      .sort((a, b) => a.id - b.id)
+      .map((r) => ({ at: r.created_at, event: r.event_type, by: r.actor_type, newValue: r.new_value }));
   }
 
   function orderView(order: OrderRow) {
@@ -492,6 +613,18 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       shippingAddress: order.shipping_address,
       poReference: order.po_reference,
       notes: order.notes,
+      rejectionReason: order.rejection_reason,
+      tracking: order.tracking_carrier || order.tracking_ref || order.tracking_url || order.tracking_milestone || order.tracking_eta || order.tracking_note
+        ? {
+            carrier: order.tracking_carrier,
+            ref: order.tracking_ref,
+            url: order.tracking_url,
+            milestone: order.tracking_milestone,
+            eta: order.tracking_eta,
+            note: order.tracking_note,
+            updatedAt: order.tracking_updated_at,
+          }
+        : null,
       createdAt: order.created_at,
       updatedAt: order.updated_at,
       syncPending: order.status === "pending_sync",
@@ -530,7 +663,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     const invited = await auth.inviteDealerUser(email, { dealerCode: dealer.dealer_code, displayName: dealer.display_name, portalSlug: dealer.portal_slug });
     const mapped = await repo.getDealerUserByAuthId(invited.authUserId);
     if (mapped) throw new DealerError("CONFLICT", "That email already belongs to a dealer account");
-    return repo.insertDealerUser({ dealer_id: dealer.id, auth_user_id: invited.authUserId, email, role, status: "invited", invited_at: now().toISOString(), last_login_at: null, sessions_revoked_before: null });
+    return repo.insertDealerUser({ dealer_id: dealer.id, auth_user_id: invited.authUserId, email, role, status: "invited", invited_at: now().toISOString(), last_login_at: null, sessions_revoked_before: null, notifications_seen_before: null });
   }
 
   // ------------------------------------------------------------------------------------------
@@ -574,7 +707,11 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "orders.list": "orders.view",
     "orders.get": "orders.view",
     "orders.retrySync": "orders.manage",
+    "orders.accept": "orders.manage",
+    "orders.reject": "orders.manage",
+    "orders.trackingUpdate": "orders.manage",
     "orders.reconcile": "orders.view",
+    "orders.pendingCount": "orders.view",
     "audit.list": "dealers.view",
     "security.summary": "dealers.view",
     "portal.getMode": "dealers.view",
@@ -589,6 +726,13 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const status = optStr(p, "status", 20) as DealerStatus | null;
       const sortBy = optStr(p, "sortBy", 20);
       const sortDir = optStr(p, "sortDir", 4);
+      // "Awaiting confirmation" filter: same meaning as the sidebar badge (status = quotation).
+      // Scoped to this admin's own dealers first, then narrowed to those with a pending order.
+      let onlyIds = scopeIds(a);
+      if (optBool(p, "awaitingOrder")) {
+        const pending = await repo.dealerIdsWithPendingOrders(onlyIds);
+        onlyIds = onlyIds ? onlyIds.filter((id) => pending.has(id)) : [...pending];
+      }
       const { rows, total } = await repo.listDealers({
         search: optStr(p, "search", 100) ?? undefined,
         status: status ?? undefined,
@@ -596,7 +740,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         limit: pageSize,
         sortBy: sortBy === "name" || sortBy === "status" || sortBy === "code" || sortBy === "created" || sortBy === "updated" ? sortBy : undefined,
         sortDir: sortDir === "asc" || sortDir === "desc" ? sortDir : undefined,
-        onlyIds: scopeIds(a),
+        onlyIds,
       });
       const stats = await repo.dealerStats(rows.map((r) => r.id));
       const branding = await Promise.all(rows.map((r) => repo.getBranding(r.id)));
@@ -617,6 +761,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
           assignedCount: stats.get(r.id)?.assignedCount ?? 0,
           lastOrderAt: stats.get(r.id)?.lastOrderAt ?? null,
           lastLoginAt: stats.get(r.id)?.lastLoginAt ?? null,
+          pendingOrder: stats.get(r.id)?.pendingOrder ?? null,
           updatedAt: r.updated_at,
         })),
       };
@@ -672,6 +817,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         credit_limit_paise: terms.credit_limit_paise ?? null,
         is_pilot: terms.is_pilot ?? false,
         portal_slug: "portalSlug" in p ? parsePortalSlug(p.portalSlug) : null,
+        // Only filled-in values are written, so creating a dealer never depends on these optional columns.
+        ...Object.fromEntries(Object.entries(parseSupport(p)).filter(([, value]) => value !== null)),
         created_by: a.id,
       });
       await repo.upsertBranding(dealer.id, { accent_color: reqAccent(p, "accentColor") ?? "#10148F" });
@@ -692,7 +839,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       if ("gstin" in p) patch.gstin = optGstin(p, "gstin");
       if ("billingAddress" in p) patch.billing_address = parseAddress(p.billingAddress, false, "Billing address");
       if ("shippingAddress" in p) patch.shipping_address = parseAddress(p.shippingAddress, false, "Shipping address");
-      Object.assign(patch, parseTerms(p));
+      Object.assign(patch, parseTerms(p), parseSupport(p));
       if ("portalSlug" in p) {
         patch.portal_slug = parsePortalSlug(p.portalSlug);
         if (patch.portal_slug && patch.portal_slug !== dealer.portal_slug) {
@@ -777,7 +924,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const existingMapping = await repo.getDealerUserByAuthId(invited.authUserId);
       if (existingMapping && existingMapping.dealer_id !== dealer.id) throw new DealerError("CONFLICT", "That email already belongs to another dealer account");
       if (!existingMapping) {
-        await repo.insertDealerUser({ dealer_id: dealer.id, auth_user_id: invited.authUserId, email: dealer.contact_email, role: "owner", status: "invited", invited_at: now().toISOString(), last_login_at: null, sessions_revoked_before: null });
+        await repo.insertDealerUser({ dealer_id: dealer.id, auth_user_id: invited.authUserId, email: dealer.contact_email, role: "owner", status: "invited", invited_at: now().toISOString(), last_login_at: null, sessions_revoked_before: null, notifications_seen_before: null });
       }
       const updated = dealer.status === "draft" ? await repo.updateDealer(dealer.id, { status: "invited" }) : dealer;
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "invite.sent", entity: "dealer_user", entityId: invited.authUserId, newValue: { email: dealer.contact_email, existingAccount: invited.existing }, requestId: a.requestId });
@@ -795,7 +942,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const existingOwner = (await repo.listDealerUsers(dealer.id)).find((u) => u.role === "owner");
       if (existingOwner) throw new DealerError("CONFLICT", "This dealer already has an owner login. Use a password-reset link instead.");
       const created = await auth.createTemporaryLogin(dealer.contact_email, { dealerCode: dealer.dealer_code, displayName: dealer.display_name });
-      await repo.insertDealerUser({ dealer_id: dealer.id, auth_user_id: created.authUserId, email: dealer.contact_email, role: "owner", status: "invited", invited_at: now().toISOString(), last_login_at: null, sessions_revoked_before: null });
+      await repo.insertDealerUser({ dealer_id: dealer.id, auth_user_id: created.authUserId, email: dealer.contact_email, role: "owner", status: "invited", invited_at: now().toISOString(), last_login_at: null, sessions_revoked_before: null, notifications_seen_before: null });
       const updated = dealer.status === "draft" ? await repo.updateDealer(dealer.id, { status: "invited" }) : dealer;
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "temp_login.created", entity: "dealer_user", entityId: created.authUserId, newValue: { email: dealer.contact_email }, requestId: a.requestId });
       return { dealer: updated, email: dealer.contact_email, temporaryPassword: created.password, mustChangeAtFirstSignIn: true };
@@ -1180,19 +1327,25 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const dealerId = p.dealerId ? reqUuid(p, "dealerId") : undefined;
       if (dealerId && !inScope(a, dealerId)) throw new DealerError("NOT_FOUND", "Dealer not found");
       const status = optStr(p, "status", 20) as OrderStatus | null;
-      await retryDue(dealerId ? [dealerId] : scopeIds(a));
+      // Pending-sync retries still run on every list read (preserving the "no separate worker
+      // needed" design) but no longer block the HTTP response on the live Edge Function runtime
+      // (perf pass) — `background()` hands the retry to EdgeRuntime.waitUntil there, so the
+      // response goes out as soon as `listOrders` resolves and a retried order's new status shows
+      // up on the NEXT read, matching how a real background worker would behave. In environments
+      // without EdgeRuntime (tests), `background()` still awaits inline, so behavior is unchanged.
+      await background(retryDue(dealerId ? [dealerId] : scopeIds(a)));
       const { rows, total } = await repo.listOrders({ dealerId, dealerIds: dealerId ? undefined : scopeIds(a), status: status ?? undefined, offset, limit: pageSize });
       const dealers = new Map<string, DealerRow | null>();
       for (const r of rows) if (!dealers.has(r.dealer_id)) dealers.set(r.dealer_id, await repo.getDealer(r.dealer_id));
-      return { page, pageSize, total, rows: rows.map((r) => ({ ...orderView(r), dealerId: r.dealer_id, dealerName: dealers.get(r.dealer_id)?.display_name ?? "—", lastSyncError: r.last_sync_error, retryCount: r.retry_count })) };
+      return { page, pageSize, total, rows: rows.map((r) => ({ ...orderView(r), dealerId: r.dealer_id, dealerName: dealers.get(r.dealer_id)?.display_name ?? "—", dealerCode: dealers.get(r.dealer_id)?.dealer_code ?? null, lastSyncError: r.last_sync_error, retryCount: r.retry_count })) };
     },
 
     "orders.get": async (a, p) => {
       const order = await repo.getOrder(reqUuid(p, "id"));
       if (!order || !inScope(a, order.dealer_id)) throw new DealerError("NOT_FOUND", "Order not found");
       const refreshed = await refreshOrderStatus(order.dealer_id, order);
-      const [items, dealer] = await Promise.all([repo.listOrderItems(order.id), repo.getDealer(order.dealer_id)]);
-      return { order: { ...orderView(refreshed), dealerId: order.dealer_id, dealerName: dealer?.display_name ?? "—", lastSyncError: refreshed.last_sync_error, retryCount: refreshed.retry_count }, items: items.map(itemView) };
+      const [items, dealer, deliveries, timeline] = await Promise.all([repo.listOrderItems(order.id), repo.getDealer(order.dealer_id), fetchDeliveries(refreshed), orderTimeline(order.id, order.dealer_id, false)]);
+      return { order: { ...orderView(refreshed), dealerId: order.dealer_id, dealerName: dealer?.display_name ?? "—", lastSyncError: refreshed.last_sync_error, retryCount: refreshed.retry_count }, deliveries, milestone: orderMilestone(refreshed, deliveries), items: items.map(itemView), timeline };
     },
 
     "orders.retrySync": async (a, p) => {
@@ -1202,6 +1355,126 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const [dealer, items] = await Promise.all([mustDealer(order.dealer_id), repo.listOrderItems(order.id)]);
       const updated = await syncOrderToOdoo(dealer, order, items, { type: "admin", id: a.id });
       return { order: orderView(updated), synced: updated.status !== "pending_sync" };
+    },
+
+    // Accept/reject a draft quotation (spec §9 "confirm or cancel the linked Odoo quotation"). Both
+    // actions: (1) re-check the order is STILL a quotation against Odoo's live state (never trust a
+    // stale admin screen), (2) call the one Odoo write this needs, (3) only then write the portal
+    // status — derived from what Odoo actually reports back, never assumed. If the Odoo call throws,
+    // nothing is written and the order stays exactly as it was. The final write is an atomic
+    // conditional update (WHERE status = 'quotation'): a second accept/reject racing the first gets a
+    // clean CONFLICT instead of silently double-applying. The one residual race this doesn't close —
+    // two concurrent admin actions on the SAME order, one confirming and one cancelling, each passing
+    // their pre-check before either writes — is the same class of drift "Odoo reconciliation"
+    // (orders.reconcile) already exists to catch; see Documentations MD/dealer-portal.md.
+    "orders.accept": async (a, p) => {
+      const order = await repo.getOrder(reqUuid(p, "id"));
+      if (!order || !inScope(a, order.dealer_id)) throw new DealerError("NOT_FOUND", "Order not found");
+      if (!order.odoo_sale_order_id) throw new DealerError("CONFLICT", "This order hasn't synced to Odoo yet — retry the sync first");
+      const dealer = await mustDealer(order.dealer_id);
+      const fresh = await refreshOrderStatus(order.dealer_id, order);
+      if (fresh.status !== "quotation") {
+        throw new DealerError("CONFLICT", fresh.status === "confirmed" ? "This order is already confirmed" : `An order that is ${fresh.status} can't be accepted`);
+      }
+      let result: { state: string; amountTotalPaise: number };
+      try {
+        result = await odoo.confirmOrder(fresh.odoo_sale_order_id!);
+      } catch (err) {
+        console.error(`[dealer-orders] accept failed for ${order.id}:`, err instanceof Error ? err.message : err);
+        throw new DealerError("ODOO_UNAVAILABLE", "Couldn't confirm this order in Odoo right now — please try again shortly");
+      }
+      const mapped = ODOO_STATE_TO_STATUS[result.state] ?? "confirmed";
+      const updated = await repo.updateOrderIfStatus(fresh.id, "quotation", { status: mapped });
+      if (!updated) throw new DealerError("CONFLICT", "This order was just updated by someone else — reload and try again");
+      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "order.accepted", entity: "order", entityId: order.id, oldValue: { status: "quotation" }, newValue: { status: updated.status }, requestId: a.requestId });
+      if (deps.notifier) {
+        try {
+          await deps.notifier.orderDecision({ dealer, order: updated, decision: "accepted" });
+        } catch {
+          /* a failed email never fails the decision */
+        }
+      }
+      // `cause` lets the dealer's toast distinguish "an admin just decided this" from a routine
+      // Odoo-drift status refresh or a tracking update — both also fire this same event/channel.
+      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, status: updated.status, cause: "accepted" });
+      await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
+      return { order: orderView(updated) };
+    },
+
+    "orders.reject": async (a, p) => {
+      const order = await repo.getOrder(reqUuid(p, "id"));
+      if (!order || !inScope(a, order.dealer_id)) throw new DealerError("NOT_FOUND", "Order not found");
+      const reason = reqStr(p, "reason", 500, "Rejection reason");
+      if (!order.odoo_sale_order_id) throw new DealerError("CONFLICT", "This order hasn't synced to Odoo yet — retry the sync first");
+      const dealer = await mustDealer(order.dealer_id);
+      const fresh = await refreshOrderStatus(order.dealer_id, order);
+      if (fresh.status !== "quotation") {
+        throw new DealerError("CONFLICT", fresh.status === "cancelled" ? "This order was already rejected or cancelled" : `An order that is ${fresh.status} can't be rejected`);
+      }
+      let result: { state: string; amountTotalPaise: number };
+      try {
+        result = await odoo.cancelOrder(fresh.odoo_sale_order_id!);
+      } catch (err) {
+        console.error(`[dealer-orders] reject failed for ${order.id}:`, err instanceof Error ? err.message : err);
+        throw new DealerError("ODOO_UNAVAILABLE", "Couldn't cancel this order in Odoo right now — please try again shortly");
+      }
+      const mapped = ODOO_STATE_TO_STATUS[result.state] ?? "cancelled";
+      const updated = await repo.updateOrderIfStatus(fresh.id, "quotation", { status: mapped, rejection_reason: reason });
+      if (!updated) throw new DealerError("CONFLICT", "This order was just updated by someone else — reload and try again");
+      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "order.rejected", entity: "order", entityId: order.id, oldValue: { status: "quotation" }, newValue: { status: updated.status, reason }, requestId: a.requestId });
+      if (deps.notifier) {
+        try {
+          await deps.notifier.orderDecision({ dealer, order: updated, decision: "rejected", reason });
+        } catch {
+          /* a failed email never fails the decision */
+        }
+      }
+      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, status: updated.status, cause: "rejected" });
+      await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
+      return { order: orderView(updated) };
+    },
+
+    // Manual fulfillment tracking (spec: "manual tracking stuff should be in admin portal"): an
+    // admin sets carrier/reference/milestone/ETA/note by hand — real human-entered data, not the
+    // system guessing — which the dealer sees immediately over the same realtime channel already
+    // used for status changes (order_updated on dealer-orders:{dealerId}), no separate push needed.
+    "orders.trackingUpdate": async (a, p) => {
+      const order = await repo.getOrder(reqUuid(p, "id"));
+      if (!order || !inScope(a, order.dealer_id)) throw new DealerError("NOT_FOUND", "Order not found");
+      if (order.status !== "confirmed" && order.status !== "completed") {
+        throw new DealerError("CONFLICT", "Tracking can only be set once an order is confirmed");
+      }
+      const carrier = optStr(p, "carrier", 80, "Carrier");
+      const ref = optStr(p, "trackingRef", 100, "Tracking reference");
+      const url = optStr(p, "trackingUrl", 500, "Tracking URL");
+      if (url && !/^https:\/\//i.test(url)) throw new DealerError("VALIDATION", "Tracking URL must start with https://");
+      const milestoneRaw = optStr(p, "milestone", 30, "Milestone");
+      if (milestoneRaw && !(MANUAL_TRACKING_MILESTONES as readonly string[]).includes(milestoneRaw)) {
+        throw new DealerError("VALIDATION", `Milestone must be one of: ${MANUAL_TRACKING_MILESTONES.join(", ")}`);
+      }
+      const eta = optStr(p, "eta", 10, "Estimated delivery");
+      const note = optStr(p, "note", 500, "Note");
+      const dealer = await mustDealer(order.dealer_id);
+      const before = { carrier: order.tracking_carrier, ref: order.tracking_ref, url: order.tracking_url, milestone: order.tracking_milestone, eta: order.tracking_eta, note: order.tracking_note };
+      const updated = await repo.updateOrder(order.id, {
+        tracking_carrier: carrier,
+        tracking_ref: ref,
+        tracking_url: url,
+        tracking_milestone: (milestoneRaw as OrderMilestone) || null,
+        tracking_eta: eta,
+        tracking_note: note,
+        tracking_updated_at: now().toISOString(),
+        tracking_updated_by: a.id,
+      });
+      const after = { carrier: updated.tracking_carrier, ref: updated.tracking_ref, url: updated.tracking_url, milestone: updated.tracking_milestone, eta: updated.tracking_eta, note: updated.tracking_note };
+      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "order.tracking_updated", entity: "order", entityId: order.id, oldValue: before, newValue: after, requestId: a.requestId });
+      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, status: updated.status });
+      // Also tells any other open admin view (another tab, another admin, the sidebar/tab badges) to
+      // refetch — the same generic "something changed" signal orders.accept/reject already send, so a
+      // tracking edit from one admin session is reflected live everywhere else too, not just the dealer.
+      await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
+      const deliveries = await fetchDeliveries(updated);
+      return { order: orderView(updated), milestone: orderMilestone(updated, deliveries) };
     },
 
     // Reconciliation report (spec §11): every dealer order vs. the authoritative Odoo record.
@@ -1235,17 +1508,29 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       return { checkedAt: now().toISOString(), checked: rows.length, odooReachable, issues };
     },
 
+    // Admin sidebar "Dealers" badge + the Dealers list "Order alerts" column share this exact
+    // meaning: orders synced to Odoo and still awaiting an admin accept/reject decision.
+    "orders.pendingCount": async (a) => ({ count: await repo.countOrdersAwaitingDecision(scopeIds(a)) }),
+
     "audit.list": async (_a, p) => {
       const dealer = await mustDealer(reqUuid(p, "dealerId"));
       const { page, pageSize, offset } = pageParams(p, 50, 200);
-      const { rows, total } = await repo.listAudit({ dealerId: dealer.id, offset, limit: pageSize });
+      const category = optStr(p, "category", 30);
+      const search = optStr(p, "search", 100);
+      const fromRaw = optStr(p, "from", 40);
+      const toRaw = optStr(p, "to", 40);
+      const fromIso = fromRaw && !Number.isNaN(Date.parse(fromRaw)) ? new Date(fromRaw).toISOString() : undefined;
+      // A bare date (no time, e.g. "2026-12-07" from a <input type="date">) means "through the end of
+      // that day" for a "to" bound — otherwise it would cut off at that day's midnight UTC.
+      const toIso = toRaw && !Number.isNaN(Date.parse(toRaw)) ? new Date(Date.parse(toRaw) + (/^\d{4}-\d{2}-\d{2}$/.test(toRaw) ? 24 * 60 * 60 * 1000 - 1 : 0)).toISOString() : undefined;
+      const { rows, total } = await repo.listAudit({ dealerId: dealer.id, offset, limit: pageSize, category: category ?? undefined, fromIso, toIso, search: search ?? undefined });
       return { page, pageSize, total, rows: rows.map((r) => ({ id: r.id, at: r.created_at, actorType: r.actor_type, actorId: r.actor_id, event: r.event_type, entity: r.entity, entityId: r.entity_id, oldValue: r.old_value, newValue: r.new_value })) };
     },
 
     // Alerting for unusual failed access (spec §10): denied/cross-tenant attempts in the last 24 h.
-    "security.summary": async () => {
+    "security.summary": async (a) => {
       const since = new Date(now().getTime() - 24 * 60 * 60 * 1000).toISOString();
-      const counts = await repo.countAudit({ eventTypes: ["security.denied", "security.cross_tenant_denied"], sinceIso: since });
+      const counts = await repo.countAudit({ eventTypes: ["security.denied", "security.cross_tenant_denied"], sinceIso: since, dealerIds: scopeIds(a) });
       const denied = counts["security.denied"] ?? 0;
       const cross = counts["security.cross_tenant_denied"] ?? 0;
       return { sinceHours: 24, denied, crossTenant: cross, alert: denied + cross >= 5 || cross > 0 };
@@ -1404,13 +1689,87 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         /* the dashboard still renders without the featured strip */
       }
       return {
-        dealer: { code: dealer.dealer_code, displayName: dealer.display_name, legalName: dealer.legal_name, status: dealer.status, portalSlug: dealer.portal_slug },
+        dealer: { id: dealer.id, code: dealer.dealer_code, displayName: dealer.display_name, legalName: dealer.legal_name, status: dealer.status, portalSlug: dealer.portal_slug },
         user: { email: s.user.email, role: s.user.role },
         branding: branding ? { logoPath: branding.logo_path, coverPath: branding.cover_path, accentColor: branding.accent_color, tagline: branding.tagline, welcomeText: branding.welcome_text } : null,
         terms: { purchaseMethod: dealer.purchase_method, paymentTerms: dealer.payment_terms, shippingLabel: shippingFor(dealer).label },
+        support: { name: dealer.support_name ?? null, email: dealer.support_email ?? null, phone: dealer.support_phone ?? null },
         credit: dealer.credit_limit_paise ? { limitPaise: dealer.credit_limit_paise, usedPaise: used, availablePaise: Math.max(0, dealer.credit_limit_paise - used) } : null,
         offers: offers.filter((o) => o.is_active && (!o.starts_at || Date.parse(o.starts_at) <= t.getTime()) && (!o.ends_at || t.getTime() < Date.parse(o.ends_at))).map((o: OfferRow) => ({ id: o.id, title: o.title, body: o.body, endsAt: o.ends_at })),
         stats: { assignedProducts: visible.length, orderableProducts: orderable, totalOrders: Object.values(counts).reduce((x, y) => x + y, 0), openOrders: open, cartLines: cart.length },
+        recentOrders: orders.rows.map(orderView),
+        featured,
+      };
+    },
+
+
+    // Bell notifications: derived from the existing audit trail (no new table) — order decisions
+    // and fulfillment milestones only (DEALER_NOTIFIABLE_EVENTS), never a dealer's own `order.placed`
+    // or internal sync-failure detail. Read state is a single timestamp, same pattern as the
+    // existing `sessions_revoked_before`.
+    "notifications.list": async (s) => {
+      const { rows } = await repo.listAudit({ dealerId: s.dealer.id, offset: 0, limit: 30, entity: "order" });
+      const notifiable = rows.filter((r) => DEALER_NOTIFIABLE_EVENTS.has(r.event_type));
+      const orderIds = [...new Set(notifiable.map((r) => r.entity_id).filter((x): x is string => !!x))];
+      const orders = await Promise.all(orderIds.map((id) => repo.getOrder(id)));
+      const orderById = new Map(orders.filter((o): o is OrderRow => !!o).map((o) => [o.id, o]));
+      const seenBefore = s.user.notifications_seen_before;
+      return {
+        seenBefore,
+        items: notifiable.map((r) => ({
+          id: r.id,
+          at: r.created_at,
+          event: r.event_type,
+          orderId: r.entity_id,
+          orderNumber: r.entity_id ? orderById.get(r.entity_id)?.order_number ?? null : null,
+          unread: !seenBefore || r.created_at > seenBefore,
+        })),
+      };
+    },
+    "notifications.markSeen": async (s) => {
+      await repo.updateDealerUser(s.user.id, { notifications_seen_before: now().toISOString() });
+      return { ok: true };
+    },
+
+    // Fast path for the dealer shell's first paint: everything needed to render the chrome
+    // (header/branding/nav/cart badge) with zero Odoo calls — pure DB reads only. The shell no
+    // longer blocks on `me`'s featured-catalog Odoo round trip before showing anything (perf
+    // pass — see Documentations MD/dealer-portal-performance-2026-12.md).
+    "me.essential": async (s) => {
+      const { dealer } = s;
+      const [branding, cart] = await Promise.all([repo.getBranding(dealer.id), repo.listCart(dealer.id)]);
+      return {
+        dealer: { id: dealer.id, code: dealer.dealer_code, displayName: dealer.display_name, legalName: dealer.legal_name, status: dealer.status, portalSlug: dealer.portal_slug },
+        user: { email: s.user.email, role: s.user.role },
+        branding: branding ? { logoPath: branding.logo_path, coverPath: branding.cover_path, accentColor: branding.accent_color, tagline: branding.tagline, welcomeText: branding.welcome_text } : null,
+        terms: { purchaseMethod: dealer.purchase_method, paymentTerms: dealer.payment_terms, shippingLabel: shippingFor(dealer).label },
+        support: { name: dealer.support_name ?? null, email: dealer.support_email ?? null, phone: dealer.support_phone ?? null },
+        cartLines: cart.length,
+      };
+    },
+
+    // Slower, non-essential dashboard data — order counts, credit, offers, recent orders, and the
+    // featured-products strip (the one part of `me` that hits Odoo). The shell fetches this AFTER
+    // first paint, in the background; a failure here must never block or break the portal.
+    "me.extra": async (s) => {
+      const { dealer } = s;
+      const [access, rules, orders, offers] = await Promise.all([repo.listAccess(dealer.id), repo.listRules(dealer.id, { statuses: ["active"] }), repo.listOrders({ dealerId: dealer.id, offset: 0, limit: 5 }), repo.listOffers(dealer.id)]);
+      const t = now();
+      const visible = access.filter((a) => a.is_visible);
+      const orderable = visible.filter((a) => a.is_orderable && resolveActiveRule(rules, a.odoo_variant_id, t, a.minimum_quantity)).length;
+      const counts = await repo.countOrdersByStatus(dealer.id);
+      const open = (counts.pending_sync ?? 0) + (counts.quotation ?? 0) + (counts.confirmed ?? 0);
+      const used = dealer.credit_limit_paise ? await repo.sumOpenOrders(dealer.id) : 0;
+      let featured: Awaited<ReturnType<typeof buildCatalog>>["items"] = [];
+      try {
+        featured = (await buildCatalog(dealer, { page: 1, pageSize: 4, featuredOnly: true })).items;
+      } catch {
+        /* the dashboard still renders without the featured strip */
+      }
+      return {
+        credit: dealer.credit_limit_paise ? { limitPaise: dealer.credit_limit_paise, usedPaise: used, availablePaise: Math.max(0, dealer.credit_limit_paise - used) } : null,
+        offers: offers.filter((o) => o.is_active && (!o.starts_at || Date.parse(o.starts_at) <= t.getTime()) && (!o.ends_at || t.getTime() < Date.parse(o.ends_at))).map((o: OfferRow) => ({ id: o.id, title: o.title, body: o.body, endsAt: o.ends_at })),
+        stats: { assignedProducts: visible.length, orderableProducts: orderable, totalOrders: Object.values(counts).reduce((x, y) => x + y, 0), openOrders: open },
         recentOrders: orders.rows.map(orderView),
         featured,
       };
@@ -1436,7 +1795,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const res = await buildCatalog(s.dealer, { page: 1, pageSize: 1, templateId });
       // Unassigned / hidden / unpublished are all the same safe 404 — never a hint that it exists.
       if (res.items.length === 0) throw new DealerError("NOT_FOUND", "Product not found");
-      return { product: res.items[0] };
+      const related = await buildRelatedProducts(s.dealer, templateId);
+      return { product: res.items[0], related };
     },
 
     "cart.get": async (s) => {
@@ -1533,6 +1893,15 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
           placed_by: s.user.auth_user_id,
           retry_count: 0,
           last_sync_error: null,
+          rejection_reason: null,
+          tracking_carrier: null,
+          tracking_ref: null,
+          tracking_url: null,
+          tracking_milestone: null,
+          tracking_eta: null,
+          tracking_note: null,
+          tracking_updated_at: null,
+          tracking_updated_by: null,
         },
         quote.lines.map((l) => ({
           odoo_template_id: l.templateId ?? 0,
@@ -1563,13 +1932,14 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
           /* a failed email never fails an order */
         }
       }
+      if (synced.status === "quotation") await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
       return { order: orderView(synced), items: items.map(itemView), replayed: false, odooSynced: synced.status !== "pending_sync" };
     },
 
     "orders.list": async (s, p) => {
       const { page, pageSize, offset } = pageParams(p, 20, 100);
       const status = optStr(p, "status", 20) as OrderStatus | null;
-      await retryDue([s.dealer.id], 1);
+      await background(retryDue([s.dealer.id], 1));
       const { rows, total } = await repo.listOrders({ dealerId: s.dealer.id, status: status ?? undefined, offset, limit: pageSize });
       return { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), rows: rows.map(orderView) };
     },
@@ -1582,7 +1952,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         throw new DealerError("NOT_FOUND", "Order not found");
       }
       const refreshed = await refreshOrderStatus(s.dealer.id, order);
-      return { order: orderView(refreshed), items: (await repo.listOrderItems(order.id)).map(itemView), dealer: { legalName: s.dealer.legal_name, displayName: s.dealer.display_name, gstin: s.dealer.gstin, billingAddress: s.dealer.billing_address, paymentTerms: s.dealer.payment_terms } };
+      const [items, deliveries, timeline] = await Promise.all([repo.listOrderItems(order.id), fetchDeliveries(refreshed), orderTimeline(order.id, s.dealer.id, true)]);
+      return { order: orderView(refreshed), items: items.map(itemView), deliveries, milestone: orderMilestone(refreshed, deliveries), timeline, dealer: { legalName: s.dealer.legal_name, displayName: s.dealer.display_name, gstin: s.dealer.gstin, billingAddress: s.dealer.billing_address, paymentTerms: s.dealer.payment_terms } };
     },
 
     "orders.reorder": async (s, p) => {

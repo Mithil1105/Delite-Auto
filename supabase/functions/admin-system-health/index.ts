@@ -9,6 +9,7 @@
 //
 // Never returns: API keys, webhook secrets, service role key, Odoo credentials, database names.
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
 import { requireAdmin } from "../_shared/auth/requireAdmin.ts";
 
 const CORS_HEADERS: Record<string, string> = {
@@ -16,7 +17,7 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -121,7 +122,7 @@ Deno.serve(async (req: Request) => {
     },
     200
   );
-});
+}));
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });

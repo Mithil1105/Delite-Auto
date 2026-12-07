@@ -14,6 +14,7 @@
 // 20260929090000_last_owner_protection.sql's trigger) — this function's own owner-only gate is
 // defence in depth, not the only guard.
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
 import { requireAdmin } from "../_shared/auth/requireAdmin.ts";
 
 const CORS_HEADERS: Record<string, string> = {
@@ -30,7 +31,7 @@ type Body =
   | { action: "changeRole"; userId: string; role: AdminRole }
   | { action: "revoke"; userId: string };
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -63,7 +64,7 @@ Deno.serve(async (req: Request) => {
     const message = err instanceof Error ? err.message : "Request failed";
     return json({ error: message }, 502);
   }
-});
+}));
 
 // deno-lint-ignore no-explicit-any
 async function listAdmins(db: any) {

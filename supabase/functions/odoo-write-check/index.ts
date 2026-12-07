@@ -6,14 +6,16 @@
 // via Odoo's own non-mutating check_access_rights, never an actual test write. Protected the same
 // way as odoo-schema/odoo-catalog-classify (x-internal-token, fails closed). Never returns secrets.
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
 import { getOdooConfig, odooCheckAccessRights } from "../_shared/odoo/client.ts";
+import { withRateLimit } from "../_shared/limit/index.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-internal-token",
 };
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(withRateLimit({ name: "odoo-write-check", limit: 10, windowSeconds: 600 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
 
   const requiredToken = Deno.env.get("INTERNAL_DIAGNOSTICS_TOKEN");
@@ -44,7 +46,7 @@ Deno.serve(async (req: Request) => {
   } catch (err) {
     return json({ configured: true, error: err instanceof Error ? err.message : "Write-check failed" }, 500);
   }
-});
+})));
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));

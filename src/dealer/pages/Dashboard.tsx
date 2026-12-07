@@ -8,7 +8,7 @@ import { useMe } from "../DealerShell";
 import { btnPrimary, EmptyState, formatDateTime, money, OrderStatusBadge, ProductThumb, Skeleton, useApi } from "../ui";
 
 export default function Dashboard() {
-  const { me, cartLines } = useMe();
+  const { me, extraLoading, cartLines } = useMe();
   const cover = brandingImageUrl(me.branding?.coverPath);
   const accent = me.branding?.accentColor ?? "#10148F";
   const insights = useApi(() => dealerApi.insights(90), []);
@@ -79,7 +79,8 @@ export default function Dashboard() {
         ].map((s) => (
           <Link key={s.label} to={s.to} className="card-surface rounded-lg p-5 hover:shadow-lift transition-shadow">
             <s.icon className="w-5 h-5 mb-3 text-steel-500" aria-hidden />
-            <div className="text-[26px] font-semibold leading-none">{s.value}</div>
+            {/* Order-derived stats come from the background me.extra fetch — show a dash rather than a misleading 0 while it's still loading. */}
+            <div className="text-[26px] font-semibold leading-none">{extraLoading && s.label !== "In your cart" ? "—" : s.value}</div>
             <div className="text-[12.5px] text-steel-500 mt-1">{s.label}</div>
           </Link>
         ))}
@@ -90,7 +91,9 @@ export default function Dashboard() {
           <h2 className="font-semibold text-[16px]">Your exclusive catalogue</h2>
           <Link to="/catalog" className="text-[13px] font-semibold underline">View all</Link>
         </div>
-        {me.featured.length === 0 ? (
+        {extraLoading ? (
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-44" />)}</div>
+        ) : me.featured.length === 0 ? (
           <EmptyState title="No products assigned yet">Delite hasn't opened any products for your account yet. Contact your representative.</EmptyState>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -108,7 +111,9 @@ export default function Dashboard() {
       <div className="grid lg:grid-cols-3 gap-6">
         <section className="lg:col-span-2">
           <h2 className="font-semibold text-[16px] mb-3">Recent orders</h2>
-          {me.recentOrders.length === 0 ? (
+          {extraLoading ? (
+            <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>
+          ) : me.recentOrders.length === 0 ? (
             <EmptyState title="No orders yet" action={<Link to="/catalog" className={btnPrimary}>Start an order</Link>}>Your orders and their status will appear here.</EmptyState>
           ) : (
             <div className="card-surface rounded-lg divide-y divide-line">
@@ -118,7 +123,7 @@ export default function Dashboard() {
                     <div className="font-semibold text-[14px]">{o.orderNumber}</div>
                     <div className="text-[12px] text-steel-500">{formatDateTime(o.createdAt)}</div>
                   </div>
-                  <OrderStatusBadge status={o.status} />
+                  <OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} />
                   <div className="price font-semibold">{money(o.totalPaise)}</div>
                 </Link>
               ))}
@@ -128,9 +133,9 @@ export default function Dashboard() {
         <section>
           <h2 className="font-semibold text-[16px] mb-3">Need help?</h2>
           <div className="card-surface rounded-lg p-5 text-[13.5px] space-y-2">
-            <p className="text-steel-500">Your dedicated Delite dealer team:</p>
-            <p><a href={`mailto:${site.email}`} className="underline">{site.email}</a></p>
-            <p><a href={`tel:${site.phone.replace(/\s/g, "")}`} className="underline">{site.phone}</a></p>
+            <p className="text-steel-500">{me.support?.name ? `Your Delite contact, ${me.support.name}:` : "Your dedicated Delite dealer team:"}</p>
+            <p><a href={`mailto:${me.support?.email ?? site.email}`} className="underline">{me.support?.email ?? site.email}</a></p>
+            <p><a href={`tel:${(me.support?.phone ?? site.phone).replace(/\s/g, "")}`} className="underline">{me.support?.phone ?? site.phone}</a></p>
             <Link to="/support" className="inline-block mt-2 font-semibold underline">Support details</Link>
           </div>
         </section>

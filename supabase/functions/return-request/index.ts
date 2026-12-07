@@ -18,6 +18,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { getOdooConfig, odooSearchRead } from "../_shared/odoo/client.ts";
 import { RETURNS_WINDOW_DAYS } from "../_shared/policy/config.ts";
 import { sendReturnRequestReceived } from "../_shared/email/index.ts";
+import { withRateLimit } from "../_shared/limit/index.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -36,7 +37,7 @@ interface Body {
   desiredReplacementVariantId?: number;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withRateLimit({ name: "return-request", limit: 10, windowSeconds: 600 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -103,17 +104,19 @@ Deno.serve(async (req: Request) => {
       return json({ error: `The return window (${RETURNS_WINDOW_DAYS} days from delivery) has passed for this order` }, 409);
     }
 
-    // 5. Quantity guard — never allow returning more than was ever delivered, across all
-    // non-rejected prior requests for this exact order+variant.
-    const { data: priorRequests } = await db
-      .from("return_requests")
-      .select("quantity, status")
-      .eq("order_id", order.id)
-      .eq("odoo_variant_id", body.odooVariantId)
-      .neq("status", "rejected");
-    const alreadyRequested = (priorRequests ?? []).reduce((sum, r) => sum + r.quantity, 0);
-    if (alreadyRequested + body.quantity > line.product_uom_qty) {
-      return json({ error: `Only ${Math.max(0, line.product_uom_qty - alreadyRequested)} unit(s) of this item remain eligible for return` }, 409);
+    // Exchange: the replacement must be an active variant of the same product.
+    if (body.type === "exchange") {
+      const variants = await odooSearchRead<{ id: number; product_tmpl_id: [number, string]; active: boolean }>(
+        odooConfig,
+        "product.product",
+        [["id", "in", [body.odooVariantId, body.desiredReplacementVariantId]]],
+        ["id", "product_tmpl_id", "active"]
+      );
+      const original = variants.find((v) => v.id === body.odooVariantId);
+      const replacement = variants.find((v) => v.id === body.desiredReplacementVariantId);
+      if (!original || !replacement?.active || replacement.product_tmpl_id[0] !== original.product_tmpl_id[0]) {
+        return json({ error: "That replacement is not available for this item" }, 400);
+      }
     }
 
     // Resolve the customer's partner id for the request row (real, server-derived — not trusted
@@ -121,28 +124,28 @@ Deno.serve(async (req: Request) => {
     const { data: profile } = await db.from("profiles").select("odoo_partner_id").eq("id", user.id).maybeSingle();
     if (!profile?.odoo_partner_id) return json({ error: "Could not verify your account — please try again" }, 409);
 
-    const { data: inserted, error: insertError } = await db
-      .from("return_requests")
-      .insert({
-        user_id: user.id,
-        order_id: order.id,
-        odoo_sale_order_id: order.odoo_sale_order_id,
-        odoo_partner_id: profile.odoo_partner_id,
-        odoo_variant_id: body.odooVariantId,
-        odoo_picking_id: delivered.id,
-        quantity: body.quantity,
-        type: body.type,
-        reason: body.reason,
-        note: body.note?.slice(0, 1000) || null,
-        desired_replacement_variant_id: body.type === "exchange" ? body.desiredReplacementVariantId ?? null : null,
-      })
-      .select("id")
-      .single();
-
-    if (insertError || !inserted) {
-      console.error("[return-request] insert failed", insertError?.message);
+    // 5. Quantity guard and insert in one locked database call, so parallel requests cannot
+    // together return more units than were bought.
+    const { data: requestId, error: insertError } = await db.rpc("return_request_create", {
+      p_user_id: user.id,
+      p_order_id: order.id,
+      p_odoo_sale_order_id: order.odoo_sale_order_id,
+      p_odoo_partner_id: profile.odoo_partner_id,
+      p_odoo_variant_id: body.odooVariantId,
+      p_odoo_picking_id: delivered.id,
+      p_quantity: body.quantity,
+      p_max_quantity: Math.floor(line.product_uom_qty),
+      p_type: body.type,
+      p_reason: body.reason,
+      p_note: body.note?.slice(0, 1000) || null,
+      p_replacement_variant_id: body.type === "exchange" ? body.desiredReplacementVariantId ?? null : null,
+    });
+    if (insertError) {
+      console.error("[return-request] insert failed", insertError.message);
       return json({ error: "Could not submit your request — please try again" }, 502);
     }
+    if (!requestId) return json({ error: "No more units of this item are eligible for return" }, 409);
+    const inserted = { id: requestId as string };
 
     // Acknowledgement email — best-effort, never turns a successfully-saved request into an error.
     try {
@@ -159,7 +162,7 @@ Deno.serve(async (req: Request) => {
     console.error("[return-request]", err instanceof Error ? err.message : err);
     return json({ error: "Could not submit your request — please try again" }, 502);
   }
-});
+}));
 
 function validateBody(body: Body): string | null {
   if (!body.orderId?.trim()) return "orderId is required";

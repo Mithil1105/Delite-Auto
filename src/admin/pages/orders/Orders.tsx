@@ -56,7 +56,8 @@ export default function AdminOrders() {
     if (paymentStatus !== "all") query = query.eq("payment_status", paymentStatus);
     if (dateFrom) query = query.gte("created_at", new Date(dateFrom).toISOString());
     if (dateTo) query = query.lte("created_at", new Date(`${dateTo}T23:59:59`).toISOString());
-    if (search.trim()) query = query.or(`shipping_name.ilike.%${search.trim()}%,odoo_order_name.ilike.%${search.trim()}%`);
+    const term = search.replace(/[,()"\\%*:]/g, " ").trim().slice(0, 100);
+    if (term) query = query.or(`shipping_name.ilike.%${term}%,odoo_order_name.ilike.%${term}%`);
     const { data, count } = await query;
     setOrders((data as OrderRow[] | null) ?? []);
     setTotal(count ?? 0);

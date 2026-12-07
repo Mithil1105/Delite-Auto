@@ -30,16 +30,16 @@ interface AuthContextValue {
    * been checked. Used by RoleRoute to enforce requireAdminMfa without ever locking the account
    * out of the Security page itself (see RequireAdminRole.tsx). */
   aal: "aal1" | "aal2" | null;
-  signUp: (email: string, password: string, fullName?: string) => Promise<{ error?: string; needsConfirmation?: boolean }>;
+  signUp: (email: string, password: string, fullName?: string, captchaToken?: string) => Promise<{ error?: string; needsConfirmation?: boolean }>;
   /** Returns `mfaRequired: true` when the account has a verified MFA factor and the resulting
    * session is still at AAL1 — the caller must complete a challenge (see AdminLogin.tsx) before
    * treating this as a fully signed-in session for a privileged route. */
-  signIn: (email: string, password: string) => Promise<{ error?: string; mfaRequired?: boolean }>;
+  signIn: (email: string, password: string, captchaToken?: string) => Promise<{ error?: string; mfaRequired?: boolean }>;
   /** Local scope only — signs this device/browser out, not every session on the account (#24). */
   signOut: () => Promise<void>;
   refreshProfile: () => Promise<void>;
   /** Never reveals whether the email exists — see ForgotPassword.tsx. */
-  requestPasswordReset: (email: string) => Promise<{ error?: string }>;
+  requestPasswordReset: (email: string, captchaToken?: string) => Promise<{ error?: string }>;
   /** Called on the /reset-password route, after Supabase's own recovery-link redirect has
    * established a recovery session. */
   updatePassword: (newPassword: string) => Promise<{ error?: string }>;
@@ -104,12 +104,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [session]);
 
-  const signUp = useCallback(async (email: string, password: string, fullName?: string) => {
+  const signUp = useCallback(async (email: string, password: string, fullName?: string, captchaToken?: string) => {
     if (!supabase) return { error: "auth-not-configured" };
     const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: fullName ? { data: { full_name: fullName } } : undefined,
+      options: { captchaToken, data: fullName ? { full_name: fullName } : undefined },
     });
     if (error) return { error: error.message };
     // A user row with no session means this project requires email confirmation before sign-in —
@@ -117,9 +117,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return { needsConfirmation: !!data.user && !data.session };
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string) => {
+  const signIn = useCallback(async (email: string, password: string, captchaToken?: string) => {
     if (!supabase) return { error: "auth-not-configured" };
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    const { error } = await supabase.auth.signInWithPassword({ email, password, options: { captchaToken } });
     if (error) return { error: error.message };
     // An enrolled-but-unchallenged MFA factor leaves the session at AAL1 even though
     // signInWithPassword succeeded — the caller (AdminLogin.tsx) must run the challenge/verify
@@ -137,9 +137,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (session) await loadProfile(session.user.id);
   }, [session, loadProfile]);
 
-  const requestPasswordReset = useCallback(async (email: string) => {
+  const requestPasswordReset = useCallback(async (email: string, captchaToken?: string) => {
     if (!supabase) return { error: "auth-not-configured" };
-    await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password` });
+    await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${window.location.origin}/reset-password`, captchaToken });
     // Deliberately ignores whatever Supabase actually returned (including "no such user") and
     // always reports success — the same generic response either way, so this can't be used to
     // enumerate registered emails (#22). A real infra problem (auth not configured) is the only

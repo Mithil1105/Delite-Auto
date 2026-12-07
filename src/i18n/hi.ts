@@ -469,6 +469,7 @@ export const hi: Translations = {
     signOut: "साइन आउट करें",
     noAccount: "खाता नहीं है?",
     haveAccount: "पहले से खाता है?",
+    passwordPolicy: "कम से कम 10 अक्षर रखें, जिनमें एक अक्षर और एक अंक हो।",
     passwordMismatch: "पासवर्ड मेल नहीं खाते।",
     notConfigured: "खाते अभी सेट नहीं किए गए हैं।",
     checkEmailTitle: "अपना ईमेल जांचें",

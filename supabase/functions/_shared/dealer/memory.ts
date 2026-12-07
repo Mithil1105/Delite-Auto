@@ -20,6 +20,7 @@ import type {
   NewRule,
   NotifierPort,
   OdooPort,
+  RealtimePort,
 } from "./ports.ts";
 import type {
   AccessRow,
@@ -30,7 +31,9 @@ import type {
   DealerRow,
   DealerStatus,
   DealerUserRow,
+  DeliveryInfo,
   InsightItem,
+  OdooProductMediaItem,
   OdooProductSummary,
   OdooVariantInfo,
   OrderItemRow,
@@ -118,14 +121,24 @@ export class MemoryRepo implements DealerRepo {
     for (const id of ids) {
       const users = this.state.users.filter((u) => u.dealer_id === id);
       const orders = this.state.orders.filter((o) => o.dealer_id === id).sort((a, b) => b.created_at.localeCompare(a.created_at));
+      const pending = orders.find((o) => o.status === "quotation");
       out.set(id, {
         assignedCount: this.state.access.filter((a) => a.dealer_id === id).length,
         lastOrderAt: orders[0]?.created_at ?? null,
         lastLoginAt: users.map((u) => u.last_login_at).filter((x): x is string => !!x).sort().pop() ?? null,
         ownerEmail: users[0]?.email ?? null,
+        pendingOrder: pending ? { id: pending.id, orderNumber: pending.order_number, status: pending.status } : null,
       });
     }
     return out;
+  }
+  async dealerIdsWithPendingOrders(dealerIds?: string[]) {
+    const scoped = dealerIds ? new Set(dealerIds) : null;
+    return new Set(this.state.orders.filter((o) => o.status === "quotation" && (!scoped || scoped.has(o.dealer_id))).map((o) => o.dealer_id));
+  }
+  async countOrdersAwaitingDecision(dealerIds?: string[]) {
+    const scoped = dealerIds ? new Set(dealerIds) : null;
+    return this.state.orders.filter((o) => o.status === "quotation" && (!scoped || scoped.has(o.dealer_id))).length;
   }
   async getBranding(dealerId: string) {
     return this.state.branding.find((b) => b.dealer_id === dealerId) ?? null;
@@ -269,6 +282,12 @@ export class MemoryRepo implements DealerRepo {
     this.state.orders[idx] = { ...this.state.orders[idx], ...patch, updated_at: this.ts() };
     return this.state.orders[idx];
   }
+  async updateOrderIfStatus(id: string, expectedStatus: OrderStatus, patch: Partial<OrderRow>) {
+    const idx = this.state.orders.findIndex((o) => o.id === id);
+    if (idx < 0 || this.state.orders[idx].status !== expectedStatus) return null;
+    this.state.orders[idx] = { ...this.state.orders[idx], ...patch, updated_at: this.ts() };
+    return this.state.orders[idx];
+  }
   async countOrdersByStatus(dealerId: string) {
     const out: Record<string, number> = {};
     for (const o of this.state.orders) if (o.dealer_id === dealerId) out[o.status] = (out[o.status] ?? 0) + 1;
@@ -278,13 +297,23 @@ export class MemoryRepo implements DealerRepo {
   async appendAudit(entry: NewAudit) {
     this.state.audit.push({ ...entry, id: ++this.state.auditSeq, created_at: this.ts() });
   }
-  async listAudit(f: { dealerId: string; offset: number; limit: number }) {
-    const all = this.state.audit.filter((a) => a.dealer_id === f.dealerId).sort((a, b) => b.id - a.id);
+  async listAudit(f: { dealerId: string; offset: number; limit: number; category?: string; entity?: string; entityId?: string; fromIso?: string; toIso?: string; search?: string }) {
+    let all = this.state.audit.filter((a) => a.dealer_id === f.dealerId);
+    if (f.category) all = all.filter((a) => a.event_type.startsWith(`${f.category}.`));
+    if (f.entity) all = all.filter((a) => a.entity === f.entity);
+    if (f.entityId) all = all.filter((a) => a.entity_id === f.entityId);
+    if (f.fromIso) all = all.filter((a) => a.created_at >= f.fromIso!);
+    if (f.toIso) all = all.filter((a) => a.created_at <= f.toIso!);
+    if (f.search) {
+      const needle = f.search.toLowerCase();
+      all = all.filter((a) => a.event_type.toLowerCase().includes(needle));
+    }
+    all = all.slice().sort((a, b) => b.id - a.id);
     return { rows: all.slice(f.offset, f.offset + f.limit), total: all.length };
   }
-  async countAudit(f: { eventTypes: string[]; sinceIso: string }) {
+  async countAudit(f: { eventTypes: string[]; sinceIso: string; dealerIds?: string[] }) {
     const out: Record<string, number> = {};
-    for (const a of this.state.audit) if (f.eventTypes.includes(a.event_type) && a.created_at >= f.sinceIso) out[a.event_type] = (out[a.event_type] ?? 0) + 1;
+    for (const a of this.state.audit) if (f.eventTypes.includes(a.event_type) && a.created_at >= f.sinceIso && (!f.dealerIds || (!!a.dealer_id && f.dealerIds.includes(a.dealer_id)))) out[a.event_type] = (out[a.event_type] ?? 0) + 1;
     return out;
   }
 
@@ -334,6 +363,9 @@ interface FakeProduct {
   publicPrice: number;
   published: boolean;
   variants: { variantId: number; sku: string; attrs: { attribute: string; value: string }[] }[];
+  /** Extra gallery images beyond the primary — default 2; 0 simulates a product with no real
+   * Odoo gallery (the "fallback, not a broken image" case). */
+  galleryCount?: number;
 }
 
 const GST_18 = { id: 1, amount: 18, amount_type: "percent" as const, price_include: false };
@@ -344,7 +376,7 @@ export const FAKE_CATALOGUE: FakeProduct[] = [
   { templateId: 103, name: "Premium Leather Seat Cover (Creta)", sku: "SC-CRE", category: "Seat Covers", publicPrice: 12000, published: true, variants: [{ variantId: 1031, sku: "SC-CRE", attrs: [] }] },
   { templateId: 104, name: "Bike Handle Grips Pair", sku: "HG-PR", category: "Handle Grips", publicPrice: 650, published: true, variants: [{ variantId: 1041, sku: "HG-PR-RED", attrs: [{ attribute: "Colour", value: "Red" }] }, { variantId: 1042, sku: "HG-PR-BLK", attrs: [{ attribute: "Colour", value: "Black" }] }] },
   { templateId: 105, name: "Car Dash Camera 4K", sku: "DC-4K", category: "Electronics", publicPrice: 9500, published: true, variants: [{ variantId: 1051, sku: "DC-4K", attrs: [] }] },
-  { templateId: 106, name: "Microfibre Cleaning Kit", sku: "CK-MF", category: "Car Care", publicPrice: 799, published: true, variants: [{ variantId: 1061, sku: "CK-MF", attrs: [] }] },
+  { templateId: 106, name: "Microfibre Cleaning Kit", sku: "CK-MF", category: "Car Care", publicPrice: 799, published: true, variants: [{ variantId: 1061, sku: "CK-MF", attrs: [] }], galleryCount: 0 },
   { templateId: 107, name: "Alloy Wheel Cleaner 1L", sku: "WC-1L", category: "Car Care", publicPrice: 450, published: true, variants: [{ variantId: 1071, sku: "WC-1L", attrs: [] }] },
   { templateId: 108, name: "Steering Wheel Cover", sku: "SW-CV", category: "Interior", publicPrice: 1200, published: true, variants: [{ variantId: 1081, sku: "SW-CV", attrs: [] }] },
   { templateId: 109, name: "Discontinued Spoiler", sku: "SP-OLD", category: "Exterior", publicPrice: 3000, published: false, variants: [{ variantId: 1091, sku: "SP-OLD", attrs: [] }] },
@@ -385,7 +417,13 @@ export class FakeOdoo implements OdooPort {
     for (const p of this.products) for (const v of p.variants) if (variantIds.includes(v.variantId)) out.set(v.variantId, this.toInfo(p, v));
     return out;
   }
-  async searchProducts(q: { text?: string; templateIds?: number[]; excludeTemplateIds?: number[]; offset: number; limit: number }) {
+  private mediaFor(p: FakeProduct): OdooProductMediaItem[] {
+    const count = p.galleryCount ?? 2;
+    const media: OdooProductMediaItem[] = [{ id: `${p.templateId}-primary`, url: `https://fake-odoo.test/media/${p.templateId}/primary.jpg`, alt: p.name }];
+    for (let i = 1; i <= count; i++) media.push({ id: `${p.templateId}-gallery-${i}`, url: `https://fake-odoo.test/media/${p.templateId}/gallery-${i}.jpg`, alt: `${p.name} photo ${i + 1}` });
+    return media;
+  }
+  async searchProducts(q: { text?: string; templateIds?: number[]; excludeTemplateIds?: number[]; offset: number; limit: number; detail?: boolean }) {
     this.guard();
     const text = (q.text ?? "").toLowerCase();
     const all = this.products.filter((p) => p.published && (!q.templateIds || q.templateIds.includes(p.templateId)) && !(q.excludeTemplateIds ?? []).includes(p.templateId) && (!text || p.name.toLowerCase().includes(text) || p.sku.toLowerCase().includes(text) || p.variants.some((v) => v.sku.toLowerCase().includes(text))));
@@ -396,6 +434,7 @@ export class FakeOdoo implements OdooPort {
       imageUrl: null,
       categories: [p.category],
       description: `${p.name} — genuine accessory.`,
+      media: q.detail ? this.mediaFor(p) : undefined,
       variants: p.variants.map((v) => this.toInfo(p, v)),
     }));
     return { items, total: all.length };
@@ -444,6 +483,28 @@ export class FakeOdoo implements OdooPort {
     this.guard();
     return new Map(this.quotations.filter((q) => ids.includes(q.id)).map((q) => [q.id, { state: q.state, amountTotalPaise: Math.round(q.amountTotal * 100) }]));
   }
+  async confirmOrder(saleOrderId: number) {
+    this.guard();
+    const q = this.quotations.find((x) => x.id === saleOrderId);
+    if (!q) throw new Error(`Odoo order ${saleOrderId} was not found after the action`);
+    q.state = "sale";
+    return { state: q.state, amountTotalPaise: Math.round(q.amountTotal * 100) };
+  }
+  async cancelOrder(saleOrderId: number) {
+    this.guard();
+    const q = this.quotations.find((x) => x.id === saleOrderId);
+    if (!q) throw new Error(`Odoo order ${saleOrderId} was not found after the action`);
+    q.state = "cancel";
+    return { state: q.state, amountTotalPaise: Math.round(q.amountTotal * 100) };
+  }
+  /** Test hook: set `deliveries.set(saleOrderId, [{...}, ...])` to simulate real stock.picking(s) —
+   * an array supports partial/multi-shipment fixtures. Absent/empty = no picking yet, never a
+   * fabricated Shipped/Delivered state. */
+  deliveries = new Map<number, DeliveryInfo[]>();
+  async getDelivery(saleOrderId: number) {
+    this.guard();
+    return this.deliveries.get(saleOrderId) ?? [];
+  }
 }
 
 export class FakeAuth implements AuthPort {
@@ -476,7 +537,18 @@ export class FakeAuth implements AuthPort {
 
 export class RecordingNotifier implements NotifierPort {
   sent: { orderNumber: string; dealer: string }[] = [];
+  decisions: { orderNumber: string; dealer: string; decision: "accepted" | "rejected"; reason?: string | null }[] = [];
   async orderPlaced(args: { dealer: DealerRow; order: OrderRow }) {
     this.sent.push({ orderNumber: args.order.order_number, dealer: args.dealer.display_name });
+  }
+  async orderDecision(args: { dealer: DealerRow; order: OrderRow; decision: "accepted" | "rejected"; reason?: string | null }) {
+    this.decisions.push({ orderNumber: args.order.order_number, dealer: args.dealer.display_name, decision: args.decision, reason: args.reason });
+  }
+}
+
+export class RecordingRealtime implements RealtimePort {
+  published: { channel: string; event: string; payload: Record<string, unknown> }[] = [];
+  async publish(channel: string, event: string, payload: Record<string, unknown>) {
+    this.published.push({ channel, event, payload });
   }
 }

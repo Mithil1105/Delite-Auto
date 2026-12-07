@@ -10,8 +10,9 @@ import { sendEmail } from "../email/index.ts";
 import { DealerError } from "./errors.ts";
 import { OdooDealerPort } from "./odooPort.ts";
 import { isAllowedOrigin } from "./origins.ts";
+import { TEMP_PASSWORD_MARKER } from "./tempPassword.ts";
 import { SupabaseDealerRepo } from "./supabaseRepo.ts";
-import type { AuthPort, EngineDeps, NotifierPort, OdooPort } from "./ports.ts";
+import type { AuthPort, EngineDeps, NotifierPort, OdooPort, RealtimePort } from "./ports.ts";
 import type { DealerRow, OrderItemRow, OrderRow } from "./types.ts";
 
 const PORTAL_URL = (): string => (Deno.env.get("DEALER_PORTAL_URL") ?? "https://dealers.deliteauto.com").replace(/\/$/, "");
@@ -32,6 +33,9 @@ class UnconfiguredOdoo implements OdooPort {
   ensurePartner = async () => this.fail();
   createQuotation = async () => this.fail();
   getOrderStates = async () => this.fail();
+  confirmOrder = async () => this.fail();
+  cancelOrder = async () => this.fail();
+  getDelivery = async () => null;
 }
 
 /** 16 random characters (crypto, no look-alikes), guaranteed to contain a letter and a digit. */
@@ -44,6 +48,12 @@ function generateTemporaryPassword(): string {
   chars[0] = letters[bytes[0] % letters.length];
   chars[1] = digits[bytes[1] % digits.length];
   return chars.join("");
+}
+
+// The 72h expiry and forced change are recorded only once the dealer website that understands them is
+// live (set DEALER_TEMP_PASSWORD_ENFORCE=true). The older screen cannot clear the marker.
+function temporaryMarker(): Record<string, string> {
+  return Deno.env.get("DEALER_TEMP_PASSWORD_ENFORCE") === "true" ? { [TEMP_PASSWORD_MARKER]: new Date().toISOString() } : {};
 }
 
 class SupabaseInviteAuth implements AuthPort {
@@ -76,7 +86,7 @@ class SupabaseInviteAuth implements AuthPort {
 
   async createTemporaryLogin(email: string, meta: { dealerCode: string; displayName: string }) {
     const password = generateTemporaryPassword();
-    const created = await this.db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: meta.displayName, dealer_code: meta.dealerCode, must_change_password: true } });
+    const created = await this.db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: meta.displayName, dealer_code: meta.dealerCode, must_change_password: true }, app_metadata: temporaryMarker() });
     if (!created.error && created.data.user) return { authUserId: created.data.user.id, password };
     // Never overwrite the password of an account that already exists (it could be a real storefront customer).
     if (/already|registered|exists/i.test(created.error?.message ?? "")) throw new DealerError("CONFLICT", "An account with this email already exists. Use the email invite or a password-reset link instead.");
@@ -120,6 +130,47 @@ class ResendNotifier implements NotifierPort {
       html: `<p>Hello ${esc(dealer.contact_name ?? dealer.display_name)},</p><p>We've received your order <strong>${esc(order.order_number)}</strong>. Our team will confirm it shortly.</p><table cellpadding="6" style="border-collapse:collapse"><tr><th align="left">Product</th><th>Qty</th><th>Price</th><th>Total</th></tr>${rows}</table><p><strong>Total: ${inr(order.total_paise)}</strong></p>`,
     });
   }
+
+  async orderDecision(args: { dealer: DealerRow; order: OrderRow; decision: "accepted" | "rejected"; reason?: string | null }) {
+    const { dealer, order, decision, reason } = args;
+    const accepted = decision === "accepted";
+    await sendEmail({
+      idempotencyKey: `dealer-order-${decision}-${order.id}`,
+      emailType: accepted ? "dealer_order_accepted" : "dealer_order_rejected",
+      to: dealer.contact_email,
+      subject: accepted ? `Order ${order.order_number} confirmed — Delite Auto` : `Order ${order.order_number} could not be processed — Delite Auto`,
+      html: accepted
+        ? `<p>Hello ${esc(dealer.contact_name ?? dealer.display_name)},</p><p>Your order <strong>${esc(order.order_number)}</strong> has been confirmed and is being processed.</p>`
+        : `<p>Hello ${esc(dealer.contact_name ?? dealer.display_name)},</p><p>We're sorry — your order <strong>${esc(order.order_number)}</strong> could not be processed${reason ? `: ${esc(reason)}` : "."}</p><p>Please contact us if you have any questions.</p>`,
+    });
+  }
+}
+
+/** Publishes a "something changed" signal over a Supabase Realtime broadcast channel — never the
+ * actual order/dealer data (see RealtimePort). Uses supabase-js's REST-backed broadcast send, so
+ * no long-lived WebSocket is held open in the Edge Function. Requires a `realtime.messages` RLS
+ * policy authorizing the topic before a browser can subscribe to it (private channel) — see the
+ * `dealer_portal_order_decisions_realtime` migration and Documentations MD/dealer-order-tracking.md
+ * for what's still required live. Best-effort: never throws. */
+class SupabaseRealtime implements RealtimePort {
+  db: SupabaseClient;
+  constructor(db: SupabaseClient) {
+    this.db = db;
+  }
+  async publish(channel: string, event: string, payload: Record<string, unknown>) {
+    const ch = this.db.channel(channel, { config: { private: true } });
+    try {
+      await ch.send({ type: "broadcast", event, payload });
+    } catch (err) {
+      console.error("[dealer-realtime] publish failed (non-fatal)", channel, event, err instanceof Error ? err.message : err);
+    } finally {
+      try {
+        await this.db.removeChannel(ch);
+      } catch {
+        /* best-effort cleanup only */
+      }
+    }
+  }
 }
 
 export function adminClient(): SupabaseClient {
@@ -133,6 +184,7 @@ export function buildDeps(db: SupabaseClient): EngineDeps {
     odoo: odooConfig ? new OdooDealerPort(odooConfig, Deno.env.get("SUPABASE_URL") ?? "") : new UnconfiguredOdoo(),
     auth: new SupabaseInviteAuth(db),
     notifier: new ResendNotifier(),
+    realtime: new SupabaseRealtime(db),
   };
 }
 

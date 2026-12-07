@@ -8,6 +8,7 @@
 // product.template — the two things /admin currently links out to; product.template added for
 // the read-only product browser, never used to edit anything).
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
 import { requireAdmin } from "../_shared/auth/requireAdmin.ts";
 import { buildOdooAdminUrl } from "../_shared/odoo/adminLink.ts";
 
@@ -20,7 +21,7 @@ const CORS_HEADERS: Record<string, string> = {
 // this only ever LINKS to Odoo's own record editor, never edits anything from Delite Admin).
 const ALLOWED_MODELS = new Set(["sale.order", "product.template"]);
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
 
   // Matches the pages that call this (Orders/Payments/Products) — owner/admin/support.
@@ -42,7 +43,7 @@ Deno.serve(async (req: Request) => {
   if (!baseUrl) return json({ error: "Odoo not configured" }, 501);
 
   return json({ url: buildOdooAdminUrl(baseUrl, model, id) });
-});
+}));
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });

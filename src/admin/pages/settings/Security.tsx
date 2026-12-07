@@ -124,7 +124,8 @@ export default function Security() {
       ) : enrolling ? (
         <div className="card-surface p-5">
           <p className="text-[13.5px] font-semibold mb-3">Scan with your authenticator app</p>
-          {qrSvg && <div className="w-40 h-40 mb-3" dangerouslySetInnerHTML={{ __html: qrSvg }} />}
+          {/* An <img> can never run script. Re-encoded because a raw "#" would cut a data URL short. */}
+          {qrSvg && <img className="w-40 h-40 mb-3" alt="QR code for your authenticator app" src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvg.replace(/^data:image\/svg\+xml;utf-8,/, ""))}`} />}
           {secret && <p className="text-[11.5px] text-steel-500 mb-4 break-all">Can't scan? Enter this key manually: <span className="font-mono">{secret}</span></p>}
           <label className="block text-[11px] uppercase tracking-wide text-steel-500 mb-1">Verification code</label>
           <input

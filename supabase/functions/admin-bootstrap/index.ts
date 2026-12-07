@@ -15,7 +15,10 @@
 // never persisted anywhere but Supabase's own Auth store (which already encrypts passwords at
 // rest, same as any normal signup).
 
+import { restrictCors } from "../_shared/cors/adminCors.ts";
+import { passwordProblem } from "../_shared/dealer/tempPassword.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
+import { withRateLimit } from "../_shared/limit/index.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -28,7 +31,7 @@ interface BootstrapBody {
   fullName?: string;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(restrictCors(withRateLimit({ name: "admin-bootstrap", limit: 5, windowSeconds: 600 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
 
   const requiredToken = Deno.env.get("INTERNAL_DIAGNOSTICS_TOKEN");
@@ -47,7 +50,8 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Invalid request body" }, 400);
   }
   if (!body.email || !body.password) return json({ error: "email and password are required" }, 400);
-  if (body.password.length < 6) return json({ error: "password must be at least 6 characters" }, 400);
+  const weak = passwordProblem(body.password);
+  if (weak) return json({ error: weak }, 400);
 
   try {
     // The admin API has no direct get-by-email, so list + filter — makes re-running this
@@ -87,7 +91,7 @@ Deno.serve(async (req: Request) => {
     console.error("[admin-bootstrap]", err instanceof Error ? err.message : err);
     return json({ error: "Failed to bootstrap admin user" }, 500);
   }
-});
+})));
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });

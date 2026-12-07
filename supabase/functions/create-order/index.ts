@@ -31,6 +31,8 @@ import { resolveCustomer, formatShippingAddress, type AddressInput } from "../_s
 import { mirrorOrderFromAttempt } from "../_shared/orders/mirrorOrder.ts";
 import { sendOrderConfirmation } from "../_shared/email/index.ts";
 import { CheckoutError, checkoutErrorResponse } from "../_shared/errors/checkoutErrors.ts";
+import { withRateLimit } from "../_shared/limit/index.ts";
+import { checkoutFieldProblem } from "../_shared/orders/inputRules.ts";
 
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -69,7 +71,7 @@ interface AttemptRow {
   retry_count: number;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withRateLimit({ name: "create-order", limit: 10, windowSeconds: 600 }, async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
   if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
 
@@ -99,7 +101,7 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Invalid request body" }, 400);
   }
 
-  const validationError = validateBody(body, !userId);
+  const validationError = validateBody(body, !userId) ?? checkoutFieldProblem(body);
   if (validationError) return json({ error: validationError }, 400);
 
   const customerEmail = userEmail ?? body.guestEmail!;
@@ -197,12 +199,17 @@ Deno.serve(async (req: Request) => {
         return json({ orderId: mirrored.orderId, odooOrderName: mirrored.odooOrderName }, 200);
       }
 
-      const { data: retryClaim } = await db
+      // Only a failed COD attempt by this same caller may be retried here. Without this, a failed
+      // ONLINE attempt could be turned into a COD order and then also be paid.
+      let retryQuery = db
         .from("payment_attempts")
         .update({ syncing_since: new Date().toISOString(), odoo_sync_status: "syncing", retry_count: (attempt.retry_count ?? 0) + 1, last_retry_at: new Date().toISOString() })
         .eq("id", attempt.id)
         .eq("status", "failed")
-        .is("syncing_since", null)
+        .eq("payment_method", "cod")
+        .is("syncing_since", null);
+      retryQuery = userId ? retryQuery.eq("user_id", userId) : retryQuery.is("user_id", null);
+      const { data: retryClaim } = await retryQuery
         .select("id, user_id, order_id, odoo_sale_order_id, status, syncing_since, retry_count")
         .maybeSingle();
 
@@ -333,7 +340,7 @@ Deno.serve(async (req: Request) => {
     console.error("[create-order]", err instanceof Error ? err.message : err);
     return json({ error: "Could not place your order — please try again" }, 502);
   }
-});
+}));
 
 // deno-lint-ignore no-explicit-any
 async function selectAttemptByCheckoutId(db: any, checkoutAttemptId: string): Promise<AttemptRow | null> {
