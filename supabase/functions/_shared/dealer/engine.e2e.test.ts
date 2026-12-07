@@ -884,7 +884,13 @@ describe("Phase 6 — order tracking, dealer notifications, realtime signals", (
       const log = (await admin("audit.list", { dealerId: d.id })).rows;
       expect(log.find((r: any) => r.event === "order.tracking_updated")).toMatchObject({ actorType: "admin", entity: "order", entityId: orderId });
 
-      expect(realtime.published).toEqual(expect.arrayContaining([{ channel: `dealer-orders:${d.id}`, event: "order_updated", payload: { orderId, status: "confirmed" } }]));
+      expect(realtime.published).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          channel: `dealer-orders:${d.id}`,
+          event: "order_updated",
+          payload: expect.objectContaining({ orderId, status: "confirmed", cause: "tracking_updated", milestone: "shipped" }),
+        }),
+      ]));
     });
 
     it("tracking can only be set once an order is confirmed, rejects an unknown milestone, and is admin-scoped like every other order action", async () => {
