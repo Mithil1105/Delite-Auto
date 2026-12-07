@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type CSSPr
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, Headset, LayoutDashboard, LogOut, Menu, Package, Search, ShoppingCart, ClipboardList, UserRound, X } from "lucide-react";
 import { useDealerAuth } from "./DealerAuth";
-import { dealerApi, type Me } from "./lib/dealerApi";
+import { dealerApi, MILESTONE_LABELS, type Me } from "./lib/dealerApi";
 import { NotificationBell } from "./NotificationBell";
 import { brandingImageUrl } from "./lib/media";
 import { ApiError } from "./lib/transport";
@@ -22,6 +22,10 @@ function OrderUpdateToast({ dealerId }: { dealerId: string }) {
     // than the generic one below, which still covers everything else (tracking updates, Odoo drift).
     if (p.cause === "accepted") return showToast("Your order was accepted — now confirmed.");
     if (p.cause === "rejected") return showToast("Your order was rejected by the admin.");
+    if (p.cause === "tracking_updated") {
+      const milestone = p.milestone ? MILESTONE_LABELS[p.milestone as keyof typeof MILESTONE_LABELS] : null;
+      return showToast(milestone ? `Shipment tracking updated — now ${milestone}.` : "Shipment tracking details updated.");
+    }
     showToast(`Order update — now ${ORDER_STATUS[p.status]?.label ?? p.status}`);
   });
   if (!reconnecting) return null;

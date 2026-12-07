@@ -7,7 +7,7 @@ import { supabase } from "../../lib/supabaseClient";
  * (SupabaseRealtime) and the RLS policy on `realtime.messages` in the order-tracking migration.
  * The broadcast payload itself is never trusted as data; it only triggers `onUpdate`.
  */
-export function useDealerOrderRealtime(dealerId: string | null, onUpdate: () => void, onPayload?: (p: { orderId: string; status: string; cause?: "accepted" | "rejected" }) => void): { reconnecting: boolean } {
+export function useDealerOrderRealtime(dealerId: string | null, onUpdate: () => void, onPayload?: (p: { orderId: string; status: string; cause?: "accepted" | "rejected" | "tracking_updated"; milestone?: string | null }) => void): { reconnecting: boolean } {
   const [reconnecting, setReconnecting] = useState(false);
   const cb = useRef(onUpdate);
   cb.current = onUpdate;
@@ -22,7 +22,7 @@ export function useDealerOrderRealtime(dealerId: string | null, onUpdate: () => 
     channel
       .on("broadcast", { event: "order_updated" }, (msg) => {
         cb.current();
-        payloadCb.current?.(msg.payload as { orderId: string; status: string; cause?: "accepted" | "rejected" });
+        payloadCb.current?.(msg.payload as { orderId: string; status: string; cause?: "accepted" | "rejected" | "tracking_updated"; milestone?: string | null });
       })
       // supabase-js retries with backoff by itself; this only reports the state and, once back,
       // refetches whatever was missed while the connection was down.

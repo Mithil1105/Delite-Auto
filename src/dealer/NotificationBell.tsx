@@ -9,6 +9,7 @@ const EVENT_LABEL: Record<string, string> = {
   "order.accepted": "Order confirmed",
   "order.rejected": "Order rejected",
   "order.status_changed": "Order status updated",
+  "order.tracking_updated": "Shipment tracking updated",
 };
 
 /** Dealer-side bell: popover feed over the existing audit trail (no new notifications table),

@@ -1468,7 +1468,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       });
       const after = { carrier: updated.tracking_carrier, ref: updated.tracking_ref, url: updated.tracking_url, milestone: updated.tracking_milestone, eta: updated.tracking_eta, note: updated.tracking_note };
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "order.tracking_updated", entity: "order", entityId: order.id, oldValue: before, newValue: after, requestId: a.requestId });
-      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, status: updated.status });
+      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, status: updated.status, cause: "tracking_updated", milestone: updated.tracking_milestone });
       // Also tells any other open admin view (another tab, another admin, the sidebar/tab badges) to
       // refetch — the same generic "something changed" signal orders.accept/reject already send, so a
       // tracking edit from one admin session is reflected live everywhere else too, not just the dealer.
