@@ -4,11 +4,11 @@
 
 | Field          | Value                                   |
 |----------------|------------------------------------------|
-| Feature name   | Invitation-only B2B dealer portal (`dealers.deliteauto.com`) + "Dealers" section in the existing Delite Admin |
+| Feature name   | Invitation-only B2B dealer portal (`www.deliteauto.com/dealer`) + "Dealers" section in the existing Delite Admin |
 | File           | `Documentations MD/dealer-portal.md` |
 | Branch         | `jay/feature/dealer-portal-b2b` (local; push to `Mithil1105/Delite-Auto` pending repository write access) |
 | Owner          | Claude (for Jay) |
-| Status         | **Code complete for all spec phases (1–4) plus Accept/Reject.** Live Supabase now has migrations through `20261207100000` (order decisions) applied, and `admin-dealers` / `dealer-portal` are redeployed with that logic. Order tracking/notifications/Order-alerts/Activity-filters are built and verified locally but **not deployed** — see [dealer-order-tracking.md](dealer-order-tracking.md). The `20261123090000` slug migration, the second Vercel project and the live-Odoo price proof are **not yet done** — see "Must do before pilot". |
+| Status         | **Code complete for all spec phases (1–4) plus Accept/Reject.** Production portal route is `https://www.deliteauto.com/dealer`; no dealer wildcard DNS or second Vercel project is required. Live Supabase migrations/functions and the newer tracking UI have separate deployment statuses in [dealer-order-tracking.md](dealer-order-tracking.md). The slug migration is only needed if the live API requires that optional per-dealer address field; live-Odoo price proof remains pending. |
 | Created        | 2026-10-27 |
 | Last updated   | 2026-12-07 |
 
@@ -96,7 +96,7 @@ against Postgres + Odoo and (2) Vitest against in-memory fakes (`memory.ts`, tes
   `dealer_apply_price_plan` / `dealer_insert_order` are atomic; `dealer_audit_log` is append-only.
 
 **Frontend.** Dealer SPA is a separate entry (`dealer.html` → `src/dealer/main.tsx`); dev serves it at
-`/dealer/*`; production builds with `npm run build:dealer` for a second Vercel project. Admin pages live in
+`/dealer/*`; production builds include `dealer.html` on the main website, so a second Vercel project is not required for the selected route. Admin pages live in
 `src/admin/pages/dealers/*` and appear as a tabbed **Dealers** nav entry (Dealers, Dealer orders). There is no
 mock/demo mode; everything runs through the real admin and Edge Functions.
 
@@ -177,7 +177,7 @@ actions.
 
 ## Dependencies
 
-Per-dealer addresses need: frontend env `VITE_DEALER_BASE_DOMAIN` (default `dealers.deliteauto.com`); secret
+Optional per-dealer subdomain mode needs: frontend env `VITE_DEALER_BASE_DOMAIN` (default `dealers.deliteauto.com`); secret
 `DEALER_PORTAL_BASE_DOMAIN` (same value, so invite/reset links use the dealer's own address); a wildcard domain
 `*.dealers.deliteauto.com` on the dealer Vercel project (wildcard domains require Vercel nameservers or a
 DNS `CNAME *.dealers` record per Vercel's instructions); and the Supabase Auth redirect URL
@@ -230,16 +230,18 @@ pages) is still only in the local working tree — not committed or pushed — s
 ## Known issues / follow-ups
 
 **Must do before pilot:**
-1. Apply `20261123090000_dealer_portal_slug.sql` and redeploy `dealer-portal` + `admin-dealers` (the first three
-   migrations and functions are already live). Then add the wildcard domain/DNS and the env/secret above.
-2. Set the secret `DEALER_PORTAL_URL`; add the Auth redirect URLs; configure Resend SMTP for invite/reset mail.
+> Production uses `https://www.deliteauto.com/dealer`. No dealer wildcard DNS or second Vercel project
+> is required. Check that `DEALER_PORTAL_BASE_DOMAIN` is unset; if it is set, slugged dealer invite/reset
+> links may still point to dealer subdomains instead of the selected `/dealer` route.
+
+1. Apply `20261123090000_dealer_portal_slug.sql` and redeploy `dealer-portal` + `admin-dealers` if the
+   live API still requires the slug column; do not add wildcard DNS for the chosen route.
+2. `DEALER_PORTAL_URL` is recorded as set. Verify the Auth redirect URL allowlist and Resend SMTP for invite/reset mail.
 3. Run the Phase-0 proof (needs explicit approval — it writes to the live Odoo) and check totals/tax.
-4. Create the second Vercel project (build `npm run build:dealer`, output `dist`), attach
-   `dealers.deliteauto.com`, roll out: internal dealer → 2–3 pilots (`Pilot only` mode) → `On`.
-5. Have the client configure GST on products in Odoo; confirm the shipping policy per dealer.
-6. Product images use the public `catalog-media` proxy (public by id): if a dealer-exclusive product is not
+4. Have the client configure GST on products in Odoo; confirm the shipping policy per dealer.
+5. Product images use the public `catalog-media` proxy (public by id): if a dealer-exclusive product is not
    published on the public site, add access control there first.
-7. Change the admin password that was shared in chat while testing; archive the test dealer ZZT-2040.
+6. Change the admin password that was shared in chat while testing; archive the test dealer ZZT-2040.
 
 **Other gaps:** rate limiting is per warm isolate (add a WAF rule for distributed abuse); no Playwright spec for
 the dealer flow; English only; accessibility: an automated axe-core run (WCAG 2.0/2.1 A + AA, `src/dealer/a11y.test.tsx`) passes on the six
@@ -264,12 +266,15 @@ Decision (seniors): no separate dealer domain. The portal address is **https://w
 - `vercel.json`: `/dealer` and `/dealer/*` rewrite to `/dealer.html`, with `noindex` and `no-store`.
 - `src/lib/supabaseClient.ts`: dealer pages use their own session key (`delite-dealer-auth`), so a dealer
   sign-in does not replace a storefront or admin sign-in. Existing dealer sessions must sign in once more.
-- Verified with a local build and `vite preview`. **Not live until pushed.**
+- The selected `/dealer` route is included in the main-site production release; the newer follow-up
+  changes on this feature branch still need their own merge/deploy before they appear on the live site.
 
-After the push:
-1. `supabase secrets set DEALER_PORTAL_URL=https://www.deliteauto.com/dealer` (invite and reset links).
-2. Supabase Auth, Redirect URLs: add `https://www.deliteauto.com/dealer/**`.
-3. Send a new invite and test it.
+Current route setup:
+1. `DEALER_PORTAL_URL=https://www.deliteauto.com/dealer` is recorded as set in the live Supabase
+   secrets. No separate dealer DNS is required.
+2. Ensure `DEALER_PORTAL_BASE_DOMAIN` is unset, so dealer slugs don't override the selected route.
+3. Supabase Auth Redirect URLs must include `https://www.deliteauto.com/dealer/**`; send a test invite
+   after checking this allowlist.
 
 The `dealers.deliteauto.com` DNS and wildcard-domain steps elsewhere in this document are no longer needed.
 
@@ -292,3 +297,5 @@ The `dealers.deliteauto.com` DNS and wildcard-domain steps elsewhere in this doc
 | 2026-12-07 | Claude | Admin "Dealer orders" (all-dealers view): added a dealer filter dropdown (fetches `dealers.list` once, 100 max), a dealer-code sub-line + link to the dealer's own page under each row's dealer name, and an always-visible total-order count badge next to the page title (previously the "N orders" summary only rendered once a second page existed). `orders.list` now also returns `dealerCode`. 136 dealer engine tests, `tsc -b`, `typecheck:server` all clean. Frontend-only — not committed/pushed. |
 | 2026-12-07 | Claude | Admin "Dealer orders" tab itself (not just the sidebar nav item or the page-title total badge) now also shows a red pending-count badge, reusing the same `adminDealers.pendingCount()` data source and styling as the existing sidebar badge — so the count is visible without opening the sidebar. Frontend-only, no backend change. |
 | 2026-12-07 | Claude | Dealer portal served at www.deliteauto.com/dealer by the main website build; separate dealer session key. Local only. |
+| 2026-12-07 | Claude | Live secret `DEALER_PORTAL_URL` set to https://www.deliteauto.com/dealer. Auth redirect URL and a test invite still to be done in the dashboard/admin. |
+| 2026-12-07 | Codex | Clarified that wildcard DNS and a second Vercel project are obsolete for the selected `/dealer` route; called out `DEALER_PORTAL_BASE_DOMAIN` as a setting to verify/unset so invite links do not unexpectedly use dealer subdomains. |

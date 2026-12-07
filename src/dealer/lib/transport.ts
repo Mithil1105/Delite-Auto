@@ -26,6 +26,14 @@ export async function callApi<T>(fn: DealerFunction, action: string, payload: Re
     let parsed: { error?: { code?: string; message?: string; details?: unknown } } | null = null;
     const ctx = (error as { context?: Response }).context;
     if (ctx && typeof ctx.json === "function") parsed = await ctx.json().catch(() => null);
+    // A 401 means the server answered but refused the sign-in (expired, or ended from elsewhere). If
+    // Auth agrees the session is gone, drop the dead local copy so the app shows its sign-in page.
+    if (ctx?.status === 401) {
+      const { error: sessionError } = await supabase.auth.getUser();
+      const status = (sessionError as { status?: number } | null)?.status;
+      if (sessionError && status !== undefined && status >= 400 && status < 500) await supabase.auth.signOut({ scope: "local" });
+      throw new ApiError("UNAUTHENTICATED", parsed?.error?.message ?? "Your sign-in has expired — please sign in again.");
+    }
     throw new ApiError(parsed?.error?.code ?? "NETWORK", parsed?.error?.message ?? "Couldn't reach the server — check your connection and try again.", parsed?.error?.details);
   }
   return data as T;

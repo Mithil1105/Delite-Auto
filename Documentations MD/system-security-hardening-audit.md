@@ -8,7 +8,7 @@
 | File           | `Documentations MD/system-security-hardening-audit.md` |
 | Branch         | `main` (current local checkout)          |
 | Owner          | Codex                                   |
-| Status         | In Progress — server fixes live (2026-12-07); websites and dashboard settings pending |
+| Status         | In Progress — server and websites live (2026-12-07); MFA, upload lock and dashboard settings pending |
 | Created        | 2026-12-07                              |
 | Last updated   | 2026-12-07                              |
 
@@ -117,7 +117,8 @@ This section records what happened afterwards.
 | Low | `catalog-media` could be made to store unlimited copies; return quantity could be raced | cache only the real `write_date`; `20261207150100_return_request_guard.sql` locks check + insert |
 
 Check on the live database after the fix: no profile linked to an Odoo contact and no non-seed verified
-review, so there is no sign the two critical holes were used. Three admin accounts exist, none with MFA.
+review, so there is no sign the two critical holes were used. There are three admin accounts; the user
+reports that one has enrolled in MFA, so two remain before enforcement can safely be enabled.
 
 ### Follow-up list above
 
@@ -126,8 +127,8 @@ review, so there is no sign the two critical holes were used. Three admin accoun
 | 1 Orders search | Code fixed; goes live with the next website deploy |
 | 2 Rate limits | Shared database limiter live on public and dealer/admin functions (429 + `Retry-After`). Login/reset throttles are Supabase dashboard settings — pending. No alerting or WAF |
 | 3 Admin MFA | Enforcement live but switched off. Apply `20261207130100` only after every admin enrols |
-| 4 Headers / CORS | Admin and diagnostic functions restricted (live). Main-site headers wait for the website deploy |
-| 5 Uploads | Bucket type/size limits and `media-upload` function live. Apply `20261207140100` after the websites use it. Images are not re-encoded |
+| 4 Headers / CORS | Admin and diagnostic functions restricted; main-site headers are live |
+| 5 Uploads | `20261207140100` and `media-upload` are live. Media Library now reports actual upload outcomes on the feature branch; website deploy pending. Images are not re-encoded |
 | 6 Console log / QR sink | Code fixed; website deploy pending |
 | 7 Production settings | Functions, migrations and secrets checked. Auth dashboard settings and firewall not verified |
 | 8 Tests | IDOR action matrix, rate-limit, upload-signature and checkout-input tests added. No penetration test |
@@ -141,10 +142,11 @@ functions have `verify_jwt = false`. Live code was downloaded and compared first
 would be lost. Smoke test: catalog, images and guest quotes work; admin, upload, dealer and database
 privilege calls from a visitor are refused.
 
-Not applied: `20261207130100` (would lock out every admin), `20261207140100` (would break uploads on the
-current website). New temporary-dealer-password expiry stays off until the dealer website is deployed
-(then set `DEALER_TEMP_PASSWORD_ENFORCE=true`). Websites were not deployed: they build from GitHub and
-nothing was committed or pushed.
+Not applied: `20261207130100`. The user reports that 1 of 3 admins has enrolled in MFA, so enabling
+enforcement now would block the other two; apply only after they enroll or are removed. The
+`DEALER_TEMP_PASSWORD_ENFORCE=true` Edge Function secret is also still pending. The code was later
+committed and pushed to `jay/features/dealer-portal-and-security-order-tracking` (commit `45cd868`;
+later follow-ups are separate commits on that branch).
 
 Still open: guest COD orders need no email/phone proof (CAPTCHA or confirmation step); `npm audit`
 reports react-router advisories; sessions are in browser storage; a temporary `category-image-diag`
@@ -154,9 +156,27 @@ function is still deployed and answers anyone with the public key; the live data
 Tests: 360 passed, 3 failed (long-standing `odooCheckoutHandoff` env tests), 1 skipped; `tsc -b` and
 `typecheck:server` clean.
 
+### Website release (2026-12-07)
+
+`45cd868` was merged into `main` (fast-forward) and both Vercel production builds are READY. This
+supersedes the "website deploy pending" notes above: follow-ups 1, 4 (headers), 6 and 9 are live.
+Checked on the `*.vercel.app` addresses: shop, product page, admin sign-in and dealer sign-in load with
+no console or CSP errors. Not checked: signed-in screens, a real order or payment, a real upload.
+The dealer portal's selected production URL is `https://www.deliteauto.com/dealer`; a separate
+`dealers.deliteauto.com` DNS record is not required. A later read-only request to the main homepage
+returned the Delite Auto page title; interactive browser bot-check behavior was not tested.
+
+Next: after the remaining two admins enrol or are removed, apply `20261207130100`; set
+`DEALER_TEMP_PASSWORD_ENFORCE=true` in Supabase Edge Function secrets; deploy the current Media Library
+upload-message fix and verify it with successful and failed uploads.
+
 ## Revision log
 
 | Date       | Author | Change                                  |
 |------------|--------|------------------------------------------|
 | 2026-12-07 | Codex  | Initial source-level whole-system security audit and prioritized remediation plan. |
 | 2026-12-07 | Claude | Remediation implemented, second review's findings fixed (incl. critical self-promotion to owner), migrations and functions deployed live and smoke-tested. |
+| 2026-12-07 | Claude | Merged into main; both production websites rebuilt and spot-checked. |
+
+| 2026-12-07 | Claude | Upload lock `20261207140100` applied live after an admin upload through `media-upload` was confirmed; direct browser uploads to the image buckets are closed. |
+| 2026-12-07 | Codex | Updated remaining-work status from user-provided MFA enrollment count; confirmed `/dealer` is the chosen route with no separate dealer DNS requirement; fixed Media Library upload summaries to reflect successful/failed file counts. Code awaits merge/deploy. |

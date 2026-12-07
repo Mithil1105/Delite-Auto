@@ -91,37 +91,48 @@ export default function MediaLibrary() {
 
   const uploadFiles = async (files: FileList | File[]) => {
     if (!supabase || !user) return;
+    const selected = Array.from(files);
+    if (selected.length === 0) return;
+    let uploadedCount = 0;
+    let failedCount = 0;
     setUploading(true);
-    for (const file of Array.from(files)) {
-      if (!ALLOWED_TYPES.includes(file.type)) {
-        showToast(`${file.name}: unsupported file type`, "error");
-        continue;
+    try {
+      for (const file of selected) {
+        try {
+          if (!ALLOWED_TYPES.includes(file.type) || file.size > MAX_SIZE_BYTES) {
+            failedCount++;
+            continue;
+          }
+          const path = await uploadMedia("marketing-media", file);
+          if (!path) {
+            failedCount++;
+            continue;
+          }
+          const { error: insertError } = await supabase.from("cms_media").insert({
+            storage_path: path,
+            filename: file.name,
+            mime_type: file.type,
+            size_bytes: file.size,
+            uploaded_by: user.id,
+          });
+          if (insertError) {
+            await supabase.storage.from("marketing-media").remove([path]);
+            failedCount++;
+            continue;
+          }
+          logActivity("media.uploaded", "cms_media", path, { filename: file.name });
+          uploadedCount++;
+        } catch {
+          failedCount++;
+        }
       }
-      if (file.size > MAX_SIZE_BYTES) {
-        showToast(`${file.name}: file too large (max 8MB)`, "error");
-        continue;
-      }
-      const path = await uploadMedia("marketing-media", file);
-      if (!path) {
-        showToast(`${file.name}: upload failed`, "error");
-        continue;
-      }
-      const { error: insertError } = await supabase.from("cms_media").insert({
-        storage_path: path,
-        filename: file.name,
-        mime_type: file.type,
-        size_bytes: file.size,
-        uploaded_by: user.id,
-      });
-      if (insertError) {
-        showToast(`${file.name}: saved to storage but index failed`, "error");
-        continue;
-      }
-      logActivity("media.uploaded", "cms_media", path, { filename: file.name });
+    } finally {
+      setUploading(false);
     }
-    setUploading(false);
-    showToast("Upload complete");
-    load(0, false);
+    if (uploadedCount > 0) load(0, false);
+    if (failedCount === 0) showToast(`Upload complete — ${uploadedCount} file${uploadedCount === 1 ? "" : "s"} uploaded`);
+    else if (uploadedCount > 0) showToast(`Upload finished: ${uploadedCount} uploaded, ${failedCount} failed`, "error");
+    else showToast(`Upload failed: none of ${selected.length} file${selected.length === 1 ? "" : "s"} uploaded`, "error");
   };
 
   // Media-delete safety (#48-49): checks real CMS references (find_media_references RPC — draft
