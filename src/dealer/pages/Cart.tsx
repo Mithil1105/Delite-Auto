@@ -1,22 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AlertTriangle, Minus, Plus, Trash2 } from "lucide-react";
-import { dealerApi, type Address, type LineIssue, type Quote, type QuoteLine } from "../lib/dealerApi";
+import { dealerApi, onCartQuote, type Address, type Quote, type QuoteLine } from "../lib/dealerApi";
+import { ISSUE_TEXT, loadCart } from "../cart/cartActions";
 import { ApiError } from "../lib/transport";
 import { useMe } from "../DealerShell";
-import { btnOutline, btnPrimary, EmptyState, ErrorState, inputClass, labelClass, money, PageSkeleton, ProductThumb, Spinner, useApi } from "../ui";
-
-const ISSUE_TEXT: Record<LineIssue, string> = {
-  out_of_stock: "Out of stock",
-  not_assigned: "No longer in your catalogue",
-  hidden: "No longer in your catalogue",
-  not_orderable: "Can't be ordered right now",
-  no_price: "No current price — can't be ordered",
-  unavailable: "Currently unavailable",
-  below_min: "Below the minimum order quantity",
-  bad_multiple: "Quantity must be in whole packs",
-  tax_unsupported: "Can't be priced right now — contact Delite",
-};
+import { btnOutline, btnPrimary, EmptyState, ErrorState, inputClass, labelClass, money, PageLoading, ProductThumb, Spinner, useApi } from "../ui";
 
 function LineIssues({ line }: { line: QuoteLine }) {
   if (line.issues.length === 0) return null;
@@ -47,7 +36,7 @@ function Totals({ quote }: { quote: Quote }) {
 export function Cart() {
   const { setCartLines } = useMe();
   const navigate = useNavigate();
-  const { data, error, loading, reload } = useApi(() => dealerApi.cart(), []);
+  const { data, error, loading, reload } = useApi(() => loadCart(), []);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [busy, setBusy] = useState<number | "ack" | "clean" | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -58,6 +47,8 @@ export function Cart() {
       setCartLines(data.quote.lines.length);
     }
   }, [data, setCartLines]);
+  // Changes made in the cart drawer show here too.
+  useEffect(() => onCartQuote((next) => next && setQuote(next)), []);
 
   const run = async (key: number | "ack" | "clean", fn: () => Promise<{ quote: Quote }>) => {
     setBusy(key);
@@ -73,7 +64,7 @@ export function Cart() {
     }
   };
 
-  if (loading && !quote) return <PageSkeleton rows={2} />;
+  if (loading && !quote) return <PageLoading />;
   if (error && !quote) return <ErrorState error={error} onRetry={reload} />;
   if (!quote) return null;
   if (quote.lines.length === 0) {
@@ -120,7 +111,7 @@ export function Cart() {
                     <button type="button" className="w-8 h-8 grid place-items-center disabled:opacity-40" aria-label="Increase quantity" disabled={busy !== null} onClick={() => run(l.variantId, () => dealerApi.setItem(l.variantId, l.quantity + l.qtyMultiple))}><Plus className="w-3.5 h-3.5" /></button>
                   </div>
                   <button type="button" className="text-[12.5px] text-steel-500 hover:text-sale inline-flex items-center gap-1" disabled={busy !== null} onClick={() => run(l.variantId, () => dealerApi.setItem(l.variantId, 0))}>
-                    {busy === l.variantId ? <Spinner className="w-3.5 h-3.5" /> : <Trash2 className="w-3.5 h-3.5" aria-hidden />} Remove
+                    {busy === l.variantId ? <Spinner /> : <Trash2 className="w-3.5 h-3.5" aria-hidden />} Remove
                   </button>
                 </div>
               </div>
@@ -146,7 +137,7 @@ const EMPTY_ADDRESS: Address = { name: "", phone: "", line1: "", line2: "", city
 export function Checkout() {
   const { setCartLines, me } = useMe();
   const navigate = useNavigate();
-  const cart = useApi(() => dealerApi.cart(), []);
+  const cart = useApi(() => loadCart(), []);
   const account = useApi(() => dealerApi.account(), []);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [address, setAddress] = useState<Address>(EMPTY_ADDRESS);
@@ -173,6 +164,7 @@ export function Checkout() {
   useEffect(() => {
     if (cart.data) setQuote(cart.data.quote);
   }, [cart.data]);
+  useEffect(() => onCartQuote((next) => next && setQuote(next)), []);
   useEffect(() => {
     if (account.data && !prefilled.current) {
       prefilled.current = true;
@@ -180,7 +172,7 @@ export function Checkout() {
     }
   }, [account.data]);
 
-  if ((cart.loading || account.loading) && !quote) return <PageSkeleton rows={2} />;
+  if ((cart.loading || account.loading) && !quote) return <PageLoading />;
   if (cart.error) return <ErrorState error={cart.error} onRetry={cart.reload} />;
   if (!quote) return null;
   if (quote.lines.length === 0) return <EmptyState title="Your cart is empty" action={<Link to="/catalog" className={btnPrimary}>Browse your catalogue</Link>} />;

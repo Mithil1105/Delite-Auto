@@ -5,39 +5,10 @@ import { useMediaQuery } from "../hooks/useMediaQuery";
 import { syncCart, track, type CartSnapshotItem } from "../lib/analytics/client";
 import { supabase } from "../lib/supabaseClient";
 import { useAuth } from "./AuthContext";
+import { CART_DRAWER_BREAKPOINT, CartViewContext, type CartActivity, type CartLine } from "./cartView";
 
-interface CartLine {
-  product: Product;
-  qty: number;
-  /**
-   * Which variant of `product` this line is for — `product.variants[n].id` (see
-   * `src/data/types.ts#ProductVariant`, which itself carries the real `odooVariantId` once a
-   * product is Odoo-backed — that is the authoritative purchase identity for a real Odoo product,
-   * see Documentations MD/odoo-real-catalog.md, "Cart identity"). `undefined` means "the product
-   * itself, no variant selected" (a single-variant or variant-less product). Cart-line identity is
-   * `(product.id, variantId)` together, NOT just `product.id` — the same product with two
-   * different variants selected is two separate lines, never collapsed into one.
-   */
-  variantId?: string;
-  /** The selected variant's own label/price, captured at add-to-cart time — see `addToCart`. Absent when no variant was selected. */
-  variantLabel?: string;
-  variantPrice?: number;
-}
-
-/**
- * Fired on every "real" Add to Cart action (not Buy Now — see CartContext's `addToCart` options).
- * `id` is a monotonically increasing counter, not just `timestamp` — adding a second unit of the
- * SAME product within the same millisecond must still produce a distinct activity so consumers
- * (CartDrawer's highlight, MobileCartAddedIndicator's timer) can tell it apart from the previous
- * one and restart their own transient state instead of comparing cartCount, which wouldn't change
- * when the drawer just needs to re-highlight/re-scroll to an already-open state.
- */
-export interface CartActivity {
-  type: "item-added";
-  productId: string;
-  timestamp: number;
-  id: number;
-}
+export { CART_DRAWER_BREAKPOINT };
+export type { CartActivity };
 
 interface CartContextValue {
   lines: CartLine[];
@@ -60,13 +31,6 @@ const CartContext = createContext<CartContextValue | null>(null);
 
 const CART_KEY = "delite-auto-cart";
 const WISHLIST_KEY = "delite-auto-wishlist";
-
-/**
- * Deliberately not Tailwind's `md` (768px) — we specifically want iPad/tablet portrait to use
- * the drawer. Exported so CartDrawer/Header import this single source of truth rather than
- * re-declaring the query string. See Documentations MD/responsive-cart-drawer.md.
- */
-export const CART_DRAWER_BREAKPOINT = "(min-width: 700px)";
 
 /**
  * CART PERSISTENCE — MIGRATION NOTE (see Documentations MD/odoo-real-catalog.md, "Cart identity"):
@@ -375,7 +339,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     recentCartActivity,
   };
 
-  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+  return (
+    <CartContext.Provider value={value}>
+      <CartViewContext.Provider value={value}>{children}</CartViewContext.Provider>
+    </CartContext.Provider>
+  );
 }
 
 export function useCart() {

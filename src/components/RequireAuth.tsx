@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { PageLoader } from "./ui/Loader";
 
 /**
  * Gates a route behind a signed-in session — used by /account and /checkout. This is a UX guard
@@ -12,7 +13,7 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const { session, loading, configured } = useAuth();
   const location = useLocation();
 
-  if (loading) return null;
+  if (loading) return <PageLoader />;
 
   if (!configured || !session) {
     return <Navigate to={`/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`} replace />;

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, NavLink, Outlet, useNavigate, useOutletContext, useParams } from "react-router-dom";
 import { ArrowLeft, Check } from "lucide-react";
 import { ApiError } from "../../../dealer/lib/transport";
-import { btnDanger, btnOutline, ErrorState, PageSkeleton, Spinner, useApi } from "../../../dealer/ui";
+import { btnDanger, btnOutline, ErrorState, PageLoading, Spinner, useApi } from "../../../dealer/ui";
 import { adminDealers, type DealerDetailData, type DealerStatus } from "./adminDealerApi";
 import { ADMIN_ACCENT_STYLE, DealerStatusBadge, Modal, useAdminBase } from "./dealerAdminUi";
 import { DealerForm, termsPayload, valuesFromDealer } from "./DealerForm";
@@ -55,7 +55,7 @@ export default function DealerDetail() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
-  if (loading && !data) return <div className="p-10" style={ADMIN_ACCENT_STYLE}><PageSkeleton rows={2} /></div>;
+  if (loading && !data) return <div className="p-10" style={ADMIN_ACCENT_STYLE}><PageLoading /></div>;
   if (error) return <div className="p-10" style={ADMIN_ACCENT_STYLE}><ErrorState error={error} onRetry={reload} /></div>;
   if (!data) return null;
   const { dealer } = data;
@@ -95,7 +95,8 @@ export default function DealerDetail() {
       {actionError && <p role="alert" className="mb-3 text-[13px] text-sale">{actionError}</p>}
       {dealer.status === "draft" && <SetupStepper detail={data} base={base} />}
 
-      <nav aria-label="Dealer sections" className="flex gap-1 border-b border-line mb-6 overflow-x-auto">
+      {/* Wraps instead of scrolling: a scrolling strip drew its own little scrollbar beside the tabs. */}
+      <nav aria-label="Dealer sections" className="flex flex-wrap gap-x-1 border-b border-line mb-6">
         {TABS.map(([path, label]) => (
           <NavLink key={path} to={`${base}/dealers/${dealer.id}/${path}`} className={({ isActive }) => `px-4 py-2.5 text-[13.5px] whitespace-nowrap border-b-2 -mb-px ${isActive ? "border-ink font-semibold" : "border-transparent text-steel-700 hover:text-ink"}`}>{label}</NavLink>
         ))}

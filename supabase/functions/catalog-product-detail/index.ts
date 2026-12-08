@@ -17,6 +17,7 @@ import type { OdooProductTemplateRecord } from "../_shared/odoo/types.ts";
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Max-Age": "7200",
 };
 
 Deno.serve(async (req: Request) => {
@@ -42,7 +43,6 @@ Deno.serve(async (req: Request) => {
     const template = templates[0];
     if (!template) return json({ error: "Product not found" }, 404);
 
-    await sleep(150);
     const [product] = await normalizeTemplates(config, [template], { includeGallery: true, supabaseUrl: Deno.env.get("SUPABASE_URL") ?? "" });
 
     return new Response(JSON.stringify(product), {
@@ -54,10 +54,6 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Catalog temporarily unavailable" }, 502);
   }
 });
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS_HEADERS } });

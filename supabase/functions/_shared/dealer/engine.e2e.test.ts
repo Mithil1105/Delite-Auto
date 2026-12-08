@@ -119,6 +119,9 @@ describe("Phase 1 — admin: dealer lifecycle, catalogue, pricing, invite", () =
     grid = await admin("catalog.get", { dealerId: d.id });
     expect(grid.rows[0].activePrice.pricePaise).toBe(350000);
     expect(grid.rows[0].publicPricePaise).toBe(500000);
+    // The grid without live data comes from the database alone.
+    const quick = await admin("catalog.get", { dealerId: d.id, live: false });
+    expect(quick.rows[0]).toMatchObject({ publicPricePaise: null, availableInOdoo: null, activePrice: { pricePaise: 350000 } });
 
     const history = await admin("prices.history", { dealerId: d.id, variantId: 1011 });
     expect(history.rules.map((r: any) => [r.status, r.pricePaise])).toEqual([["active", 350000], ["expired", 380000]]);
@@ -841,7 +844,7 @@ describe("Phase 6 — order tracking, dealer notifications, realtime signals", (
 
     await admin("orders.accept", { id: orderId });
     expect(realtime.published).toEqual(expect.arrayContaining([
-      { channel: `dealer-orders:${d.id}`, event: "order_updated", payload: { orderId, status: "confirmed", cause: "accepted" } },
+      { channel: `dealer-orders:${d.id}`, event: "order_updated", payload: { orderId, orderNumber: expect.any(String), status: "confirmed", cause: "accepted" } },
       { channel: "admin-dealer-orders", event: "pending_count_changed", payload: {} },
     ]));
 
@@ -849,9 +852,48 @@ describe("Phase 6 — order tracking, dealer notifications, realtime signals", (
     realtime.published = [];
     await admin("orders.reject", { id: orderId2, reason: "Out of stock" });
     expect(realtime.published).toEqual(expect.arrayContaining([
-      { channel: `dealer-orders:${d2.id}`, event: "order_updated", payload: { orderId: orderId2, status: "cancelled", cause: "rejected" } },
+      { channel: `dealer-orders:${d2.id}`, event: "order_updated", payload: { orderId: orderId2, orderNumber: expect.any(String), status: "cancelled", cause: "rejected", reason: "Out of stock" } },
       { channel: "admin-dealer-orders", event: "pending_count_changed", payload: {} },
     ]));
+  });
+
+  it("remembers each dealer user's order sound choice", async () => {
+    const { s } = await syncedOrder("order-key-sound-00000001");
+    expect((await call(s, "me.essential")).user.orderSoundsEnabled).toBe(true);
+    expect(await call(s, "account.updateOrderSounds", { enabled: false })).toEqual({ orderSoundsEnabled: false });
+    const again = await engine.resolveSession(auth.users.get(s.user.email)!);
+    expect((await call(again, "me.essential")).user.orderSoundsEnabled).toBe(false);
+    await expectCode(call(again, "account.updateOrderSounds", { enabled: "no" }), "VALIDATION");
+  });
+
+  it("tells the dealer's open portal about changes they can see, but not about price drafts", async () => {
+    const { d } = await syncedOrder("order-key-portal-0000001");
+    const signal = { channel: `dealer-orders:${d.id}`, event: "portal_updated", payload: {} };
+    const [row] = (await admin("catalog.get", { dealerId: d.id })).rows;
+    const variantId: number = row.variantId;
+
+    realtime.published = [];
+    await admin("catalog.updateAccess", { dealerId: d.id, variantId, minQty: 5, qtyMultiple: 5 });
+    expect(realtime.published).toEqual([signal]);
+
+    realtime.published = [];
+    await admin("prices.saveDraft", { dealerId: d.id, variantId, pricePaise: 12300, taxBasis: "exclusive" });
+    expect(realtime.published).toEqual([]);
+
+    await admin("prices.publish", { dealerId: d.id });
+    expect(realtime.published).toEqual([signal]);
+  });
+
+  it("saves many draft prices at once, and none of them if one is bad", async () => {
+    const { d } = await syncedOrder("order-key-bulk-0000001");
+    const { rows } = await admin("catalog.get", { dealerId: d.id });
+    const item = { variantId: rows[0].variantId, pricePaise: 45600, taxBasis: "exclusive" };
+
+    await expect(admin("prices.saveDrafts", { dealerId: d.id, items: [item, { ...item, variantId: 999999 }] })).rejects.toThrow("Assign this product");
+    expect((await admin("catalog.get", { dealerId: d.id })).rows[0].draftPrice).toBeNull();
+
+    expect(await admin("prices.saveDrafts", { dealerId: d.id, items: [item] })).toEqual({ drafted: 1 });
+    expect((await admin("catalog.get", { dealerId: d.id })).rows[0].draftPrice.pricePaise).toBe(45600);
   });
 
   it("getDelivery returns every shipment, not just the furthest-along one — partial deliveries are never collapsed", async () => {

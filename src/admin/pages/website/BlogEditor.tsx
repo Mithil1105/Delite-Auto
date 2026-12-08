@@ -10,6 +10,7 @@ import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { AdminMediaField, mediaPublicUrl } from "../../components/AdminMediaPicker";
 import { AdminProductPicker } from "../../components/AdminProductPicker";
 import { BlogBlockEditor } from "../../components/BlogBlockEditor";
+import { PageLoader } from "../../../components/ui/Loader";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -188,7 +189,7 @@ export default function BlogEditor() {
     navigate("/admin/website/blog", { replace: true });
   };
 
-  if (!loaded) return <div className="p-10 text-[13.5px] text-steel-500">Loading…</div>;
+  if (!loaded) return <PageLoader />;
   if (missing) {
     return (
       <div className="p-10 text-[13.5px]">

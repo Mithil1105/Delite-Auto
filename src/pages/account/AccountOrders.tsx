@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { formatINR } from "../../lib/format";
+import { Loader } from "../../components/ui/Loader";
 
 interface OrderSummary {
   source: "delite" | "legacy";
@@ -34,7 +35,7 @@ export default function AccountOrders() {
   return (
     <div>
       <h1 className="text-2xl font-semibold mb-6">My Orders</h1>
-      {orders === null && <p className="text-[13.5px] text-steel-500">Loading…</p>}
+      {orders === null && <Loader />}
       {orders !== null && orders.length === 0 && (
         <div className="card-surface p-8 text-center">
           <p className="text-[13.5px] text-steel-500 mb-4">You haven't placed any orders yet.</p>

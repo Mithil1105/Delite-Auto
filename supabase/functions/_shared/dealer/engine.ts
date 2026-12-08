@@ -6,9 +6,11 @@
 // caller and hand this engine a trusted identity; the engine never accepts a dealer id from a
 // dealer-facing payload. See Documentations MD/dealer-portal.md.
 
+import { matchesSearch } from "../search.ts";
 import { DealerError } from "./errors.ts";
+import { isMobileLoginEmail, mobileLoginEmail, normalizeMobile } from "./mobile.ts";
 import { activeTiers, adjustPaiseByPercent, checkReadiness, planPublish, resolveActiveRule, rupeesToPaise, validatePriceInput } from "./pricing.ts";
-import { parsePriceCsv } from "./csv.ts";
+import { parsePriceCsv, istDay } from "./csv.ts";
 import { buildDealerQuote, computeLineMoney, type DealerQuote, type DealerQuoteLine } from "./quote.ts";
 import {
   asPayload,
@@ -30,10 +32,12 @@ import {
   type Payload,
 } from "./payload.ts";
 import type { EngineDeps } from "./ports.ts";
+import { SUPPORT_CATEGORIES, SUPPORT_PRIORITIES, SUPPORT_STATUSES, type SupportRequestRow, type SupportStatus } from "./types.ts";
 import {
   MANUAL_TRACKING_MILESTONES,
   type AccessRow,
   type Address,
+  type AuditRow,
   type DealerRow,
   type DealerStatus,
   type DealerUserRow,
@@ -45,7 +49,6 @@ import {
   type OrderMilestone,
   type OrderRow,
   type OrderStatus,
-  type PortalMode,
   type PriceRuleRow,
 } from "./types.ts";
 
@@ -76,13 +79,13 @@ export interface DealerSession {
  * "can open the admin"). `dealer_manager` holds none of the pricing/portal/roles capabilities by default:
  * pricing comes only from an explicit per-user grant, and dealers are limited to the granted set. The
  * spec's "catalogue manager" is the existing `merchandising` admin role, which has no dealer access. */
-export type Capability = "dealers.view" | "dealers.manage" | "pricing.manage" | "orders.view" | "orders.manage" | "portal.manage" | "roles.manage";
+export type Capability = "dealers.view" | "dealers.manage" | "pricing.manage" | "orders.view" | "orders.manage" | "support.manage" | "roles.manage";
 
 const ROLE_CAPABILITIES: Record<string, Capability[]> = {
-  owner: ["dealers.view", "dealers.manage", "pricing.manage", "orders.view", "orders.manage", "portal.manage", "roles.manage"],
-  admin: ["dealers.view", "dealers.manage", "pricing.manage", "orders.view", "orders.manage"],
-  dealer_manager: ["dealers.view", "dealers.manage", "orders.view", "orders.manage"],
-  support: ["dealers.view", "orders.view"],
+  owner: ["dealers.view", "dealers.manage", "pricing.manage", "orders.view", "orders.manage", "support.manage", "roles.manage"],
+  admin: ["dealers.view", "dealers.manage", "pricing.manage", "orders.view", "orders.manage", "support.manage"],
+  dealer_manager: ["dealers.view", "dealers.manage", "orders.view", "orders.manage", "support.manage"],
+  support: ["dealers.view", "orders.view", "support.manage"],
 };
 
 const ALLOWED_TRANSITIONS: Record<DealerStatus, DealerStatus[]> = {
@@ -115,7 +118,10 @@ const MAX_TEAM = 10;
 const PENDING_STALE_MS = 15 * 60 * 1000;
 
 /** Actions whose `id` payload field IS a dealer id (everything else uses `dealerId`). */
-const ID_IS_DEALER = new Set(["dealers.get", "dealers.update", "dealers.branding", "dealers.setStatus", "dealers.invite", "dealers.createTemporaryLogin", "dealers.addUser", "dealers.setUserStatus", "dealers.sendReset", "dealers.revokeSessions"]);
+/** Admin changes a signed-in dealer should see at once. Drafts are left out: the dealer can't see them. */
+const CHANGES_DEALER_VIEW = new Set(["catalog.assign", "catalog.unassign", "catalog.updateAccess", "prices.publish", "prices.revert", "prices.removeTier", "prices.copyFrom", "prices.importCommit", "offers.save", "offers.delete", "dealers.update", "dealers.branding", "dealers.setStatus", "dealers.bulkSuspend"]);
+
+const ID_IS_DEALER = new Set(["dealers.get", "dealers.update", "dealers.branding", "dealers.setStatus", "dealers.invite", "dealers.addUser", "dealers.setUserStatus", "dealers.setUserName", "dealers.editUser", "dealers.sendReset", "dealers.whatsappDraft", "dealers.revokeSessions"]);
 
 export interface DealerEngine {
   callAdmin(actor: AdminActor, action: string, payload: unknown): Promise<unknown>;
@@ -125,6 +131,8 @@ export interface DealerEngine {
   recordDenied(args: { actorId: string | null; reason: string; requestId?: string }): Promise<void>;
   /** Unauthenticated: only what a dealer's own branded landing/login page may show. null = no such portal. */
   publicBrand(slug: string): Promise<PublicBrand | null>;
+  /** The account email behind a dealer user's mobile number, for sign-in. Never sent to the caller. */
+  emailForMobile(rawPhone: string): Promise<string | null>;
 }
 
 export interface PublicBrand {
@@ -262,7 +270,6 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     if ("flatShippingPaise" in p) out.flat_shipping_paise = reqInt(p, "flatShippingPaise", 0, 10_000_000, "Flat shipping");
     if ("paymentTerms" in p) out.payment_terms = optStr(p, "paymentTerms", 120, "Payment terms");
     if ("creditLimitPaise" in p) out.credit_limit_paise = p.creditLimitPaise === null || p.creditLimitPaise === "" ? null : reqInt(p, "creditLimitPaise", 1, 100_000_000_000, "Credit limit");
-    if ("isPilot" in p) out.is_pilot = optBool(p, "isPilot") === true;
     return out;
   }
 
@@ -279,7 +286,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     return out;
   };
 
-  const termsView = (d: DealerRow) => ({ purchaseMethod: d.purchase_method, shippingPolicy: d.shipping_policy, flatShippingPaise: d.flat_shipping_paise, paymentTerms: d.payment_terms, creditLimitPaise: d.credit_limit_paise, isPilot: d.is_pilot });
+  const termsView = (d: DealerRow) => ({ purchaseMethod: d.purchase_method, shippingPolicy: d.shipping_policy, flatShippingPaise: d.flat_shipping_paise, paymentTerms: d.payment_terms, creditLimitPaise: d.credit_limit_paise });
 
   const inScope = (actor: AdminActor, dealerId: string): boolean => !actor.scope || actor.scope.all || actor.scope.dealerIds.includes(dealerId);
   const scopeIds = (actor: AdminActor): string[] | undefined => (!actor.scope || actor.scope.all ? undefined : actor.scope.dealerIds);
@@ -296,6 +303,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     templateId?: number;
     featuredOnly?: boolean;
     categoryId?: number | null;
+    /** The product's company (an Odoo brand category). Combines with `categoryId`. */
+    companyId?: number | null;
     /** Related-products fetch: restrict to this dealer's OTHER assigned products, never the one being viewed. */
     excludeTemplateId?: number;
   }
@@ -319,10 +328,11 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     const rules = effectiveRules(allRules, opts.includeDrafts ?? false);
 
     let orderedTemplates = opts.excludeTemplateId !== undefined ? ordered.filter((id) => id !== opts.excludeTemplateId) : ordered;
-    if (orderedTemplates.length > 0 && opts.categoryId) {
+    const wanted = [opts.categoryId, opts.companyId].filter((id): id is number => !!id);
+    if (orderedTemplates.length > 0 && wanted.length > 0) {
       // Category navigation is scoped to the dealer's own assigned products — never the master catalogue.
       const cats = await wrapOdoo(() => odoo.templateCategories(orderedTemplates));
-      orderedTemplates = orderedTemplates.filter((id) => (cats.get(id) ?? []).some((c) => c.id === opts.categoryId));
+      orderedTemplates = orderedTemplates.filter((id) => wanted.every((w) => (cats.get(id) ?? []).some((c) => c.id === w)));
     }
     if (orderedTemplates.length === 0) return { items: [], page: opts.page, pageSize: opts.pageSize, total: 0, totalPages: 1 };
 
@@ -546,7 +556,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       if (mapped && mapped !== order.status) {
         const updated = await repo.updateOrder(order.id, { status: mapped });
         await audit({ dealerId, actorType: "system", actorId: null, event: "order.status_changed", entity: "order", entityId: order.id, oldValue: { status: order.status }, newValue: { status: mapped } });
-        await notifyRealtime(`dealer-orders:${dealerId}`, "order_updated", { orderId: order.id, status: mapped });
+        await notifyRealtime(`dealer-orders:${dealerId}`, "order_updated", { orderId: order.id, orderNumber: updated.order_number, status: mapped });
         return updated;
       }
     } catch {
@@ -591,13 +601,92 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
   /** The order's lifecycle timeline from the existing audit trail — no new table. `dealerSafe`
    * narrows to events/fields a dealer may see (see DEALER_SAFE_ORDER_EVENTS); an admin sees every
    * event, including internal sync-failure detail. */
+  /** The person's own name, else the dealer's contact person when this login is theirs. */
+  function dealerUserName(dealer: DealerRow, u: DealerUserRow): string | null {
+    if (u.full_name) return u.full_name;
+    const isContact = u.email.toLowerCase() === dealer.contact_email.toLowerCase() || (!!u.phone && !!dealer.contact_phone && normalizeMobile(dealer.contact_phone) === u.phone);
+    return isContact ? dealer.contact_name || null : null;
+  }
+
+  async function renameUser(user: DealerUserRow, raw: string, actorType: "admin" | "dealer", actorId: string, requestId?: string) {
+    const name = raw.trim();
+    if (name.length < 2) throw new DealerError("VALIDATION", "Enter the person's full name");
+    await repo.updateDealerUser(user.id, { full_name: name });
+    await audit({ dealerId: user.dealer_id, actorType, actorId, event: "team.user_renamed", entity: "dealer_user", entityId: user.auth_user_id, oldValue: { name: user.full_name ?? null }, newValue: { name }, requestId });
+    return { name };
+  }
+
+  /** Who did it, by name, keyed by account id. A failed lookup only costs the name. */
+  async function peopleNames(dealer: DealerRow, ids: (string | null)[]): Promise<Record<string, string>> {
+    const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+    const out: Record<string, string> = {};
+    if (wanted.length === 0) return out;
+    try {
+      for (const u of await repo.listDealerUsers(dealer.id)) {
+        if (!wanted.includes(u.auth_user_id)) continue;
+        const email = isMobileLoginEmail(u.email) ? null : u.email;
+        out[u.auth_user_id] = dealerUserName(dealer, u) || email || u.phone || "Dealer user";
+      }
+      const others = wanted.filter((id) => !out[id]);
+      if (others.length) Object.assign(out, await repo.accountNames(others));
+    } catch (err) {
+      console.error("[dealer] name lookup failed", err);
+    }
+    return out;
+  }
+
+  /** Readable names for the ids an activity page mentions. Missing ones are left out. */
+  async function activityLookups(rows: AuditRow[], allowedDealerIds: string[] | undefined) {
+    const variantIds = new Set<number>();
+    const collect = (v: unknown) => {
+      if (Array.isArray(v)) return v.forEach(collect);
+      if (!v || typeof v !== "object") return;
+      const o = v as Record<string, unknown>;
+      for (const id of [o.variantId, o.fromVariantId, ...(Array.isArray(o.variantIds) ? o.variantIds : [])]) if (Number.isInteger(id)) variantIds.add(id as number);
+    };
+    for (const r of rows) {
+      collect(r.old_value);
+      collect(r.new_value);
+      if (r.entity === "product_access" && r.entity_id) variantIds.add(Number(r.entity_id));
+    }
+    const products: Record<string, string> = {};
+    // Variant id -> product (template) id, which is what product pictures are filed under.
+    const templates: Record<string, number> = {};
+    const orders: Record<string, string> = {};
+    const orderItems: Record<string, { variantId: number; templateId: number; name: string; quantity: number }[]> = {};
+    const dealers: Record<string, string> = {};
+    try {
+      if (variantIds.size) {
+        for (const [id, info] of await odoo.getVariantInfo([...variantIds])) {
+          products[id] = info.name;
+          templates[id] = info.templateId;
+        }
+      }
+    } catch (err) {
+      console.error("[dealer] activity product lookup failed", err);
+    }
+    const idsOf = (match: (r: AuditRow) => boolean) => [...new Set(rows.filter((r) => match(r) && r.entity_id).map((r) => r.entity_id as string))];
+    for (const o of await Promise.all(idsOf((r) => r.entity === "order").map((id) => repo.getOrder(id)))) if (o) orders[o.id] = o.order_number;
+    await Promise.all(
+      idsOf((r) => r.event_type === "order.placed")
+        .filter((id) => orders[id])
+        .map(async (id) => {
+          orderItems[id] = (await repo.listOrderItems(id)).map((i) => ({ variantId: i.odoo_variant_id, templateId: i.odoo_template_id, name: i.product_name, quantity: i.quantity }));
+        })
+    );
+    const sources = idsOf((r) => r.event_type === "catalog.copied").filter((id) => !allowedDealerIds || allowedDealerIds.includes(id));
+    for (const d of await Promise.all(sources.map((id) => repo.getDealer(id)))) if (d) dealers[d.id] = d.display_name;
+    return { products, templates, orders, orderItems, dealers };
+  }
+
   async function orderTimeline(orderId: string, dealerId: string, dealerSafe: boolean) {
     const { rows } = await repo.listAudit({ dealerId, offset: 0, limit: 100, entity: "order", entityId: orderId });
     const visible = dealerSafe ? rows.filter((r) => DEALER_SAFE_ORDER_EVENTS.has(r.event_type)) : rows;
-    return visible
-      .slice()
-      .sort((a, b) => a.id - b.id)
-      .map((r) => ({ at: r.created_at, event: r.event_type, by: r.actor_type, newValue: r.new_value }));
+    const events = visible.slice().sort((a, b) => a.id - b.id);
+    // Dealers never see who at Delite did what.
+    const dealer = dealerSafe ? null : await repo.getDealer(dealerId);
+    const names = dealer ? await peopleNames(dealer, events.map((r) => r.actor_id)) : {};
+    return events.map((r) => ({ at: r.created_at, event: r.event_type, by: r.actor_type, byName: r.actor_id ? names[r.actor_id] : undefined, newValue: r.new_value }));
   }
 
   function orderView(order: OrderRow) {
@@ -643,7 +732,43 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       subtotalPaise: item.subtotal_paise,
       taxPaise: item.tax_paise,
       totalPaise: item.line_total_paise,
+      imageUrl: null,
+      media: [],
     };
+  }
+
+  /** Fetch live Odoo photos only for order detail views; media failures never hide the order snapshot. */
+  /** An order's lines, deliveries and history. `live: false` answers from the database alone, so the
+   * screen can show at once; the live call adds what only Odoo knows (status, shipments, photos). */
+  async function orderDetail(order: OrderRow, dealerId: string, dealerSafe: boolean, live: boolean) {
+    // The two Odoo-backed halves run side by side; the history waits for any status change to be logged.
+    const [state, items] = await Promise.all([
+      (async () => {
+        const refreshed = live ? await refreshOrderStatus(dealerId, order) : order;
+        const [deliveries, timeline] = await Promise.all([live ? fetchDeliveries(refreshed) : Promise.resolve<DeliveryInfo[]>([]), orderTimeline(order.id, dealerId, dealerSafe)]);
+        return { refreshed, deliveries, timeline };
+      })(),
+      repo.listOrderItems(order.id).then(async (rows) => (live ? orderItemsWithMedia(rows) : rows.map((row) => ({ ...itemView(row), imageUrl: null, media: [] })))),
+    ]);
+    return { ...state, items };
+  }
+
+  async function orderItemsWithMedia(items: OrderItemRow[]) {
+    const templateIds = [...new Set(items.map((item) => item.odoo_template_id))];
+    let products = new Map<number, OdooProductSummary>();
+    if (templateIds.length) {
+      try {
+        const result = await odoo.searchProducts({ templateIds, offset: 0, limit: templateIds.length, detail: true });
+        products = new Map(result.items.map((product) => [product.templateId, product]));
+      } catch {
+        // Images are optional and must not fail the order detail request.
+      }
+    }
+    return items.map((item) => {
+      const product = products.get(item.odoo_template_id);
+      const media = product?.media ?? [];
+      return { ...itemView(item), imageUrl: product?.imageUrl ?? media[0]?.url ?? null, media };
+    });
   }
 
   async function revokeDealerSessions(dealerId: string): Promise<number> {
@@ -656,14 +781,30 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     return ids.length;
   }
 
-  async function addTeamUser(dealer: DealerRow, email: string, role: "owner" | "buyer"): Promise<DealerUserRow> {
+  const MAX_OPEN_SUPPORT = 20;
+  function oneOf<T extends string>(value: string, allowed: readonly T[], label: string): T {
+    if (!(allowed as readonly string[]).includes(value)) throw new DealerError("VALIDATION", `${label} is not valid`);
+    return value as T;
+  }
+  const supportView = (r: SupportRequestRow) => ({ id: r.id, number: `SUP-${String(r.request_number).padStart(5, "0")}`, category: r.category, priority: r.priority, subject: r.subject, description: r.description, orderNumber: r.order_number, contact: r.contact, status: r.status, reply: r.reply, createdAt: r.created_at, updatedAt: r.updated_at });
+  const userContact = (u: DealerUserRow) => ({ email: isMobileLoginEmail(u.email) ? null : u.email, phone: u.phone ?? null });
+
+  /** With an email: an emailed invite. With only a mobile number: a login with no password, which the
+   * user sets through a one-time WhatsApp link. Delite never creates or sees a password. */
+  async function addTeamUser(dealer: DealerRow, who: { name: string | null; email: string | null; phone: string | null }): Promise<{ user: DealerUserRow }> {
+    const { name, email, phone } = who;
     const users = await repo.listDealerUsers(dealer.id);
     if (users.length >= MAX_TEAM) throw new DealerError("VALIDATION", `A dealer can have at most ${MAX_TEAM} users`);
-    if (users.some((u) => u.email.toLowerCase() === email.toLowerCase())) throw new DealerError("CONFLICT", "That person already has access");
-    const invited = await auth.inviteDealerUser(email, { dealerCode: dealer.dealer_code, displayName: dealer.display_name, portalSlug: dealer.portal_slug });
-    const mapped = await repo.getDealerUserByAuthId(invited.authUserId);
-    if (mapped) throw new DealerError("CONFLICT", "That email already belongs to a dealer account");
-    return repo.insertDealerUser({ dealer_id: dealer.id, auth_user_id: invited.authUserId, email, role, status: "invited", invited_at: now().toISOString(), last_login_at: null, sessions_revoked_before: null, notifications_seen_before: null });
+    if (email && users.some((u) => u.email.toLowerCase() === email.toLowerCase())) throw new DealerError("CONFLICT", "That person already has access");
+    if (phone && (await repo.getDealerUserByPhone(phone))) throw new DealerError("CONFLICT", "That mobile number already belongs to a dealer user");
+    const meta = { dealerCode: dealer.dealer_code, displayName: dealer.display_name };
+    const login = email ?? mobileLoginEmail(phone!);
+    const account = email
+      ? await auth.inviteDealerUser(email, { ...meta, portalSlug: dealer.portal_slug })
+      : await auth.createMobileLogin(login, { ...meta, mobile: phone! });
+    if (await repo.getDealerUserByAuthId(account.authUserId)) throw new DealerError("CONFLICT", "That email already belongs to a dealer account");
+    const user = await repo.insertDealerUser({ dealer_id: dealer.id, auth_user_id: account.authUserId, email: login, ...(phone ? { phone } : {}), ...(name ? { full_name: name } : {}), role: "buyer", status: "invited", invited_at: now().toISOString(), last_login_at: null, sessions_revoked_before: null, notifications_seen_before: null });
+    return { user };
   }
 
   // ------------------------------------------------------------------------------------------
@@ -679,10 +820,12 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "dealers.setStatus": "dealers.manage",
     "dealers.bulkSuspend": "dealers.manage",
     "dealers.invite": "dealers.manage",
-    "dealers.createTemporaryLogin": "dealers.manage",
     "dealers.addUser": "dealers.manage",
     "dealers.setUserStatus": "dealers.manage",
+    "dealers.setUserName": "dealers.manage",
+    "dealers.editUser": "dealers.manage",
     "dealers.sendReset": "dealers.manage",
+    "dealers.whatsappDraft": "dealers.manage",
     "dealers.revokeSessions": "dealers.manage",
     "offers.list": "dealers.view",
     "offers.save": "dealers.manage",
@@ -693,6 +836,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "catalog.unassign": "pricing.manage",
     "catalog.updateAccess": "pricing.manage",
     "prices.saveDraft": "pricing.manage",
+    "prices.saveDrafts": "pricing.manage",
     "prices.discardDraft": "pricing.manage",
     "prices.removeTier": "pricing.manage",
     "prices.applyToVariants": "pricing.manage",
@@ -712,10 +856,11 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "orders.trackingUpdate": "orders.manage",
     "orders.reconcile": "orders.view",
     "orders.pendingCount": "orders.view",
+    "support.list": "support.manage",
+    "support.update": "support.manage",
+    "support.openCount": "support.manage",
     "audit.list": "dealers.view",
     "security.summary": "dealers.view",
-    "portal.getMode": "dealers.view",
-    "portal.setMode": "portal.manage",
     "roles.listManagers": "roles.manage",
     "roles.setGrant": "roles.manage",
   };
@@ -754,7 +899,6 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
           displayName: r.display_name,
           legalName: r.legal_name,
           status: r.status,
-          isPilot: r.is_pilot,
           logoPath: branding[i]?.logo_path ?? null,
           accentColor: branding[i]?.accent_color ?? null,
           ownerEmail: stats.get(r.id)?.ownerEmail ?? r.contact_email,
@@ -782,7 +926,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         dealer,
         terms: termsView(dealer),
         branding,
-        users: users.map((u) => ({ id: u.id, email: u.email, role: u.role, status: u.status, invitedAt: u.invited_at, lastLoginAt: u.last_login_at })),
+        users: users.map((u) => ({ id: u.id, name: dealerUserName(dealer, u), ...userContact(u), role: u.role, status: u.status, invitedAt: u.invited_at, lastLoginAt: u.last_login_at })),
         offers,
         stats: { assigned: access.length, draftPrices: rules.filter((r) => r.status === "draft").length, activePrices: rules.filter((r) => r.status === "active").length, orders: orderCounts },
         readiness,
@@ -793,7 +937,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "dealers.create": async (a, p) => {
       if (a.scope && !a.scope.all) throw new DealerError("FORBIDDEN", "You can only manage the dealers you were granted");
       const displayName = reqStr(p, "displayName", 120, "Display name");
-      const email = reqEmail(p, "contactEmail", "Owner email");
+      const email = reqEmail(p, "contactEmail", "Sign-in email");
       const terms = parseTerms(p);
       const base: DealerRow["shipping_policy"] = terms.shipping_policy ?? "as_agreed";
       assertTermsConsistent({ shipping_policy: base, flat_shipping_paise: terms.flat_shipping_paise ?? 0 });
@@ -815,7 +959,6 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         flat_shipping_paise: terms.flat_shipping_paise ?? 0,
         payment_terms: terms.payment_terms ?? null,
         credit_limit_paise: terms.credit_limit_paise ?? null,
-        is_pilot: terms.is_pilot ?? false,
         portal_slug: "portalSlug" in p ? parsePortalSlug(p.portalSlug) : null,
         // Only filled-in values are written, so creating a dealer never depends on these optional columns.
         ...Object.fromEntries(Object.entries(parseSupport(p)).filter(([, value]) => value !== null)),
@@ -834,7 +977,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       if ("legalName" in p) patch.legal_name = reqStr(p, "legalName", 200, "Legal business name");
       if ("displayName" in p) patch.display_name = reqStr(p, "displayName", 120, "Display name");
       if ("contactName" in p) patch.contact_name = optStr(p, "contactName", 120);
-      if ("contactEmail" in p) patch.contact_email = reqEmail(p, "contactEmail", "Owner email");
+      if ("contactEmail" in p) patch.contact_email = reqEmail(p, "contactEmail", "Sign-in email");
       if ("contactPhone" in p) patch.contact_phone = optPhone(p, "contactPhone");
       if ("gstin" in p) patch.gstin = optGstin(p, "gstin");
       if ("billingAddress" in p) patch.billing_address = parseAddress(p.billingAddress, false, "Billing address");
@@ -931,31 +1074,27 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       return { dealer: updated, existingAccount: invited.existing };
     },
 
-    // Spec 3.1 step 7 alternative: the SYSTEM generates a temporary password, shown once to the admin, never
-    // stored or logged, and the dealer must change it at first sign-in. No email is sent.
-    "dealers.createTemporaryLogin": async (a, p) => {
-      const dealer = await mustDealer(reqUuid(p, "id"));
-      if (dealer.status !== "draft" && dealer.status !== "invited") throw new DealerError("CONFLICT", `A temporary login can only be created for a draft or invited dealer (this one is ${dealer.status})`);
-      const [access, rules] = await Promise.all([repo.listAccess(dealer.id), repo.listRules(dealer.id, { statuses: ["active"] })]);
-      const issues = checkReadiness({ ownerEmail: dealer.contact_email, access, rules, now: now() });
-      if (issues.length > 0) throw new DealerError("NOT_READY", "This dealer isn't ready to activate yet", { issues });
-      const existingOwner = (await repo.listDealerUsers(dealer.id)).find((u) => u.role === "owner");
-      if (existingOwner) throw new DealerError("CONFLICT", "This dealer already has an owner login. Use a password-reset link instead.");
-      const created = await auth.createTemporaryLogin(dealer.contact_email, { dealerCode: dealer.dealer_code, displayName: dealer.display_name });
-      await repo.insertDealerUser({ dealer_id: dealer.id, auth_user_id: created.authUserId, email: dealer.contact_email, role: "owner", status: "invited", invited_at: now().toISOString(), last_login_at: null, sessions_revoked_before: null, notifications_seen_before: null });
-      const updated = dealer.status === "draft" ? await repo.updateDealer(dealer.id, { status: "invited" }) : dealer;
-      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "temp_login.created", entity: "dealer_user", entityId: created.authUserId, newValue: { email: dealer.contact_email }, requestId: a.requestId });
-      return { dealer: updated, email: dealer.contact_email, temporaryPassword: created.password, mustChangeAtFirstSignIn: true };
-    },
-
     "dealers.addUser": async (a, p) => {
       const dealer = await mustDealer(reqUuid(p, "id"));
-      if (dealer.status !== "invited" && dealer.status !== "active") throw new DealerError("CONFLICT", "Invite the dealer's owner first — team members can be added once the dealer is invited or active");
-      const email = reqEmail(p, "email");
-      const role = optStr(p, "role", 10) === "owner" ? "owner" : "buyer";
-      const user = await addTeamUser(dealer, email, role);
-      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "team.user_added", entity: "dealer_user", entityId: user.auth_user_id, newValue: { email, role }, requestId: a.requestId });
-      return { user: { id: user.id, email: user.email, role: user.role, status: user.status } };
+      if (dealer.status !== "invited" && dealer.status !== "active") throw new DealerError("CONFLICT", "Send the dealer's invite first — users can be added once the dealer is invited or active");
+      const email = optStr(p, "email", 200, "Email") ? reqEmail(p, "email") : null;
+      if (email && isMobileLoginEmail(email)) throw new DealerError("VALIDATION", "Enter a real email address");
+      const rawPhone = optStr(p, "phone", 24, "Mobile number");
+      const phone = rawPhone ? normalizeMobile(rawPhone) : null;
+      if (rawPhone && !phone) throw new DealerError("VALIDATION", "Enter a valid mobile number, for example 98765 43210");
+      if (!email && !phone) throw new DealerError("VALIDATION", "Enter an email or a mobile number");
+      const name = optStr(p, "name", 120, "Name")?.trim() || null;
+      const { user } = await addTeamUser(dealer, { name, email, phone });
+      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "team.user_added", entity: "dealer_user", entityId: user.auth_user_id, newValue: { ...(name ? { name } : {}), email, phone }, requestId: a.requestId });
+      return { user: { id: user.id, ...userContact(user), status: user.status } };
+    },
+
+    "dealers.setUserName": async (a, p) => {
+      const dealer = await mustDealer(reqUuid(p, "id"));
+      const userId = reqUuid(p, "userId", "User");
+      const user = (await repo.listDealerUsers(dealer.id)).find((u) => u.id === userId);
+      if (!user) throw new DealerError("NOT_FOUND", "User not found");
+      return renameUser(user, reqStr(p, "name", 120, "Name"), "admin", a.id, a.requestId);
     },
 
     "dealers.setUserStatus": async (a, p) => {
@@ -966,7 +1105,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const users = await repo.listDealerUsers(dealer.id);
       const user = users.find((u) => u.id === userId);
       if (!user) throw new DealerError("NOT_FOUND", "User not found");
-      if (to === "disabled" && user.role === "owner" && !users.some((u) => u.id !== user.id && u.role === "owner" && u.status !== "disabled")) throw new DealerError("CONFLICT", "You can't disable the only owner of a dealer");
+      if (to === "disabled" && !users.some((u) => u.id !== user.id && u.status !== "disabled")) throw new DealerError("CONFLICT", "You can't disable a dealer's only user. Suspend the dealer instead.");
       const updated = await repo.updateDealerUser(user.id, { status: to === "disabled" ? "disabled" : user.last_login_at ? "active" : "invited" });
       if (to === "disabled") {
         await auth.revokeSessions([user.auth_user_id]);
@@ -976,14 +1115,91 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       return { user: { id: updated.id, status: updated.status } };
     },
 
+    "dealers.editUser": async (a, p) => {
+      const dealer = await mustDealer(reqUuid(p, "id"));
+      if (dealer.status !== "active" && dealer.status !== "invited") throw new DealerError("CONFLICT", "Reactivate this dealer before editing its users");
+      const users = await repo.listDealerUsers(dealer.id);
+      const user = users.find((u) => u.id === reqUuid(p, "userId", "User"));
+      if (!user) throw new DealerError("NOT_FOUND", "User not found");
+      if (user.status === "disabled") throw new DealerError("CONFLICT", "Enable this user before editing their sign-in details");
+
+      const emailRaw = optStr(p, "email", 200, "Email");
+      const email = emailRaw ? reqEmail(p, "email") : null;
+      if (email && isMobileLoginEmail(email)) throw new DealerError("VALIDATION", "Enter a real email address");
+      const phoneRaw = optStr(p, "phone", 24, "Mobile number");
+      const phone = phoneRaw ? normalizeMobile(phoneRaw) : null;
+      if (phoneRaw && !phone) throw new DealerError("VALIDATION", "Enter a valid mobile number, for example 98765 43210");
+      if (!email && !phone) throw new DealerError("VALIDATION", "Enter an email address or mobile number");
+      if (user.role === "owner" && !email) throw new DealerError("VALIDATION", "The dealer owner must keep an email address");
+
+      const loginEmail = email ?? mobileLoginEmail(phone!);
+      const emailOwner = await repo.getDealerUserByEmail(loginEmail);
+      if (emailOwner && emailOwner.id !== user.id) throw new DealerError("CONFLICT", "That email already belongs to another dealer user");
+      const phoneOwner = phone ? await repo.getDealerUserByPhone(phone) : null;
+      if (phoneOwner && phoneOwner.id !== user.id) throw new DealerError("CONFLICT", "That mobile number already belongs to another dealer user");
+
+      const priorLoginEmail = user.email;
+      const priorPhone = user.phone ?? null;
+      await auth.updateDealerIdentity(user.auth_user_id, loginEmail, phone);
+      let updated: DealerUserRow;
+      try {
+        updated = await repo.updateDealerUser(user.id, { email: loginEmail, phone });
+        if (user.role === "owner") await repo.updateDealer(dealer.id, { contact_email: email!, contact_phone: phone });
+      } catch (error) {
+        try {
+          await auth.updateDealerIdentity(user.auth_user_id, priorLoginEmail, priorPhone);
+          await repo.updateDealerUser(user.id, { email: priorLoginEmail, phone: priorPhone });
+        } catch (rollbackError) {
+          console.error("[dealer-admin] identity rollback failed after a database update error:", rollbackError);
+        }
+        throw error;
+      }
+
+      let sessionsRevoked = false;
+      try {
+        await auth.revokeSessions([user.auth_user_id]);
+        await repo.updateDealerUser(user.id, { sessions_revoked_before: now().toISOString() });
+        sessionsRevoked = true;
+      } catch {
+        sessionsRevoked = false;
+      }
+      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "team.user_updated", entity: "dealer_user", entityId: user.auth_user_id, oldValue: { email: isMobileLoginEmail(user.email) ? null : user.email, phone: priorPhone }, newValue: { email: email ?? null, phone }, requestId: a.requestId });
+      return { user: { id: updated.id, ...userContact({ ...updated, email: loginEmail, phone }), status: updated.status }, sessionsRevoked };
+    },
+
     "dealers.sendReset": async (a, p) => {
       const dealer = await mustDealer(reqUuid(p, "id"));
       const user = (await repo.listDealerUsers(dealer.id)).find((u) => u.id === reqUuid(p, "userId", "User"));
       if (!user) throw new DealerError("NOT_FOUND", "User not found");
       if (user.status === "disabled") throw new DealerError("CONFLICT", "Enable this user before sending a reset");
+      if (isMobileLoginEmail(user.email)) throw new DealerError("VALIDATION", "This user has no email. Send them a WhatsApp link instead.");
       await auth.sendPasswordReset(user.email, dealer.portal_slug);
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "auth.reset_sent", entity: "dealer_user", entityId: user.auth_user_id, newValue: { email: user.email }, requestId: a.requestId });
       return { sent: true };
+    },
+
+    "dealers.whatsappDraft": async (a, p) => {
+      const dealer = await mustDealer(reqUuid(p, "id"));
+      if (dealer.status !== "active" && dealer.status !== "invited") throw new DealerError("CONFLICT", "Re-enable this dealer before sharing an access link");
+      const userId = reqUuid(p, "userId", "User");
+      const users = await repo.listDealerUsers(dealer.id);
+      const user = users.find((u) => u.id === userId);
+      if (!user) throw new DealerError("NOT_FOUND", "User not found");
+      const purpose = reqStr(p, "purpose", 10, "Link purpose");
+      if (purpose !== "invite" && purpose !== "reset") throw new DealerError("VALIDATION", "Link purpose must be invite or reset");
+      if ((purpose === "invite" && user.status !== "invited") || (purpose === "reset" && user.status !== "active")) throw new DealerError("CONFLICT", purpose === "invite" ? "Invitation links are only available for invited users" : "Password reset links are only available for active users");
+      const contactPhone = normalizeMobile(dealer.contact_phone ?? "");
+      const phone = normalizeMobile(user.phone ?? (user.role === "owner" ? dealer.contact_phone ?? "" : ""));
+      if (!phone) throw new DealerError("VALIDATION", "Add a valid mobile number to this user before sharing an invitation");
+      // The owner may borrow the dealer's contact number, but not once another login signs in with it:
+      // the link would reset a different account from the one that number opens.
+      if (users.some((u) => u.id !== user.id && normalizeMobile(u.phone ?? "") === phone)) throw new DealerError("CONFLICT", "That mobile number signs in to another login of this dealer. Send the link from that login's card.");
+      const link = await auth.createAccessLink(user.auth_user_id, dealer.portal_slug);
+      const contactName = user.full_name?.trim() || (phone === contactPhone ? dealer.contact_name?.trim() : null) || "there";
+      // This action prepares a WhatsApp draft only. The admin reviews it and presses Send in WhatsApp.
+      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "auth.whatsapp_link_created", entity: "dealer_user", entityId: user.auth_user_id, newValue: { phone, linkType: purpose === "invite" ? "one_time_password_setup" : "one_time_password_reset", delivery: "manual" }, requestId: a.requestId });
+      const intro = purpose === "invite" ? `Your dealer portal access for ${dealer.display_name} is ready. Open this link to set your password:` : `Open this link to set a new password for your ${dealer.display_name} dealer portal:`;
+      return { sent: false, phone, purpose, message: `Hello ${contactName}, greetings from Delite Auto!\n\n${intro}\n${link.url}\n\nThe link works once. Please do not forward it.` };
     },
 
     "dealers.revokeSessions": async (a, p) => {
@@ -1041,11 +1257,11 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const dealer = await mustDealer(reqUuid(p, "dealerId"));
       const { page, pageSize, offset } = pageParams(p, 50, 200);
       const filter = optStr(p, "filter", 20) ?? "all";
-      const q = (optStr(p, "q", 100) ?? "").toLowerCase();
+      const q = optStr(p, "q", 100);
       const [access, rules] = await Promise.all([repo.listAccess(dealer.id), repo.listRules(dealer.id)]);
       const t = now();
       const rows = access
-        .filter((a) => !q || a.product_name.toLowerCase().includes(q) || (a.sku ?? "").toLowerCase().includes(q))
+        .filter((a) => matchesSearch([a.product_name, a.sku], q))
         .map((a) => {
           const active = resolveActiveRule(rules, a.odoo_variant_id, t, a.minimum_quantity);
           const drafts = rules.filter((r) => r.status === "draft" && r.odoo_variant_id === a.odoo_variant_id).sort((x, y) => (x.min_quantity ?? 1) - (y.min_quantity ?? 1));
@@ -1075,7 +1291,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       // Public reference price is live Odoo data — fetched for the visible page only, best-effort.
       let infos = new Map<number, OdooVariantInfo>();
       try {
-        infos = slice.length ? await odoo.getVariantInfo(slice.map((r) => r.variantId)) : infos;
+        // `live: false` returns the grid straight from the database; the screen asks for Odoo data separately.
+        infos = slice.length && optBool(p, "live") !== false ? await odoo.getVariantInfo(slice.map((r) => r.variantId)) : infos;
       } catch {
         /* admin grid stays usable when Odoo is slow */
       }
@@ -1153,6 +1370,31 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       };
       validatePriceInput(input);
       return saveDraft(dealer.id, variantId, input, a);
+    },
+
+    // Many base prices in one request (bulk pricing): one call per product would hit the rate limit.
+    "prices.saveDrafts": async (a, p) => {
+      const dealer = await mustDealer(reqUuid(p, "dealerId"));
+      const items = Array.isArray(p.items) ? p.items : [];
+      if (items.length === 0 || items.length > 100) throw new DealerError("VALIDATION", "Send between 1 and 100 prices at a time");
+      const assigned = new Set((await repo.listAccess(dealer.id)).map((x) => x.odoo_variant_id));
+      // Check every row first, so a bad one saves nothing.
+      const parsed = items.map((raw) => {
+        const item = asPayload(raw);
+        const variantId = reqInt(item, "variantId");
+        if (!assigned.has(variantId)) throw new DealerError("VALIDATION", "Assign this product to the dealer before setting a price");
+        const input = {
+          pricePaise: reqInt(item, "pricePaise", 1, 1_000_000_000_000, "Price"),
+          taxBasis: reqStr(item, "taxBasis", 12) as "exclusive" | "inclusive",
+          startsAt: optStr(item, "startsAt", 40),
+          endsAt: optStr(item, "endsAt", 40),
+          minQuantity: 1,
+        };
+        validatePriceInput(input);
+        return { variantId, input };
+      });
+      for (const { variantId, input } of parsed) await saveDraft(dealer.id, variantId, input, a);
+      return { drafted: parsed.length };
     },
 
     "prices.discardDraft": async (a, p) => {
@@ -1286,30 +1528,62 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const bad = preview.rows.filter((r) => r.status === "error");
       if (bad.length > 0 && !skipInvalid) throw new DealerError("VALIDATION", `${bad.length} row${bad.length === 1 ? " has" : "s have"} errors — fix the file or choose to skip invalid rows`, { errorRows: bad.map((r) => r.line) });
       const good = preview.rows.filter((r) => r.status === "ok" && r.variantId !== null);
-      const existing = new Set((await repo.listAccess(dealer.id)).map((x) => x.odoo_variant_id));
-      const infos = await variantInfoOrThrow(good.map((r) => r.variantId!));
-      const toAssign = good.filter((r) => !existing.has(r.variantId!));
+      const current = new Map((await repo.listAccess(dealer.id)).map((x) => [x.odoo_variant_id, x]));
+      const toAssign = good.filter((r) => !current.has(r.variantId!));
       if (toAssign.length) {
+        const infos = await variantInfoOrThrow(toAssign.map((r) => r.variantId!));
         await repo.upsertAccess(
           toAssign.map((r) => {
             const info = infos.get(r.variantId!)!;
-            return { dealer_id: dealer.id, odoo_template_id: info.templateId, odoo_variant_id: r.variantId!, sku: info.sku, product_name: info.name, is_visible: true, is_orderable: true, minimum_quantity: r.minQty ?? 1, quantity_multiple: r.qtyMultiple ?? 1, featured_rank: null, updated_by: a.id };
+            return { dealer_id: dealer.id, odoo_template_id: info.templateId, odoo_variant_id: r.variantId!, sku: info.sku, product_name: info.name, is_visible: r.visible ?? true, is_orderable: true, minimum_quantity: r.minQty ?? 1, quantity_multiple: r.qtyMultiple ?? 1, featured_rank: null, updated_by: a.id };
           })
         );
       }
-      for (const r of good.filter((x) => existing.has(x.variantId!) && (x.minQty || x.qtyMultiple))) {
-        const row = (await repo.listAccess(dealer.id)).find((x) => x.odoo_variant_id === r.variantId)!;
+      // MOQ and visibility changes to products the dealer already has, written in one go.
+      const updates = good.flatMap((r) => {
+        const row = current.get(r.variantId!);
+        if (!row) return [];
+        const next = { minimum_quantity: r.minQty ?? row.minimum_quantity, quantity_multiple: r.qtyMultiple ?? row.quantity_multiple, is_visible: r.visible ?? row.is_visible };
+        if (next.minimum_quantity === row.minimum_quantity && next.quantity_multiple === row.quantity_multiple && next.is_visible === row.is_visible) return [];
         const { id: _i, updated_at: _u, ...rest } = row;
-        await repo.upsertAccess([{ ...rest, minimum_quantity: r.minQty ?? row.minimum_quantity, quantity_multiple: r.qtyMultiple ?? row.quantity_multiple, updated_by: a.id }]);
-      }
+        return [{ ...rest, ...next, updated_by: a.id }];
+      });
+      if (updates.length) await repo.upsertAccess(updates);
       let drafted = 0;
       for (const r of good) {
-        if (r.action === "unchanged") continue;
+        if (r.action === "unchanged" || !r.priceChanged) continue;
         await saveDraft(dealer.id, r.variantId!, { pricePaise: r.newPricePaise!, taxBasis: r.taxBasis!, startsAt: r.startsAt, endsAt: r.endsAt, note: r.note ?? "CSV import", minQuantity: r.tierQty }, a, true);
         drafted++;
       }
-      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "price.imported", entity: "price_rule", newValue: { rows: good.length, drafted, assigned: toAssign.length, skipped: bad.length }, requestId: a.requestId });
-      return { drafted, assigned: toAssign.length, skipped: bad.length };
+      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "price.imported", entity: "price_rule", newValue: { rows: good.length, drafted, assigned: toAssign.length, updated: updates.length, skipped: bad.length }, requestId: a.requestId });
+      return { drafted, assigned: toAssign.length, skipped: bad.length, ...(updates.length ? { updated: updates.length } : {}) };
+    },
+
+    "support.list": async (a, p) => {
+      const { page, pageSize, offset } = pageParams(p, 25, 100);
+      const status = optStr(p, "status", 20);
+      if (status && status !== "unresolved") oneOf(status, SUPPORT_STATUSES, "Status");
+      const { rows, total } = await repo.listSupportRequests({ onlyIds: scopeIds(a), status: (status ?? undefined) as SupportStatus | "unresolved" | undefined, byPriority: true, offset, limit: pageSize });
+      const names = new Map<string, string>();
+      for (const id of new Set(rows.map((r) => r.dealer_id))) names.set(id, (await repo.getDealer(id))?.display_name ?? "Dealer");
+      return { page, pageSize, total, rows: rows.map((r) => ({ ...supportView(r), dealerId: r.dealer_id, dealerName: names.get(r.dealer_id)! })) };
+    },
+
+    "support.openCount": async (a) => ({ count: (await repo.listSupportRequests({ onlyIds: scopeIds(a), status: "open", offset: 0, limit: 1 })).total }),
+
+    "support.update": async (a, p) => {
+      const request = await repo.getSupportRequest(reqUuid(p, "id", "Request"));
+      if (!request || !inScope(a, request.dealer_id)) throw new DealerError("NOT_FOUND", "Request not found");
+      const status = oneOf(reqStr(p, "status", 20, "Status"), SUPPORT_STATUSES, "Status");
+      const reply = "reply" in p ? optStr(p, "reply", 4000, "Reply") : request.reply;
+      if (status === request.status && reply === request.reply) return { request: supportView(request) };
+      const updated = await repo.updateSupportRequest(request.id, { status, reply });
+      const dealer = await mustDealer(request.dealer_id);
+      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "support.request_updated", entity: "support_request", entityId: request.id, oldValue: { status: request.status }, newValue: { status, replied: reply !== request.reply }, requestId: a.requestId });
+      if (reply !== request.reply || status === "resolved") await deps.notifier?.supportAnswered({ dealer, request: updated }).catch(() => {});
+      await notifyRealtime(`dealer-orders:${dealer.id}`, "support_updated", {});
+      await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
+      return { request: supportView(updated) };
     },
 
     "preview.catalog": async (_a, p) => {
@@ -1343,9 +1617,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "orders.get": async (a, p) => {
       const order = await repo.getOrder(reqUuid(p, "id"));
       if (!order || !inScope(a, order.dealer_id)) throw new DealerError("NOT_FOUND", "Order not found");
-      const refreshed = await refreshOrderStatus(order.dealer_id, order);
-      const [items, dealer, deliveries, timeline] = await Promise.all([repo.listOrderItems(order.id), repo.getDealer(order.dealer_id), fetchDeliveries(refreshed), orderTimeline(order.id, order.dealer_id, false)]);
-      return { order: { ...orderView(refreshed), dealerId: order.dealer_id, dealerName: dealer?.display_name ?? "—", lastSyncError: refreshed.last_sync_error, retryCount: refreshed.retry_count }, deliveries, milestone: orderMilestone(refreshed, deliveries), items: items.map(itemView), timeline };
+      const [{ refreshed, deliveries, timeline, items }, dealer] = await Promise.all([orderDetail(order, order.dealer_id, false, p.live !== false), repo.getDealer(order.dealer_id)]);
+      return { order: { ...orderView(refreshed), dealerId: order.dealer_id, dealerName: dealer?.display_name ?? "—", lastSyncError: refreshed.last_sync_error, retryCount: refreshed.retry_count }, deliveries, milestone: orderMilestone(refreshed, deliveries), items, timeline };
     },
 
     "orders.retrySync": async (a, p) => {
@@ -1396,7 +1669,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       }
       // `cause` lets the dealer's toast distinguish "an admin just decided this" from a routine
       // Odoo-drift status refresh or a tracking update — both also fire this same event/channel.
-      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, status: updated.status, cause: "accepted" });
+      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, orderNumber: updated.order_number, status: updated.status, cause: "accepted" });
       await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
       return { order: orderView(updated) };
     },
@@ -1429,7 +1702,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
           /* a failed email never fails the decision */
         }
       }
-      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, status: updated.status, cause: "rejected" });
+      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, orderNumber: updated.order_number, status: updated.status, cause: "rejected", reason: updated.rejection_reason });
       await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
       return { order: orderView(updated) };
     },
@@ -1468,7 +1741,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       });
       const after = { carrier: updated.tracking_carrier, ref: updated.tracking_ref, url: updated.tracking_url, milestone: updated.tracking_milestone, eta: updated.tracking_eta, note: updated.tracking_note };
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "order.tracking_updated", entity: "order", entityId: order.id, oldValue: before, newValue: after, requestId: a.requestId });
-      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, status: updated.status, cause: "tracking_updated", milestone: updated.tracking_milestone });
+      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, orderNumber: updated.order_number, status: updated.status, cause: "tracking_updated", milestone: updated.tracking_milestone });
       // Also tells any other open admin view (another tab, another admin, the sidebar/tab badges) to
       // refetch — the same generic "something changed" signal orders.accept/reject already send, so a
       // tracking edit from one admin session is reflected live everywhere else too, not just the dealer.
@@ -1512,7 +1785,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     // meaning: orders synced to Odoo and still awaiting an admin accept/reject decision.
     "orders.pendingCount": async (a) => ({ count: await repo.countOrdersAwaitingDecision(scopeIds(a)) }),
 
-    "audit.list": async (_a, p) => {
+    "audit.list": async (a, p) => {
       const dealer = await mustDealer(reqUuid(p, "dealerId"));
       const { page, pageSize, offset } = pageParams(p, 50, 200);
       const category = optStr(p, "category", 30);
@@ -1524,7 +1797,12 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       // that day" for a "to" bound — otherwise it would cut off at that day's midnight UTC.
       const toIso = toRaw && !Number.isNaN(Date.parse(toRaw)) ? new Date(Date.parse(toRaw) + (/^\d{4}-\d{2}-\d{2}$/.test(toRaw) ? 24 * 60 * 60 * 1000 - 1 : 0)).toISOString() : undefined;
       const { rows, total } = await repo.listAudit({ dealerId: dealer.id, offset, limit: pageSize, category: category ?? undefined, fromIso, toIso, search: search ?? undefined });
-      return { page, pageSize, total, rows: rows.map((r) => ({ id: r.id, at: r.created_at, actorType: r.actor_type, actorId: r.actor_id, event: r.event_type, entity: r.entity, entityId: r.entity_id, oldValue: r.old_value, newValue: r.new_value })) };
+      // Team events name the person they were done to, so those ids are looked up too.
+      const people = await peopleNames(dealer, rows.flatMap((r) => [r.actor_id, r.entity === "dealer_user" ? r.entity_id : null]));
+      const lookups = await activityLookups(rows, scopeIds(a));
+      // This dealer's logins, so "Who" can say which sign-in it was and let a missing name be added.
+      const accounts = Object.fromEntries((await repo.listDealerUsers(dealer.id)).map((u) => [u.auth_user_id, { userId: u.id, login: userContact(u).email ?? u.phone ?? null, named: !!u.full_name }]));
+      return { page, pageSize, total, lookups: { ...lookups, people, accounts }, rows: rows.map((r) => ({ id: r.id, at: r.created_at, actorType: r.actor_type, actorId: r.actor_id, actorName: r.actor_id ? people[r.actor_id] : undefined, event: r.event_type, entity: r.entity, entityId: r.entity_id, oldValue: r.old_value, newValue: r.new_value })) };
     },
 
     // Alerting for unusual failed access (spec §10): denied/cross-tenant attempts in the last 24 h.
@@ -1534,17 +1812,6 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const denied = counts["security.denied"] ?? 0;
       const cross = counts["security.cross_tenant_denied"] ?? 0;
       return { sinceHours: 24, denied, crossTenant: cross, alert: denied + cross >= 5 || cross > 0 };
-    },
-
-    "portal.getMode": async () => ({ mode: await repo.getPortalMode() }),
-
-    "portal.setMode": async (a, p) => {
-      const mode = reqStr(p, "mode", 8) as PortalMode;
-      if (mode !== "off" && mode !== "pilot" && mode !== "on") throw new DealerError("VALIDATION", "Mode must be off, pilot or on");
-      const before = await repo.getPortalMode();
-      await repo.setPortalMode(mode);
-      await audit({ dealerId: null, actorType: "admin", actorId: a.id, event: "portal.mode_changed", entity: "portal", oldValue: { mode: before }, newValue: { mode }, requestId: a.requestId });
-      return { mode };
     },
 
     "roles.listManagers": async () => {
@@ -1617,43 +1884,71 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
   async function resolveImport(dealerId: string, csv: string) {
     const parsed = parsePriceCsv(csv);
     if (parsed.fatal) return { fatal: parsed.fatal, rows: [] as ImportRow[], summary: { total: 0, ok: 0, errors: 0 } };
-    const [access, rules] = await Promise.all([repo.listAccess(dealerId), repo.listRules(dealerId, { statuses: ["active"] })]);
+    const [access, rules] = await Promise.all([repo.listAccess(dealerId), repo.listRules(dealerId, { statuses: ["active", "draft"] })]);
     const t = now();
-    const skus = [...new Set(parsed.rows.map((r) => r.sku).filter(Boolean))];
+    const skus = [...new Set(parsed.rows.filter((r) => r.variantId === null).map((r) => r.sku).filter(Boolean))];
     const found = await wrapOdoo(() => odoo.findVariantsBySku(skus));
+    const ids = [...new Set(parsed.rows.flatMap((r) => (r.variantId === null ? [] : [r.variantId])))];
+    const byId = ids.length ? await variantInfoOrThrow(ids) : new Map<number, OdooVariantInfo>();
     const seen = new Set<string>();
     const rows: ImportRow[] = parsed.rows.map((r) => {
       const errors = [...r.errors];
-      const matches = found.get(r.sku) ?? [];
       let variant: OdooVariantInfo | null = null;
-      if (r.sku && matches.length === 0) errors.push(`SKU "${r.sku}" was not found in the catalogue`);
-      else if (matches.length > 1) errors.push(`SKU "${r.sku}" matches ${matches.length} variants — use a variant-level SKU`);
-      else if (matches.length === 1) variant = matches[0];
-      if (variant && !variant.purchasable) errors.push(`${variant.name} is not available in the catalogue (archived or unpublished)`);
-      if (variant) {
-        const key = `${variant.variantId}:${r.tierQty}`;
+      // A template row names the product by its number; hand-made CSVs name it by SKU.
+      const numbered = r.variantId !== null;
+      const row = numbered ? (access.find((x) => x.odoo_variant_id === r.variantId) ?? null) : null;
+      if (numbered) {
+        variant = byId.get(r.variantId!) ?? null;
+        if (!variant && !row) errors.push(`Product #${r.variantId} was not found in the catalogue`);
+      } else {
+        const matches = found.get(r.sku) ?? [];
+        if (r.sku && matches.length === 0) errors.push(`SKU "${r.sku}" was not found in the catalogue`);
+        else if (matches.length > 1) errors.push(`SKU "${r.sku}" matches ${matches.length} variants — use a variant-level SKU`);
+        else if (matches.length === 1) variant = matches[0];
+      }
+      const variantId = numbered ? (variant || row ? r.variantId : null) : (variant?.variantId ?? null);
+      const accessRow = row ?? access.find((x) => x.odoo_variant_id === variantId) ?? null;
+      if (variantId !== null) {
+        const key = `${variantId}:${r.tierQty}`;
         if (seen.has(key)) errors.push("This product appears more than once in the file");
         seen.add(key);
       }
-      const current = variant ? (activeTiers(rules, variant.variantId, t).find((x) => (x.min_quantity ?? 1) === r.tierQty) ?? null) : null;
+      const live = variantId !== null ? (activeTiers(rules, variantId, t).find((x) => (x.min_quantity ?? 1) === r.tierQty) ?? null) : null;
+      // The template was filled from what the grid shows: the draft if there is one, else the live price.
+      const shown = (numbered ? rules.find((x) => x.status === "draft" && x.odoo_variant_id === variantId && (x.min_quantity ?? 1) === r.tierQty) : null) ?? live;
       const newPricePaise = r.priceRupees !== null ? rupeesToPaise(r.priceRupees) : null;
-      const taxBasis = r.taxBasis ?? current?.tax_basis ?? "exclusive";
-      const assigned = variant ? access.some((x) => x.odoo_variant_id === variant!.variantId) : false;
-      const action: ImportRow["action"] = errors.length ? "error" : !current ? "create" : current.unit_price_paise === newPricePaise && current.tax_basis === taxBasis && !r.startsAt && !r.endsAt ? "unchanged" : "update";
+      const taxBasis = r.taxBasis ?? shown?.tax_basis ?? "exclusive";
+      const assigned = !!accessRow;
+      if (numbered && newPricePaise === null && (r.startsAt || r.endsAt)) errors.push("Enter a dealer price to use these dates");
+
+      // An uploaded template row is "unchanged" when it still says what the grid says; its dates are compared by day.
+      const datesDiffer = numbered ? istDay(r.startsAt) !== istDay(shown?.starts_at) || istDay(r.endsAt) !== istDay(shown?.ends_at) : !!r.startsAt || !!r.endsAt;
+      const priceChanged = newPricePaise !== null && (!shown || shown.unit_price_paise !== newPricePaise || shown.tax_basis !== taxBasis || datesDiffer);
+      const changes: string[] = [];
+      if (priceChanged) changes.push("price");
+      if (r.minQty !== null && r.minQty !== (accessRow?.minimum_quantity ?? 1)) changes.push("MOQ");
+      if (r.visible !== null && r.visible !== (accessRow?.is_visible ?? true)) changes.push("visibility");
+      const adds = variantId !== null && !assigned;
+      // An untouched row is never an error, even if the product has since left the catalogue.
+      if (variant && !variant.purchasable && (!numbered || changes.length > 0 || adds)) errors.push(`${variant.name} is not available in the catalogue (archived or unpublished)`);
+      const action: ImportRow["action"] = errors.length ? "error" : numbered && !changes.length && !adds ? "unchanged" : !numbered && !priceChanged ? "unchanged" : !live && priceChanged ? "create" : "update";
       return {
         line: r.line,
         sku: r.sku,
         status: errors.length ? "error" : "ok",
         errors,
-        productName: variant?.name ?? null,
-        variantId: variant?.variantId ?? null,
+        productName: variant?.name ?? accessRow?.product_name ?? null,
+        variantId,
         assigned,
-        currentPricePaise: current?.unit_price_paise ?? null,
+        currentPricePaise: shown?.unit_price_paise ?? null,
         newPricePaise,
         taxBasis,
         tierQty: r.tierQty,
         minQty: r.minQty,
         qtyMultiple: r.qtyMultiple,
+        visible: r.visible,
+        priceChanged,
+        changes,
         startsAt: r.startsAt,
         endsAt: r.endsAt,
         note: r.note,
@@ -1667,10 +1962,6 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
   // ------------------------------------------------------------------------------------------
   // DEALER actions — identity always comes from the session
   // ------------------------------------------------------------------------------------------
-
-  const requireOwner = (s: DealerSession): void => {
-    if (s.user.role !== "owner") throw new DealerError("FORBIDDEN", "Only the account owner can do that");
-  };
 
   const dealerActions: Record<string, DealerHandler> = {
     me: async (s) => {
@@ -1690,7 +1981,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       }
       return {
         dealer: { id: dealer.id, code: dealer.dealer_code, displayName: dealer.display_name, legalName: dealer.legal_name, status: dealer.status, portalSlug: dealer.portal_slug },
-        user: { email: s.user.email, role: s.user.role },
+        user: { email: s.user.email, name: dealerUserName(dealer, s.user), orderSoundsEnabled: s.user.order_sounds_enabled !== false },
         branding: branding ? { logoPath: branding.logo_path, coverPath: branding.cover_path, accentColor: branding.accent_color, tagline: branding.tagline, welcomeText: branding.welcome_text } : null,
         terms: { purchaseMethod: dealer.purchase_method, paymentTerms: dealer.payment_terms, shippingLabel: shippingFor(dealer).label },
         support: { name: dealer.support_name ?? null, email: dealer.support_email ?? null, phone: dealer.support_phone ?? null },
@@ -1740,7 +2031,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const [branding, cart] = await Promise.all([repo.getBranding(dealer.id), repo.listCart(dealer.id)]);
       return {
         dealer: { id: dealer.id, code: dealer.dealer_code, displayName: dealer.display_name, legalName: dealer.legal_name, status: dealer.status, portalSlug: dealer.portal_slug },
-        user: { email: s.user.email, role: s.user.role },
+        user: { email: s.user.email, name: dealerUserName(dealer, s.user), orderSoundsEnabled: s.user.order_sounds_enabled !== false },
         branding: branding ? { logoPath: branding.logo_path, coverPath: branding.cover_path, accentColor: branding.accent_color, tagline: branding.tagline, welcomeText: branding.welcome_text } : null,
         terms: { purchaseMethod: dealer.purchase_method, paymentTerms: dealer.payment_terms, shippingLabel: shippingFor(dealer).label },
         support: { name: dealer.support_name ?? null, email: dealer.support_email ?? null, phone: dealer.support_phone ?? null },
@@ -1777,16 +2068,25 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
 
     "catalog.list": async (s, p) => {
       const { page, pageSize } = pageParams(p, 12, 48);
-      return buildCatalog(s.dealer, { q: optStr(p, "q", 100), page, pageSize, categoryId: optInt(p, "categoryId") });
+      return buildCatalog(s.dealer, { q: optStr(p, "q", 100), page, pageSize, categoryId: optInt(p, "categoryId"), companyId: optInt(p, "companyId") });
     },
 
-    // Category navigation scoped to THIS dealer's assigned products only.
-    "catalog.categories": async (s) => {
+    // Category navigation scoped to THIS dealer's assigned products only. Brand categories are
+    // flagged as companies; with a company chosen, the other categories count only its products.
+    "catalog.categories": async (s, p) => {
+      const companyId = optInt(p, "companyId");
       const { ordered } = await assignedTemplates(s.dealer);
       if (ordered.length === 0) return { categories: [] };
       const cats = await wrapOdoo(() => odoo.templateCategories(ordered));
-      const counts = new Map<number, { id: number; name: string; count: number }>();
-      for (const id of ordered) for (const c of cats.get(id) ?? []) counts.set(c.id, { id: c.id, name: c.name, count: (counts.get(c.id)?.count ?? 0) + 1 });
+      const counts = new Map<number, { id: number; name: string; count: number; company: boolean }>();
+      for (const id of ordered) {
+        const own = cats.get(id) ?? [];
+        const inCompany = !companyId || own.some((c) => c.id === companyId);
+        for (const c of own) {
+          const company = c.company === true;
+          if (company || inCompany) counts.set(c.id, { id: c.id, name: c.name, company, count: (counts.get(c.id)?.count ?? 0) + 1 });
+        }
+      }
       return { categories: [...counts.values()].sort((x, y) => x.name.localeCompare(y.name)) };
     },
 
@@ -1951,9 +2251,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         if (order) await audit({ dealerId: s.dealer.id, actorType: "dealer", actorId: s.user.auth_user_id, event: "security.cross_tenant_denied", entity: "order", entityId: order.id, requestId: s.requestId });
         throw new DealerError("NOT_FOUND", "Order not found");
       }
-      const refreshed = await refreshOrderStatus(s.dealer.id, order);
-      const [items, deliveries, timeline] = await Promise.all([repo.listOrderItems(order.id), fetchDeliveries(refreshed), orderTimeline(order.id, s.dealer.id, true)]);
-      return { order: orderView(refreshed), items: items.map(itemView), deliveries, milestone: orderMilestone(refreshed, deliveries), timeline, dealer: { legalName: s.dealer.legal_name, displayName: s.dealer.display_name, gstin: s.dealer.gstin, billingAddress: s.dealer.billing_address, paymentTerms: s.dealer.payment_terms } };
+      const { refreshed, deliveries, timeline, items } = await orderDetail(order, s.dealer.id, true, p.live !== false);
+      return { order: orderView(refreshed), items, deliveries, milestone: orderMilestone(refreshed, deliveries), timeline, dealer: { legalName: s.dealer.legal_name, displayName: s.dealer.display_name, gstin: s.dealer.gstin, billingAddress: s.dealer.billing_address, paymentTerms: s.dealer.payment_terms } };
     },
 
     "orders.reorder": async (s, p) => {
@@ -2008,46 +2307,51 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       };
     },
 
+    "support.list": async (s) => {
+      const { rows } = await repo.listSupportRequests({ dealerId: s.dealer.id, offset: 0, limit: 50 });
+      return { requests: rows.map(supportView) };
+    },
+
+    "support.create": async (s, p) => {
+      const category = oneOf(reqStr(p, "category", 20, "Problem type"), SUPPORT_CATEGORIES, "Problem type");
+      const priority = oneOf(reqStr(p, "priority", 10, "Priority"), SUPPORT_PRIORITIES, "Priority");
+      const subject = reqStr(p, "subject", 120, "Subject").trim();
+      const description = reqStr(p, "description", 4000, "Description").trim();
+      if (subject.length < 5) throw new DealerError("VALIDATION", "Subject needs at least 5 characters");
+      if (description.length < 20) throw new DealerError("VALIDATION", "Please describe the problem in at least 20 characters");
+      const open = await repo.listSupportRequests({ dealerId: s.dealer.id, status: "unresolved", offset: 0, limit: 1 });
+      if (open.total >= MAX_OPEN_SUPPORT) throw new DealerError("CONFLICT", `You already have ${MAX_OPEN_SUPPORT} requests waiting. Please call us instead.`);
+      const contact = userContact(s.user);
+      const request = await repo.insertSupportRequest({ dealer_id: s.dealer.id, created_by: s.user.auth_user_id, contact: contact.email ?? contact.phone ?? s.dealer.contact_email, category, priority, subject, description, order_number: optStr(p, "orderNumber", 40, "Order number") });
+      await audit({ dealerId: s.dealer.id, actorType: "dealer", actorId: s.user.auth_user_id, event: "support.request_created", entity: "support_request", entityId: request.id, newValue: { category, priority, subject }, requestId: s.requestId });
+      await deps.notifier?.supportRequested({ dealer: s.dealer, request }).catch(() => {});
+      await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
+      return { request: supportView(request) };
+    },
+
     "team.list": async (s) => {
       const users = await repo.listDealerUsers(s.dealer.id);
-      return { canManage: s.user.role === "owner", users: users.map((u) => ({ id: u.id, email: u.email, role: u.role, status: u.status, lastLoginAt: u.last_login_at, isYou: u.id === s.user.id })) };
-    },
-
-    "team.invite": async (s, p) => {
-      requireOwner(s);
-      const email = reqEmail(p, "email");
-      const user = await addTeamUser(s.dealer, email, "buyer");
-      await audit({ dealerId: s.dealer.id, actorType: "dealer", actorId: s.user.auth_user_id, event: "team.user_added", entity: "dealer_user", entityId: user.auth_user_id, newValue: { email, role: "buyer" }, requestId: s.requestId });
-      return { user: { id: user.id, email: user.email, role: user.role, status: user.status } };
-    },
-
-    "team.setStatus": async (s, p) => {
-      requireOwner(s);
-      const userId = reqUuid(p, "userId", "User");
-      const to = reqStr(p, "status", 10);
-      if (to !== "disabled" && to !== "active") throw new DealerError("VALIDATION", "Status must be disabled or active");
-      const users = await repo.listDealerUsers(s.dealer.id);
-      const user = users.find((u) => u.id === userId);
-      if (!user) throw new DealerError("NOT_FOUND", "User not found");
-      if (user.id === s.user.id) throw new DealerError("CONFLICT", "You can't change your own access");
-      if (user.role === "owner") throw new DealerError("FORBIDDEN", "Only Delite can change an owner's access");
-      const updated = await repo.updateDealerUser(user.id, { status: to === "disabled" ? "disabled" : user.last_login_at ? "active" : "invited" });
-      if (to === "disabled") {
-        await auth.revokeSessions([user.auth_user_id]);
-        await repo.updateDealerUser(user.id, { sessions_revoked_before: now().toISOString() });
-      }
-      await audit({ dealerId: s.dealer.id, actorType: "dealer", actorId: s.user.auth_user_id, event: to === "disabled" ? "team.user_disabled" : "team.user_enabled", entity: "dealer_user", entityId: user.auth_user_id, requestId: s.requestId });
-      return { user: { id: updated.id, status: updated.status } };
+      // canManage / role: only for the older published website; remove after the next publish.
+      return { canManage: false, users: users.map((u) => ({ id: u.id, name: dealerUserName(s.dealer, u), ...userContact(u), status: u.status, lastLoginAt: u.last_login_at, isYou: u.id === s.user.id })) };
     },
 
     "account.get": async (s) => ({
       dealer: { legalName: s.dealer.legal_name, displayName: s.dealer.display_name, code: s.dealer.dealer_code, gstin: s.dealer.gstin, contactName: s.dealer.contact_name, contactEmail: s.dealer.contact_email, contactPhone: s.dealer.contact_phone, billingAddress: s.dealer.billing_address, shippingAddress: s.dealer.shipping_address, paymentTerms: s.dealer.payment_terms, purchaseMethod: s.dealer.purchase_method },
-      role: s.user.role,
+      role: "owner", // older website only: it hides the edit form from anyone else
     }),
+
+    // Only ever the signed-in person's own name.
+    "account.setName": async (s, p) => renameUser(s.user, reqStr(p, "name", 120, "Name"), "dealer", s.user.auth_user_id, s.requestId),
+
+    "account.updateOrderSounds": async (s, p) => {
+      if (typeof p.enabled !== "boolean") throw new DealerError("VALIDATION", "Choose whether order sounds are enabled");
+      const updated = await repo.updateDealerUser(s.user.id, { order_sounds_enabled: p.enabled });
+      await audit({ dealerId: s.dealer.id, actorType: "dealer", actorId: s.user.auth_user_id, event: "account.order_sounds_updated", entity: "dealer_user", entityId: s.user.id, oldValue: { enabled: s.user.order_sounds_enabled !== false }, newValue: { enabled: updated.order_sounds_enabled !== false }, requestId: s.requestId });
+      return { orderSoundsEnabled: updated.order_sounds_enabled !== false };
+    },
 
     "account.update": async (s, p) => {
       // Dealers may change contact + delivery details only — legal name, GSTIN and billing address are Delite-managed.
-      requireOwner(s);
       const patch: Partial<DealerRow> = {};
       if ("contactName" in p) patch.contact_name = optStr(p, "contactName", 120);
       if ("contactPhone" in p) patch.contact_phone = optPhone(p, "contactPhone");
@@ -2084,7 +2388,12 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const scoped: AdminActor = { ...actor, scope };
       const targetRaw = ID_IS_DEALER.has(action) ? p.id : p.dealerId;
       if (typeof targetRaw === "string" && !inScope(scoped, targetRaw)) throw new DealerError("NOT_FOUND", "Dealer not found");
-      return handler(scoped, p);
+      const result = await handler(scoped, p);
+      if (CHANGES_DEALER_VIEW.has(action)) {
+        const ids: unknown[] = action === "dealers.bulkSuspend" && Array.isArray(p.ids) ? p.ids.slice(0, 100) : [targetRaw];
+        await background(Promise.all(ids.filter((id): id is string => typeof id === "string" && inScope(scoped, id)).map((id) => notifyRealtime(`dealer-orders:${id}`, "portal_updated", {}))));
+      }
+      return result;
     },
 
     async callDealer(session, action, payload) {
@@ -2110,11 +2419,6 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       let dealer = await mustDealer(user.dealer_id);
       if (dealer.status === "suspended" || dealer.status === "archived") throw new DealerError("DEALER_INACTIVE", dealer.status === "suspended" ? "This dealer account is suspended. Please contact Delite." : "This dealer account is closed.");
       if (dealer.status === "draft") throw new DealerError("FORBIDDEN", "This dealer account isn't active yet");
-      // Rollout flag (spec §12): off = nobody; pilot = only dealers flagged as pilots; on = everyone.
-      const mode = await repo.getPortalMode();
-      if (mode === "off" || (mode === "pilot" && !dealer.is_pilot)) {
-        throw new DealerError("DEALER_INACTIVE", mode === "off" ? "The dealer portal isn't open yet. We'll let you know when it is." : "The dealer portal is currently open to our pilot partners only. We'll let you know when your account is ready.");
-      }
       // Real session revocation: a token issued before the revoke time is refused outright.
       if (user.sessions_revoked_before && tokenIssuedAtSec !== undefined && tokenIssuedAtSec * 1000 < Date.parse(user.sessions_revoked_before)) {
         throw new DealerError("UNAUTHENTICATED", "Your session has ended — please sign in again");
@@ -2122,9 +2426,15 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const t = now().toISOString();
       let current = user;
       if (user.status === "invited" || dealer.status === "invited") {
-        current = await repo.updateDealerUser(user.id, { status: "active", last_login_at: t });
-        if (dealer.status === "invited") dealer = await repo.updateDealer(dealer.id, { status: "active" });
-        await audit({ dealerId: dealer.id, actorType: "dealer", actorId: authUserId, event: "dealer.activated", entity: "dealer", entityId: dealer.id, requestId });
+        // The portal sends several requests at once on first sign-in, so only the one that actually
+        // changes the status writes the activity entry.
+        const wasLive = dealer.status === "active";
+        const joined = user.status === "invited" ? await repo.activateDealerUser(user.id, t) : null;
+        current = joined ?? { ...user, status: "active", last_login_at: t };
+        const opened = wasLive ? null : await repo.activateDealer(dealer.id);
+        if (!wasLive) dealer = opened ?? (await mustDealer(dealer.id));
+        if (opened) await audit({ dealerId: dealer.id, actorType: "dealer", actorId: authUserId, event: "dealer.activated", entity: "dealer", entityId: dealer.id, requestId });
+        else if (joined && wasLive) await audit({ dealerId: dealer.id, actorType: "dealer", actorId: authUserId, event: "team.user_activated", entity: "dealer_user", entityId: authUserId, requestId });
       } else if (!user.last_login_at || Date.parse(t) - Date.parse(user.last_login_at) > 5 * 60 * 1000) {
         current = await repo.updateDealerUser(user.id, { last_login_at: t });
       }
@@ -2133,6 +2443,12 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
 
     async recordDenied({ actorId, reason, requestId }) {
       await audit({ dealerId: null, actorType: "dealer", actorId, event: "security.denied", entity: "dealer_session", newValue: { reason }, requestId });
+    },
+
+    async emailForMobile(rawPhone) {
+      const phone = normalizeMobile(rawPhone);
+      const user = phone ? await repo.getDealerUserByPhone(phone) : null;
+      return user && user.status !== "disabled" ? user.email : null;
     },
 
     async publicBrand(rawSlug) {
@@ -2169,6 +2485,10 @@ interface ImportRow {
   startsAt: string | null;
   endsAt: string | null;
   note: string | null;
+  visible: boolean | null;
+  /** Whether the commit saves a draft price for this row. */
+  priceChanged: boolean;
+  changes: string[];
   action: "create" | "update" | "unchanged" | "error";
 }
 

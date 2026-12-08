@@ -1,5 +1,6 @@
 import { supabase } from "../../lib/supabaseClient";
 import type { ImagePositionByDevice } from "../../lib/media/imagePosition";
+import { cached, clearCached } from "../../lib/swrCache";
 
 /**
  * The ONE file public storefront components read CMS content through — mirrors
@@ -22,16 +23,31 @@ export interface PublishedSection {
 
 /** One query per page — every section's published content in a single round trip (spec: avoid
  * N+1 across 11+ CMS sections). */
-export async function getPublishedPageSections(pageSlug: string): Promise<PublishedSection[]> {
+export function getPublishedPageSections(pageSlug: string): Promise<PublishedSection[]> {
+  return cachedCms(`cms:page:${pageSlug}`, () => fetchPageSections(pageSlug));
+}
+
+/** Published content is kept in the browser for repeat visits. Inside /admin it is always read live
+ * and the stored copy is dropped, so an editor never sees their own publish as stale. */
+function cachedCms<T>(key: string, load: () => Promise<T[]>): Promise<T[]> {
+  if (typeof location !== "undefined" && location.pathname.startsWith("/admin")) {
+    clearCached("cms:");
+    return load().catch(() => []);
+  }
+  return cached(key, load, { freshMs: 30_000, maxAgeMs: 60 * 60_000 }).catch(() => []);
+}
+
+async function fetchPageSections(pageSlug: string): Promise<PublishedSection[]> {
   if (!supabase) return [];
-  const { data: page } = await supabase.from("cms_pages").select("id").eq("slug", pageSlug).maybeSingle();
+  const { data: page, error: pageError } = await supabase.from("cms_pages").select("id").eq("slug", pageSlug).maybeSingle();
+  if (pageError) throw pageError;
   if (!page) return [];
 
   const { data, error } = await supabase
     .from("cms_sections")
     .select("section_key, section_type, cms_section_published(content, visible, display_order)")
     .eq("page_id", page.id);
-  if (error || !data) return [];
+  if (error || !data) throw error ?? new Error("No data");
 
   return data
     .map((row): PublishedSection | null => {
@@ -63,7 +79,11 @@ export interface PublishedPromotion {
   displayOrder: number;
 }
 
-export async function getPublishedPromotions(): Promise<PublishedPromotion[]> {
+export function getPublishedPromotions(): Promise<PublishedPromotion[]> {
+  return cachedCms("cms:promotions", fetchPromotions);
+}
+
+async function fetchPromotions(): Promise<PublishedPromotion[]> {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from("cms_promotions")
@@ -71,7 +91,7 @@ export async function getPublishedPromotions(): Promise<PublishedPromotion[]> {
     .eq("status", "published")
     .eq("enabled", true)
     .order("display_order", { ascending: true });
-  if (error || !data) return [];
+  if (error || !data) throw error ?? new Error("No data");
   return data.map((r) => ({
     id: r.id,
     heading: r.heading,

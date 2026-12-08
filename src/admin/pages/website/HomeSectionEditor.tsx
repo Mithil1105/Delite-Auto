@@ -10,6 +10,7 @@ import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { HomeSectionPreview } from "../../components/HomeSectionPreview";
 import { SectionInspector, sectionFields } from "../../components/SectionInspector";
+import { PageLoader } from "../../../components/ui/Loader";
 
 export default function HomeSectionEditor() {
   const { sectionKey = "" } = useParams();
@@ -36,7 +37,7 @@ export default function HomeSectionEditor() {
   }, [sectionKey]);
 
   if (!config) return <p className="p-8">Unknown homepage section.</p>;
-  if (!loaded) return <p className="p-8">Loading section…</p>;
+  if (!loaded) return <PageLoader />;
   if (!section) return <p className="p-8" role="alert">Section unavailable. Check the CMS connection and permissions.</p>;
 
   const update = (key: string, value: unknown) => { setContentTracked({ ...content, [key]: value }); setDirty(true); };

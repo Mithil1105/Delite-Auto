@@ -14,6 +14,7 @@ import type { OdooProductTemplateRecord } from "../_shared/odoo/types.ts";
 const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Max-Age": "7200",
 };
 
 const DEFAULT_PAGE_SIZE = 24;
@@ -81,7 +82,6 @@ Deno.serve(async (req: Request) => {
       order,
     });
 
-    await sleep(150);
     const items = await normalizeTemplates(config, templates, { includeGallery: false, supabaseUrl: getSupabaseUrl() });
 
     return new Response(JSON.stringify({ items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) }), {
@@ -93,10 +93,6 @@ Deno.serve(async (req: Request) => {
     return json({ error: "Catalog temporarily unavailable" }, 502);
   }
 });
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 function parsePositiveInt(raw: string | null): number | undefined {
   if (!raw) return undefined;

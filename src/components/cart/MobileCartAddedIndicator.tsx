@@ -1,21 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import clsx from "clsx";
-import { useCart } from "../../context/CartContext";
+import { CART_DRAWER_BREAKPOINT, useCartView } from "../../context/cartView";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
-import { CART_DRAWER_BREAKPOINT } from "../../context/CartContext";
 import { useLang } from "../../i18n/LanguageContext";
 
 const VISIBLE_DURATION_MS = 1500;
 
 /**
- * Mobile-only "✓ Added" confirmation bubble — mounted by Header inside a `relative` wrapper
- * around the cart icon, positioned absolutely relative to that wrapper (never manual screen
+ * Mobile-only "✓ Added" confirmation bubble — mounted by CartButton inside the `relative`
+ * cart icon, positioned absolutely relative to that wrapper (never manual screen
  * coordinates). Never rendered at the tablet/desktop breakpoint, where the cart drawer opening
  * is itself the feedback. See Documentations MD/responsive-cart-drawer.md.
  */
 export function MobileCartAddedIndicator() {
-  const { recentCartActivity } = useCart();
+  const { recentCartActivity } = useCartView();
   const { t } = useLang();
   const isDrawerBreakpoint = useMediaQuery(CART_DRAWER_BREAKPOINT);
   const [visible, setVisible] = useState(false);

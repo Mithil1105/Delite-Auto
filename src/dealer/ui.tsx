@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, Inbox, Loader2 } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Loader } from "../components/ui/Loader";
+import { AlertTriangle, Inbox } from "lucide-react";
 import { formatPaise } from "../../supabase/functions/_shared/dealer/pricing";
-import { ApiError } from "./lib/transport";
+import { ApiError, captureReads, onDataChanged, readCache } from "./lib/transport";
 
 export const money = formatPaise;
 
@@ -12,8 +13,9 @@ export const btnPrimary = `${btnBase} text-white bg-[var(--dealer-accent)] hover
 export const btnOutline = `${btnBase} border border-line bg-white text-ink hover:bg-steel-50`;
 export const btnDanger = `${btnBase} border border-sale/40 text-sale bg-white hover:bg-sale/5`;
 
-/** Loads data with explicit loading/error states and a reload handle. Never leaves the previous
- * result frozen on screen while the next one loads: `loading` flips true on every reload. */
+/** Loads data with explicit loading/error states and a reload handle. A request already answered in
+ * this visit is shown at once and refreshed behind it (the top bar shows the refresh); anything new
+ * flips `loading` true. After `dataChanged()` it refetches without any loader, keeping the screen. */
 export function useApi<T>(loader: () => Promise<T>, deps: unknown[]): { data: T | null; error: ApiError | null; loading: boolean; reload: () => void } {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
@@ -21,20 +23,49 @@ export function useApi<T>(loader: () => Promise<T>, deps: unknown[]): { data: T 
   const [tick, setTick] = useState(0);
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
+  const quiet = useRef(false);
+  const shown = useRef(false);
+  shown.current = data !== null;
 
-  useEffect(() => {
+  useEffect(
+    () =>
+      onDataChanged(() => {
+        quiet.current = true;
+        setTick((t) => t + 1);
+      }),
+    []
+  );
+
+  useLayoutEffect(() => {
     let cancelled = false;
-    setLoading(true);
-    setError(null);
-    loaderRef.current().then(
+    const silent = quiet.current;
+    quiet.current = false;
+    if (!silent) setError(null);
+    const { promise, key: cacheKey } = captureReads(loaderRef.current);
+    if (cacheKey !== null && readCache.has(cacheKey)) {
+      setData(readCache.get(cacheKey) as T);
+      setLoading(false);
+    } else if (!silent) {
+      setLoading(true);
+    }
+    promise.then(
       (res) => {
+        if (cacheKey !== null) readCache.set(cacheKey, res);
         if (cancelled) return;
+        setError(null);
         setData(res);
         setLoading(false);
       },
       (err) => {
         if (cancelled) return;
-        setError(err instanceof ApiError ? err : new ApiError("NETWORK", "Something went wrong — please try again."));
+        const failure = err instanceof ApiError ? err : new ApiError("NETWORK", "Something went wrong — please try again.");
+        // A background refresh that couldn't reach the server leaves the screen as it was. Any other
+        // answer (the product was removed, say) replaces it.
+        if (silent && shown.current) {
+          if (failure.code === "NETWORK") return;
+          setData(null);
+        }
+        setError(failure);
         setLoading(false);
       }
     );
@@ -48,24 +79,9 @@ export function useApi<T>(loader: () => Promise<T>, deps: unknown[]): { data: T 
   return { data, error, loading, reload };
 }
 
-export function Skeleton({ className = "" }: { className?: string }) {
-  return <div className={`animate-pulse motion-reduce:animate-none bg-steel-100/70 rounded-md ${className}`} aria-hidden />;
-}
-
-export function PageSkeleton({ rows = 3 }: { rows?: number }) {
-  return (
-    <div role="status" aria-label="Loading" className="space-y-4">
-      <Skeleton className="h-8 w-56" />
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-24" />
-        ))}
-      </div>
-      {Array.from({ length: rows }).map((_, i) => (
-        <Skeleton key={i} className="h-16" />
-      ))}
-    </div>
-  );
+/** The one loading indicator for a page, tab or dialog: the brand animation, with no placeholder boxes. */
+export function PageLoading() {
+  return <Loader className="w-full py-12" />;
 }
 
 export function ErrorState({ error, onRetry }: { error: ApiError; onRetry?: () => void }) {
@@ -93,8 +109,9 @@ export function EmptyState({ title, children, action }: { title: string; childre
   );
 }
 
-export function Spinner({ className = "w-4 h-4" }: { className?: string }) {
-  return <Loader2 className={`${className} animate-spin motion-reduce:animate-none`} aria-hidden />;
+/** In-button spinner. For a page or section use `PageLoading`. */
+export function Spinner() {
+  return <span className="loader-ring loader-ring-current" aria-hidden />;
 }
 
 export const ORDER_STATUS: Record<string, { label: string; cls: string }> = {

@@ -31,11 +31,18 @@ interface JsonRpcResponse<T> {
 }
 
 async function callJsonRpc<T>(baseUrl: string, service: string, method: string, args: unknown[]): Promise<T> {
-  const res = await fetch(`${baseUrl.replace(/\/$/, "")}/jsonrpc`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", method: "call", params: { service, method, args }, id: Date.now() }),
-  });
+  const send = () =>
+    fetch(`${baseUrl.replace(/\/$/, "")}/jsonrpc`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", method: "call", params: { service, method, args }, id: Date.now() }),
+    });
+  let res = await send();
+  // A 429 means Odoo did not run the call, so repeating it is safe.
+  for (let attempt = 1; res.status === 429 && attempt <= 4; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+    res = await send();
+  }
   if (!res.ok) throw new Error(`Odoo request failed: HTTP ${res.status}`);
   const json = (await res.json()) as JsonRpcResponse<T>;
   if (json.error) {

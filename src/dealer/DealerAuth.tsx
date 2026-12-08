@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type { Session } from "@supabase/supabase-js";
 import { supabase } from "../lib/supabaseClient";
 import { dealerBasename } from "./lib/media";
+import { ApiError, callApi } from "./lib/transport";
 
 interface DealerAuthValue {
   /** False until the stored session has been restored — distinct from "signed out". */
@@ -10,7 +11,8 @@ interface DealerAuthValue {
   /** True for an admin-created temporary login: the dealer must choose their own password before anything else. */
   mustChangePassword: boolean;
   email: string | null;
-  signIn: (email: string, password: string, captchaToken?: string) => Promise<{ error?: string }>;
+  /** `login` is an email address or a mobile number. */
+  signIn: (login: string, password: string, captchaToken?: string) => Promise<{ error?: string }>;
   signOut: () => Promise<void>;
   requestReset: (email: string, captchaToken?: string) => Promise<void>;
   /** `signedOut` = the server replaced a temporary password, which ends every session. */
@@ -30,26 +32,53 @@ export function DealerAuthProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    if (!supabase) {
+    const client = supabase;
+    if (!client) {
       setReady(true);
       return;
     }
     let cancelled = false;
-    supabase.auth.getSession().then(({ data }) => {
+    const { data: sub } = client.auth.onAuthStateChange((_e, s) => setSession(s));
+    const restore = async () => {
+      const url = new URL(window.location.href);
+      const tokenHash = url.searchParams.get("token_hash");
+      const tokenType = url.searchParams.get("type");
+      if (tokenHash && tokenType === "recovery") {
+        // WhatsApp template CTA links carry only the opaque Supabase token hash as a dynamic
+        // URL suffix. Exchange it for a session, then remove the secret from browser history.
+        const { data, error } = await client.auth.verifyOtp({ token_hash: tokenHash, type: "recovery" });
+        url.searchParams.delete("token_hash");
+        url.searchParams.delete("type");
+        window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+        if (cancelled) return;
+        setSession(error ? null : data.session);
+        setReady(true);
+        return;
+      }
+      const { data } = await client.auth.getSession();
       if (cancelled) return;
       setSession(data.session);
       setReady(true);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    };
+    void restore();
     return () => {
       cancelled = true;
       sub.subscription.unsubscribe();
     };
   }, []);
 
-  const signIn = useCallback(async (email: string, password: string, captchaToken?: string) => {
+  const signIn = useCallback(async (login: string, password: string, captchaToken?: string) => {
     if (!supabase) return { error: "The portal isn't connected to its backend yet." };
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password, options: { captchaToken } });
+    if (!login.includes("@")) {
+      try {
+        const s = await callApi<{ accessToken: string; refreshToken: string }>("dealer-portal", "public.mobileSignIn", { phone: login.trim(), password, captchaToken });
+        const { error } = await supabase.auth.setSession({ access_token: s.accessToken, refresh_token: s.refreshToken });
+        return error ? { error: "Invalid mobile number or password" } : {};
+      } catch (err) {
+        return { error: err instanceof ApiError && err.code === "RATE_LIMITED" ? err.message : "Invalid mobile number or password" };
+      }
+    }
+    const { error } = await supabase.auth.signInWithPassword({ email: login.trim(), password, options: { captchaToken } });
     // One generic message — never reveals whether the account exists or is a dealer account.
     return error ? { error: "Invalid email or password" } : {};
   }, []);
@@ -84,7 +113,8 @@ export function DealerAuthProvider({ children }: { children: ReactNode }) {
     ready,
     signedIn: !!session,
     mustChangePassword: session?.user.user_metadata?.must_change_password === true || !!session?.user.app_metadata?.temp_password_issued_at,
-    email: session?.user.email ?? null,
+    // A mobile-only login has a placeholder email; show the number instead.
+    email: (session?.user.user_metadata?.mobile as string | undefined) ?? session?.user.email ?? null,
     signIn,
     signOut,
     requestReset,

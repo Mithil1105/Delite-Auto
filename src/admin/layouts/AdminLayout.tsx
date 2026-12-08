@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import { Outlet } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { AdminSidebar } from "../components/AdminSidebar";
 import { AdminTopBar } from "../components/AdminTopBar";
 import { AdminTabs } from "../components/AdminTabs";
 import { AdminAppearanceProvider, useAdminAppearance } from "../appearance/AdminAppearance";
+import { PageLoader } from "../../components/ui/Loader";
 
 /**
  * Shell for every /admin/* route: sidebar + topbar + <Outlet/>. Matches the storefront's own
@@ -26,7 +27,9 @@ function AdminLayoutContent() {
         <AdminTopBar onOpenMobileMenu={() => setMobileOpen(true)} />
         <AdminTabs />
         <main className="flex-1 min-w-0">
-          <Outlet />
+          <Suspense fallback={<PageLoader />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>

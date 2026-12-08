@@ -7,6 +7,7 @@ import { useAdminToast } from "../../components/AdminToastProvider";
 import { Drawer, KeyValue, Badge } from "../../analytics/ui";
 import { StarRating } from "../../../components/ui/StarRating";
 import { reviewMediaPublicUrl } from "../../../lib/media/reviewMedia";
+import { Loader } from "../../../components/ui/Loader";
 
 type StatusTab = "pending" | "approved" | "rejected" | "all";
 type Source = "real" | "demo" | "all";
@@ -267,7 +268,7 @@ export default function AdminReviews() {
         )}
       </div>
 
-      {rows === null && <p className="text-[13.5px] text-steel-500">Loading reviews…</p>}
+      {rows === null && <Loader label="Loading reviews…" />}
       {rows !== null && loadError && <p className="text-[13.5px] text-sale" role="alert">Couldn't load reviews. Check your connection and permissions, then try again.</p>}
       {rows !== null && !loadError && rows.length === 0 && (
         <div className="rounded-2xl border border-dashed border-line py-14 text-center text-[13.5px] text-steel-500">

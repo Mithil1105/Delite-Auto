@@ -8,6 +8,7 @@ import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { EditorToolbar } from "../../components/EditorToolbar";
+import { PageLoader } from "../../../components/ui/Loader";
 
 interface SeoContent {
   metaTitle?: string;
@@ -97,7 +98,7 @@ export default function Seo() {
     logActivity("cms.page_published", "cms_page", "seo", { via: "seo-editor" });
   };
 
-  if (!sections) return <div className="p-10 text-[13.5px] text-steel-500">Loading…</div>;
+  if (!sections) return <PageLoader />;
 
   const previewTitle = form.metaTitle || `${ROUTE_LABELS[activeKey]} — Delite Auto Accessories`;
   const previewDescription = form.metaDescription || "Delite Auto Accessories — car & two-wheeler accessories, since 1967.";

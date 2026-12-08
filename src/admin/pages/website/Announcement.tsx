@@ -9,6 +9,7 @@ import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { AnnouncementBar, ANNOUNCEMENT_DEFAULT_BG, ANNOUNCEMENT_DEFAULT_TEXT, type AnnouncementContentOverride, type AnnouncementIcon, type AnnouncementItem } from "../../../components/AnnouncementBar";
 import { AdminColorPicker, contrastRatio, suggestedTextColor } from "../../components/AdminColorPicker";
+import { PageLoader } from "../../../components/ui/Loader";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -102,7 +103,7 @@ export default function AnnouncementEditor() {
     logActivity("cms.page_published", "cms_page", "site-chrome", { via: "announcement-editor" });
   };
 
-  if (!section) return <div className="p-10 text-[13.5px] text-steel-500">Loading…</div>;
+  if (!section) return <PageLoader />;
 
   return (
     <div className="p-6 lg:p-10 max-w-3xl">

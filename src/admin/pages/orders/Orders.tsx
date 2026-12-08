@@ -1,8 +1,10 @@
+import { filterWords } from "../../../lib/search";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../../lib/supabaseClient";
 import { formatINR } from "../../../lib/format";
 import { useLang } from "../../../i18n/LanguageContext";
+import { Loader } from "../../../components/ui/Loader";
 
 interface OrderRow {
   id: string;
@@ -56,8 +58,7 @@ export default function AdminOrders() {
     if (paymentStatus !== "all") query = query.eq("payment_status", paymentStatus);
     if (dateFrom) query = query.gte("created_at", new Date(dateFrom).toISOString());
     if (dateTo) query = query.lte("created_at", new Date(`${dateTo}T23:59:59`).toISOString());
-    const term = search.replace(/[,()"\\%*:]/g, " ").trim().slice(0, 100);
-    if (term) query = query.or(`shipping_name.ilike.%${term}%,odoo_order_name.ilike.%${term}%`);
+    for (const word of filterWords(search)) query = query.or(`shipping_name.ilike.%${word}%,odoo_order_name.ilike.%${word}%`);
     const { data, count } = await query;
     setOrders((data as OrderRow[] | null) ?? []);
     setTotal(count ?? 0);
@@ -114,7 +115,7 @@ export default function AdminOrders() {
         </select>
       </div>
 
-      {orders === null && <p className="text-[13.5px] text-steel-500">{t("account.loadingOrders")}</p>}
+      {orders === null && <Loader label={t("account.loadingOrders")} />}
       {orders !== null && orders.length === 0 && <p className="text-[13.5px] text-steel-500">{t("admin.noOrders")}</p>}
 
       {orders !== null && orders.length > 0 && (

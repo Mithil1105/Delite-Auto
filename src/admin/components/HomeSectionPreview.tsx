@@ -16,6 +16,7 @@ import { mediaPublicUrl } from "./AdminMediaPicker";
 import { supabase } from "../../lib/supabaseClient";
 import type { Breakpoint } from "./PreviewFrame";
 import type { ImagePositionByDevice } from "../../lib/media/imagePosition";
+import { Loader } from "../../components/ui/Loader";
 
 /**
  * Real rendered preview for every Homepage section — reuses the ACTUAL storefront components
@@ -152,7 +153,7 @@ function CategoryTabsPreview({ content, tabs }: { content: Record<string, unknow
       ) : error ? (
         <ProductCatalogUnavailable key={retryKey} onRetry={() => setRetryKey((k) => k + 1)} />
       ) : loading || products === null ? (
-        <p className="text-[12.5px] text-steel-500">Loading products…</p>
+        <Loader label="Loading products…" />
       ) : (
         <ProductCarousel products={products} />
       )}
@@ -172,7 +173,7 @@ function TrendingAccessoriesPreview({ content }: { content: Record<string, unkno
       {ids.length === 0 ? (
         <p className="text-[12.5px] text-steel-500">No products picked — the website shows Odoo's trending category automatically.</p>
       ) : products === null ? (
-        <p className="text-[12.5px] text-steel-500">Loading products…</p>
+        <Loader label="Loading products…" />
       ) : (
         <ProductCarousel products={products} />
       )}
@@ -216,7 +217,7 @@ function MerchandisedRailPreview({
         <PillTabs value={active} onChange={setActive} options={tabs.map((t) => ({ value: t.value, label: String(content[t.labelKey] || t.fallback) }))} />
       </div>
       {merchLoading ? (
-        <p className="text-[12.5px] text-steel-500">Loading…</p>
+        <Loader />
       ) : error ? (
         <ProductCatalogUnavailable key={retryKey} onRetry={() => setRetryKey((k) => k + 1)} />
       ) : ids.length === 0 ? (
@@ -224,7 +225,7 @@ function MerchandisedRailPreview({
           No products curated yet for this tab — pick some on the linked merchandising page.
         </p>
       ) : loading || products === null ? (
-        <p className="text-[12.5px] text-steel-500">Loading products…</p>
+        <Loader label="Loading products…" />
       ) : (
         <ProductCarousel products={products} />
       )}
@@ -241,7 +242,7 @@ function CategoryStripPreview({ content }: { content: Record<string, unknown> })
     <div className="p-6">
       {content.title ? <h2 className="text-2xl heading mb-4">{String(content.title)}</h2> : null}
       {loading || resolved === null ? (
-        <p className="text-[12.5px] text-steel-500">Loading categories…</p>
+        <Loader label="Loading categories…" />
       ) : (
         <CategoryIconStrip cmsItems={resolved.length > 0 ? resolved : undefined} />
       )}
@@ -278,7 +279,7 @@ function PromoBannersPreview({ content, previewBreakpoint }: { content: Record<s
     <div className="p-6">
       {content.title ? <h2 className="text-xl heading mb-4">{String(content.title)}</h2> : null}
       {promotions === null ? (
-        <p className="text-[12.5px] text-steel-500">Loading promotions…</p>
+        <Loader label="Loading promotions…" />
       ) : promotions.length === 0 ? (
         <p className="text-[12.5px] text-steel-500 italic">No promotions configured yet — add one on the linked Promotions page.</p>
       ) : (

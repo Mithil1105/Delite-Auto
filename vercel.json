@@ -95,6 +95,21 @@
     }
 ,
     {
+      "source": "/assets/(.*)",
+      "missing": [
+        {
+          "type": "host",
+          "value": "^(.+\\.)?dealers\\.deliteauto\\.com$"
+        }
+      ],
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=31536000, immutable"
+        }
+      ]
+    },
+    {
       "source": "/dealer/:path*",
       "headers": [
         {

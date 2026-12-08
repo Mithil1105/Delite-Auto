@@ -2,10 +2,13 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Clock, Printer, RotateCcw } from "lucide-react";
 import { dealerApi, MILESTONE_LABELS, ORDER_MILESTONES } from "../lib/dealerApi";
+import { OrderTimeline } from "../OrderTimeline";
+import { OrderItemImages } from "../OrderItemImages";
 import { useDealerOrderRealtime } from "../lib/realtime";
 import { ApiError } from "../lib/transport";
 import { useMe } from "../DealerShell";
-import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, money, OrderStatusBadge, PageSkeleton, Spinner, useApi } from "../ui";
+import { useOrderDetail } from "../lib/useOrderDetail";
+import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, money, OrderStatusBadge, PageLoading, Spinner, useApi } from "../ui";
 
 export function Orders() {
   const { me } = useMe();
@@ -33,8 +36,7 @@ export function Orders() {
       </div>
       {/* First load gets the full skeleton; a refetch (status/page change) keeps the existing
           rows visible with a lightweight dimmed state instead of blanking the page. */}
-      {loading && data && <div className="h-0.5 bg-ink/70 animate-pulse mb-3" aria-hidden />}
-      {loading && !data && <PageSkeleton rows={4} />}
+      {loading && !data && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && data.rows.length === 0 && !loading && <EmptyState title="No orders found" action={<Link to="/catalog" className={btnPrimary}>Start an order</Link>}>{status ? "No orders with that status." : "Orders you place will appear here."}</EmptyState>}
       {data && data.rows.length > 0 && (
@@ -77,7 +79,7 @@ export function OrderDetail() {
   const navigate = useNavigate();
   const { me, setCartLines } = useMe();
   const justPlaced = (location.state as { placed?: boolean; synced?: boolean } | null)?.placed === true;
-  const { data, error, loading, reload } = useApi(() => dealerApi.order(id), [id]);
+  const { data, error, loading, reload } = useOrderDetail(id, () => dealerApi.order(id, false), () => dealerApi.order(id));
   useDealerOrderRealtime(me.dealer.id, reload);
   const [reordering, setReordering] = useState(false);
   const [reorderMsg, setReorderMsg] = useState<string | null>(null);
@@ -101,7 +103,7 @@ export function OrderDetail() {
   return (
     <div className="max-w-4xl">
       <Link to="/orders" className="inline-flex items-center gap-1 text-[13px] text-steel-700 hover:underline mb-4"><ArrowLeft className="w-4 h-4" aria-hidden /> All orders</Link>
-      {loading && <PageSkeleton rows={2} />}
+      {loading && <PageLoading />}
       {error && (error.code === "NOT_FOUND" ? <EmptyState title="Order not found" action={<Link to="/orders" className={btnPrimary}>Back to orders</Link>}>This order doesn't exist or isn't on your account.</EmptyState> : <ErrorState error={error} onRetry={reload} />)}
       {data && (
         <>
@@ -139,7 +141,7 @@ export function OrderDetail() {
               <tbody className="divide-y divide-line">
                 {data.items.map((i) => (
                   <tr key={i.variantId}>
-                    <td className="p-4">{i.name}{i.sku && <div className="text-[12px] text-steel-500">SKU {i.sku}</div>}</td>
+                    <td className="p-4"><OrderItemImages name={i.name} imageUrl={i.imageUrl} media={i.media}>{i.name}{i.sku && <span className="block text-[12px] text-steel-500">SKU {i.sku}</span>}</OrderItemImages></td>
                     <td className="p-4 text-right tabular-nums">{i.quantity}</td>
                     <td className="p-4 text-right price">{money(i.unitPricePaise)}</td>
                     <td className="p-4 text-right price font-semibold">{money(i.totalPaise)}</td>
@@ -201,15 +203,14 @@ export function OrderDetail() {
           {data.timeline.length > 0 && (
             <section className="card-surface rounded-lg p-5 text-[13.5px] mt-5">
               <h2 className="font-semibold mb-3">Order timeline</h2>
-              <ol className="space-y-2 border-l border-line pl-4">
-                {data.timeline.map((t, i) => (
-                  <li key={i} className="relative">
-                    <span className="absolute -left-[21px] top-1 w-2 h-2 rounded-full bg-[var(--dealer-accent)]" aria-hidden />
+              <OrderTimeline items={data.timeline} dotClass="bg-[var(--dealer-accent)]">
+                {(t) => (
+                  <>
                     <span className="text-steel-700 capitalize">{t.event.replace(/^order\./, "").replace(/_/g, " ")}</span>
                     <span className="text-steel-500"> · {formatDateTime(t.at)}</span>
-                  </li>
-                ))}
-              </ol>
+                  </>
+                )}
+              </OrderTimeline>
             </section>
           )}
         </>

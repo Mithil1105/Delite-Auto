@@ -10,7 +10,7 @@
 | Owner          | Claude (pairing with the user)          |
 | Status         | Done                                     |
 | Created        | 2026-09-09                              |
-| Last updated   | 2026-09-10                              |
+| Last updated   | 2026-12-08                              |
 
 ## Summary
 
@@ -260,3 +260,4 @@ without scrolling past recommendations.
 | Date       | Author | Change                                  |
 |------------|--------|------------------------------------------|
 | 2026-09-09 | Claude | Initial version — CartContext activity/drawer-state API, CartDrawer + CartDrawerItem + CartDrawerSummary + MobileCartAddedIndicator, useMediaQuery hook, Header cart-icon breakpoint split, Buy Now feedback suppression, toast removed from cart actions, Cart.tsx/drawer Checkout disabled, 12-test Playwright interaction suite |
+| 2026-12-08 | Claude | The drawer, header button (`CartButton`) and card button (`AddToCartButton`) are now shared with the dealer portal; checkout and recommendations are passed in by `WebsiteCartDrawer`. Website behaviour unchanged. See `dealer-cart-drawer.md`. |

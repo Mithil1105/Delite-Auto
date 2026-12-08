@@ -4,6 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
 import { useOdooHealth } from "../../hooks/useOdooHealth";
 import { Panel, Badge } from "../../analytics/ui";
+import { Loader } from "../../../components/ui/Loader";
 
 interface Issue {
   key: string;
@@ -108,7 +109,7 @@ export default function Integrations() {
 
       <Panel title="Attention">
         {!health ? (
-          <p className="text-[13px] text-steel-500">Loading…</p>
+          <Loader />
         ) : health.issues.length === 0 ? (
           <p className="text-[13px] text-steel-500">All systems operational — no open issues.</p>
         ) : (
@@ -199,7 +200,7 @@ export default function Integrations() {
             <ChecklistRow label="MFA enrolled for owner" ok={health.checklist.mfaEnrolledForOwner} />
           </>
         ) : (
-          <p className="text-[13px] text-steel-500">Loading…</p>
+          <Loader />
         )}
       </Panel>
 

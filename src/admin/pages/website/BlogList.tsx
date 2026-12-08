@@ -6,6 +6,7 @@ import { isLive, pickText, type BlogPost } from "../../../lib/blog";
 import { useActivityLog } from "../../hooks/useActivityLog";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
+import { Loader } from "../../../components/ui/Loader";
 
 function statusOf(p: BlogPost): { label: string; cls: string } {
   if (p.status === "draft") return { label: "Draft", cls: "bg-steel-100 text-steel-700" };
@@ -48,7 +49,7 @@ export default function BlogList() {
       <p className="mb-6 text-[13px] text-steel-500">Write articles and guides for the website. Drafts are only visible here; published posts appear on the Blog page and (the latest three) on the home page.</p>
 
       {posts === null ? (
-        <p className="text-[13.5px] text-steel-500">Loading…</p>
+        <Loader />
       ) : posts.length === 0 ? (
         <p className="text-[13.5px] text-steel-500">No posts yet. Click “New post” to write the first one.</p>
       ) : (

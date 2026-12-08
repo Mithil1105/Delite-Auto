@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { useOdooHealth } from "../hooks/useOdooHealth";
 import { getLastPublication, getPageSections } from "../services/cmsService";
+import { Loader } from "../../components/ui/Loader";
 
 interface Stats {
   sectionsVisible: number;
@@ -111,7 +112,7 @@ export default function Overview() {
               <Row label="Last published" value={lastPublishedAt ? new Date(lastPublishedAt).toLocaleString() : "Never published"} />
             </>
           ) : (
-            <p className="text-[13px] text-steel-500">Loading…</p>
+            <Loader />
           )}
           <Link to="/admin/website/homepage" className="text-[12.5px] font-semibold text-brand-700 hover:underline mt-3 inline-block">
             Open Homepage CMS →
@@ -137,7 +138,7 @@ export default function Overview() {
           {stats ? (
             <Row label="Orders placed" value={stats.ordersCount} />
           ) : (
-            <p className="text-[13px] text-steel-500">Loading…</p>
+            <Loader />
           )}
           <Link to="/admin/orders" className="text-[12.5px] font-semibold text-brand-700 hover:underline mt-3 inline-block">
             Open Orders →
@@ -149,7 +150,7 @@ export default function Overview() {
         </Card>
 
         <Card title="Operations">
-          {stats ? <Row label="Pending reviews" value={stats.pendingReviews} /> : <p className="text-[13px] text-steel-500">Loading…</p>}
+          {stats ? <Row label="Pending reviews" value={stats.pendingReviews} /> : <Loader />}
           <div className="mt-3 flex flex-col gap-1">
             {recentActivity && recentActivity.length === 0 && <p className="text-[12.5px] text-steel-500">No recent activity.</p>}
             {recentActivity?.map((a, i) => (

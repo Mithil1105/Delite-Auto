@@ -23,6 +23,7 @@ import { ImagePositionControl } from "../../components/ImagePositionControl";
 import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { PromoBannerPair } from "../../../components/home/PromoBannerPair";
+import { PageLoader } from "../../../components/ui/Loader";
 
 const inputClass = "w-full h-10 px-3 border border-line text-[13.5px] focus:outline-none focus:border-ink";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -174,7 +175,7 @@ export default function Promotions() {
     );
   };
 
-  if (!rows) return <div className="p-10 text-[13.5px] text-steel-500">Loading…</div>;
+  if (!rows) return <PageLoader />;
 
   return (
     <div className="p-6 lg:p-10 max-w-4xl">

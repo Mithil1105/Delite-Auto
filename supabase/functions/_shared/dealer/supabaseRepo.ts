@@ -6,8 +6,10 @@
 
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { DealerError } from "./errors.ts";
+import { isMobileLoginEmail } from "./mobile.ts";
 import type { PublishPlan } from "./pricing.ts";
-import type { DealerRepo, DealerStats, NewAccess, NewAudit, NewDealer, NewOrder, NewOrderItem, NewRule } from "./ports.ts";
+import type { DealerRepo, DealerStats, NewAccess, NewAudit, NewDealer, NewOrder, NewOrderItem, NewRule, NewSupportRequest } from "./ports.ts";
+import type { SupportRequestRow, SupportStatus } from "./types.ts";
 import type {
   AccessRow,
   AdminGrantRow,
@@ -22,7 +24,6 @@ import type {
   OrderItemRow,
   OrderRow,
   OrderStatus,
-  PortalMode,
   PriceRuleRow,
   PriceStatus,
 } from "./types.ts";
@@ -80,10 +81,16 @@ export class SupabaseDealerRepo implements DealerRepo {
     if (res.error?.code === "23505") throw new DealerError("CONFLICT", "That portal address is already taken");
     return check(res, "updateDealer") as DealerRow;
   }
+  async activateDealer(id: string) {
+    return check(await this.db.from("dealers").update({ status: "active", updated_at: new Date().toISOString() }).eq("id", id).eq("status", "invited").select("*").maybeSingle(), "activateDealer") as DealerRow | null;
+  }
+  async activateDealerUser(id: string, at: string) {
+    return check(await this.db.from("dealer_users").update({ status: "active", last_login_at: at }).eq("id", id).eq("status", "invited").select("*").maybeSingle(), "activateDealerUser") as DealerUserRow | null;
+  }
   async dealerStats(ids: string[]) {
     const out = new Map<string, DealerStats>();
     if (ids.length === 0) return out;
-    const users = check(await this.db.from("dealer_users").select("dealer_id,email,last_login_at").in("dealer_id", ids), "dealerStats.users") as { dealer_id: string; email: string; last_login_at: string | null }[];
+    const users = check(await this.db.from("dealer_users").select("dealer_id,email,role,last_login_at").in("dealer_id", ids), "dealerStats.users") as { dealer_id: string; email: string; role: string; last_login_at: string | null }[];
     await Promise.all(
       ids.map(async (id) => {
         const [count, last, pending] = await Promise.all([
@@ -97,7 +104,7 @@ export class SupabaseDealerRepo implements DealerRepo {
           assignedCount: count.count ?? 0,
           lastOrderAt: (last.data?.[0] as { created_at: string } | undefined)?.created_at ?? null,
           lastLoginAt: mine.map((u) => u.last_login_at).filter((x): x is string => !!x).sort().pop() ?? null,
-          ownerEmail: mine[0]?.email ?? null,
+          ownerEmail: mine.find((u) => u.role === "owner")?.email ?? null,
           pendingOrder: pendingRow ? { id: pendingRow.id, orderNumber: pendingRow.order_number, status: pendingRow.status } : null,
         });
       })
@@ -116,6 +123,12 @@ export class SupabaseDealerRepo implements DealerRepo {
   }
   async getDealerUserByAuthId(authUserId: string) {
     return check(await this.db.from("dealer_users").select("*").eq("auth_user_id", authUserId).maybeSingle(), "getDealerUserByAuthId") as DealerUserRow | null;
+  }
+  async getDealerUserByPhone(phone: string) {
+    return check(await this.db.from("dealer_users").select("*").eq("phone", phone).maybeSingle(), "getDealerUserByPhone") as DealerUserRow | null;
+  }
+  async getDealerUserByEmail(email: string) {
+    return check(await this.db.from("dealer_users").select("*").eq("email", email.toLowerCase()).maybeSingle(), "getDealerUserByEmail") as DealerUserRow | null;
   }
   async insertDealerUser(row: Omit<DealerUserRow, "id">) {
     const res = await this.db.from("dealer_users").insert(row).select("*").single();
@@ -280,6 +293,27 @@ export class SupabaseDealerRepo implements DealerRepo {
     return out;
   }
 
+  async insertSupportRequest(row: NewSupportRequest) {
+    return check(await this.db.from("dealer_support_requests").insert(row).select("*").single(), "insertSupportRequest") as SupportRequestRow;
+  }
+  async getSupportRequest(id: string) {
+    return check(await this.db.from("dealer_support_requests").select("*").eq("id", id).maybeSingle(), "getSupportRequest") as SupportRequestRow | null;
+  }
+  async updateSupportRequest(id: string, patch: Partial<Pick<SupportRequestRow, "status" | "reply">>) {
+    return check(await this.db.from("dealer_support_requests").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).select("*").single(), "updateSupportRequest") as SupportRequestRow;
+  }
+  async listSupportRequests(f: { dealerId?: string; onlyIds?: string[]; status?: SupportStatus | "unresolved"; byPriority?: boolean; offset: number; limit: number }) {
+    if (f.onlyIds && f.onlyIds.length === 0) return { rows: [], total: 0 };
+    let q = this.db.from("dealer_support_requests").select("*", { count: "exact" });
+    if (f.dealerId) q = q.eq("dealer_id", f.dealerId);
+    if (f.onlyIds) q = q.in("dealer_id", f.onlyIds);
+    if (f.status === "unresolved") q = q.neq("status", "resolved");
+    else if (f.status) q = q.eq("status", f.status);
+    if (f.byPriority) q = q.order("priority", { ascending: false });
+    const res = await q.order("created_at", { ascending: false }).range(f.offset, f.offset + f.limit - 1);
+    return { rows: (check(res, "listSupportRequests") ?? []) as SupportRequestRow[], total: res.count ?? 0 };
+  }
+
   async listOffers(dealerId: string) {
     return check(await this.db.from("dealer_offers").select("*").eq("dealer_id", dealerId).order("created_at", { ascending: false }).limit(100), "listOffers") as OfferRow[];
   }
@@ -290,21 +324,23 @@ export class SupabaseDealerRepo implements DealerRepo {
     check(await this.db.from("dealer_offers").delete().eq("dealer_id", dealerId).eq("id", id), "deleteOffer");
   }
 
-  // Via RPC: private.app_config is not exposed to the REST API. A failed read throws rather than
-  // defaulting, so "off" can never be silently read as "pilot".
-  async getPortalMode(): Promise<PortalMode> {
-    const v = check(await this.db.rpc("dealer_portal_mode"), "getPortalMode") as string | null;
-    return v === "off" || v === "on" ? v : "pilot";
-  }
-  async setPortalMode(mode: PortalMode) {
-    check(await this.db.rpc("set_dealer_portal_mode", { new_mode: mode }), "setPortalMode");
-  }
-
   async getAdminGrant(userId: string) {
     return check(await this.db.from("dealer_admin_grants").select("*").eq("auth_user_id", userId).maybeSingle(), "getAdminGrant") as AdminGrantRow | null;
   }
   async upsertAdminGrant(row: Omit<AdminGrantRow, "updated_at">) {
     return check(await this.db.from("dealer_admin_grants").upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: "auth_user_id" }).select("*").single(), "upsertAdminGrant") as AdminGrantRow;
+  }
+  async accountNames(ids: string[]) {
+    const out: Record<string, string> = {};
+    const rows = check(await this.db.from("profiles").select("id,full_name").in("id", ids), "accountNames") as { id: string; full_name: string | null }[];
+    for (const r of rows) if (r.full_name?.trim()) out[r.id] = r.full_name.trim();
+    await Promise.all(
+      ids.filter((id) => !out[id]).map(async (id) => {
+        const email = (await this.db.auth.admin.getUserById(id)).data?.user?.email;
+        if (email && !isMobileLoginEmail(email)) out[id] = email;
+      })
+    );
+    return out;
   }
   async listAdminsByRole(role: string) {
     const rows = check(await this.db.from("profiles").select("id,full_name").eq("admin_role", role).limit(200), "listAdminsByRole") as { id: string; full_name: string | null }[];

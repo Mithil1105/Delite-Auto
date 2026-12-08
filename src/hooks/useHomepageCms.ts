@@ -12,6 +12,10 @@ export function useHomepageCms() {
     let cancelled = false;
     getPublishedPageSections("homepage").then((s) => {
       if (!cancelled) setSections(s);
+    }).catch(() => {
+      // Resolve to the built-in homepage defaults on network failure instead of leaving
+      // consumers in a permanent loading state.
+      if (!cancelled) setSections([]);
     });
     return () => {
       cancelled = true;

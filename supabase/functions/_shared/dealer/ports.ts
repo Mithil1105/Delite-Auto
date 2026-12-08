@@ -5,7 +5,7 @@
 // Edge Functions, against in-memory fakes in Vitest, and against the same fakes in the browser demo.
 
 import type { PublishPlan } from "./pricing.ts";
-import type {
+import type { SupportRequestRow, SupportStatus,
   AccessRow,
   AdminGrantRow,
   AuditRow,
@@ -22,7 +22,6 @@ import type {
   OrderRow,
   OfferRow,
   OrderStatus,
-  PortalMode,
   PriceRuleRow,
   PriceStatus,
 } from "./types.ts";
@@ -43,6 +42,7 @@ export type NewAccess = Omit<AccessRow, "id" | "updated_at">;
 export type NewOrder = Omit<OrderRow, "id" | "order_number" | "created_at" | "updated_at">;
 export type NewOrderItem = Omit<OrderItemRow, "id" | "order_id">;
 export type NewAudit = Omit<AuditRow, "id" | "created_at">;
+export type NewSupportRequest = Omit<SupportRequestRow, "id" | "request_number" | "status" | "reply" | "created_at" | "updated_at">;
 
 export interface DealerRepo {
   listDealers(f: { search?: string; status?: DealerStatus; offset: number; limit: number; sortBy?: "name" | "status" | "code" | "created" | "updated"; sortDir?: "asc" | "desc"; onlyIds?: string[] }): Promise<{ rows: DealerRow[]; total: number }>;
@@ -56,8 +56,13 @@ export interface DealerRepo {
 
   listDealerUsers(dealerId: string): Promise<DealerUserRow[]>;
   getDealerUserByAuthId(authUserId: string): Promise<DealerUserRow | null>;
+  getDealerUserByPhone(phone: string): Promise<DealerUserRow | null>;
+  getDealerUserByEmail(email: string): Promise<DealerUserRow | null>;
   insertDealerUser(row: Omit<DealerUserRow, "id">): Promise<DealerUserRow>;
   updateDealerUser(id: string, patch: Partial<DealerUserRow>): Promise<DealerUserRow>;
+  /** Move "invited" to "active" in one step. Null when another request already did it. */
+  activateDealer(id: string): Promise<DealerRow | null>;
+  activateDealerUser(id: string, at: string): Promise<DealerUserRow | null>;
 
   listAccess(dealerId: string): Promise<AccessRow[]>;
   /** Upsert keyed by (dealer_id, odoo_variant_id). */
@@ -121,13 +126,19 @@ export interface DealerRepo {
   insertOffer(row: Omit<OfferRow, "id" | "created_at">): Promise<OfferRow>;
   deleteOffer(dealerId: string, id: string): Promise<void>;
 
-  getPortalMode(): Promise<PortalMode>;
-  setPortalMode(mode: PortalMode): Promise<void>;
+  insertSupportRequest(row: NewSupportRequest): Promise<SupportRequestRow>;
+  getSupportRequest(id: string): Promise<SupportRequestRow | null>;
+  updateSupportRequest(id: string, patch: Partial<Pick<SupportRequestRow, "status" | "reply">>): Promise<SupportRequestRow>;
+  /** Newest first for one dealer; across dealers the most urgent first. `unresolved` = open or in progress. */
+  listSupportRequests(f: { dealerId?: string; onlyIds?: string[]; status?: SupportStatus | "unresolved"; byPriority?: boolean; offset: number; limit: number }): Promise<{ rows: SupportRequestRow[]; total: number }>;
+
 
   getAdminGrant(userId: string): Promise<AdminGrantRow | null>;
   upsertAdminGrant(row: Omit<AdminGrantRow, "updated_at">): Promise<AdminGrantRow>;
   /** Admin accounts holding `role` (for the grants screen). */
   listAdminsByRole(role: string): Promise<{ id: string; fullName: string | null }[]>;
+  /** Full name, else email, for each account id that has either. */
+  accountNames(ids: string[]): Promise<Record<string, string>>;
 }
 
 export interface OdooPort {
@@ -140,7 +151,7 @@ export interface OdooPort {
    */
   searchProducts(q: { text?: string; templateIds?: number[]; excludeTemplateIds?: number[]; offset: number; limit: number; detail?: boolean }): Promise<{ items: OdooProductSummary[]; total: number }>;
   /** Public categories per product template (one batched read) — for the dealer's category navigation. */
-  templateCategories(templateIds: number[]): Promise<Map<number, { id: number; name: string }[]>>;
+  templateCategories(templateIds: number[]): Promise<Map<number, { id: number; name: string; company?: boolean }[]>>;
   findVariantsBySku(skus: string[]): Promise<Map<string, OdooVariantInfo[]>>;
   ensurePartner(dealer: DealerRow): Promise<number>;
   createQuotation(args: {
@@ -164,8 +175,12 @@ export interface OdooPort {
 export interface AuthPort {
   /** Creates (or finds) the auth user and emails a single-use, expiring invite/setup link. */
   inviteDealerUser(email: string, meta: { dealerCode: string; displayName: string; portalSlug?: string | null }): Promise<{ authUserId: string; existing: boolean }>;
-  /** Creates a confirmed login with a SERVER-GENERATED random password (never chosen by an admin) that must be changed at first sign-in. Refuses an email that already has an account. The password is returned once and never stored or logged. */
-  createTemporaryLogin(email: string, meta: { dealerCode: string; displayName: string }): Promise<{ authUserId: string; password: string }>;
+  /** A one-use set-password link (and its token, for the WhatsApp template button). Sends nothing. */
+  createAccessLink(authUserId: string, portalSlug?: string | null): Promise<{ tokenHash: string; url: string }>;
+  /** Updates the Auth login email and mobile metadata for an existing dealer user. */
+  updateDealerIdentity(authUserId: string, email: string, mobile: string | null): Promise<void>;
+  /** Creates a confirmed login with NO password for a mobile-only user. Refuses one that already exists. */
+  createMobileLogin(email: string, meta: { dealerCode: string; displayName: string; mobile: string }): Promise<{ authUserId: string }>;
   /** Single-use password reset email (spec §3.1 / FR-01). */
   sendPasswordReset(email: string, portalSlug?: string | null): Promise<void>;
   /** Ends every Supabase session of these users (refresh tokens deleted) — spec FR-01 "session revoke". */
@@ -173,9 +188,15 @@ export interface AuthPort {
 }
 
 export interface NotifierPort {
+  whatsappConfigured(purpose: "invite" | "reset"): boolean;
+  sendWhatsAppAccess(args: { phone: string; contactName: string; dealerName: string; purpose: "invite" | "reset"; tokenHash: string }): Promise<void>;
   orderPlaced(args: { dealer: DealerRow; order: OrderRow; items: OrderItemRow[] }): Promise<void>;
   /** Tells the dealer their order was accepted or rejected (with the admin's reason, if rejected). */
   orderDecision(args: { dealer: DealerRow; order: OrderRow; decision: "accepted" | "rejected"; reason?: string | null }): Promise<void>;
+  /** Tells Delite about a new support request. */
+  supportRequested(args: { dealer: DealerRow; request: SupportRequestRow }): Promise<void>;
+  /** Tells the dealer Delite replied or resolved it. */
+  supportAnswered(args: { dealer: DealerRow; request: SupportRequestRow }): Promise<void>;
 }
 
 /** Push "something changed, go refetch" signals only — never raw order/dealer data (so a

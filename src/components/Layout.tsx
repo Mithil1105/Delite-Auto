@@ -1,9 +1,10 @@
 import { Outlet, useLocation } from "react-router-dom";
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import { Header } from "./Header";
 import { Footer } from "./Footer";
 import { Toast } from "./Toast";
-import { CartDrawer } from "./cart/CartDrawer";
+import { WebsiteCartDrawer } from "./cart/WebsiteCartDrawer";
+import { PageLoader } from "./ui/Loader";
 
 export function Layout() {
   const { pathname } = useLocation();
@@ -18,12 +19,14 @@ export function Layout() {
       <main className="flex-1">
         {/* Keyed by pathname only, so filter/query changes on the same page don't replay the fade. */}
         <div key={pathname} className="page-in">
-          <Outlet />
+          <Suspense fallback={<PageLoader />}>
+            <Outlet />
+          </Suspense>
         </div>
       </main>
       <Footer />
       <Toast />
-      <CartDrawer />
+      <WebsiteCartDrawer />
     </div>
   );
 }

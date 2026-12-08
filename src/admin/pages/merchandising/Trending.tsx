@@ -4,6 +4,7 @@ import { getSectionDraft, publishPage, saveSectionDraft, type CmsSectionRow } fr
 import { useActivityLog } from "../../hooks/useActivityLog";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { AdminProductPicker } from "../../components/AdminProductPicker";
+import { PageLoader } from "../../../components/ui/Loader";
 
 /**
  * Trending merchandising. Drives the existing homepage "Trending" rail directly. Its Car/Bike
@@ -60,7 +61,7 @@ export default function Trending() {
     logActivity("cms.page_published", "cms_page", "merchandising", { via: "trending-editor" });
   };
 
-  if (!section) return <div className="p-10 text-[13.5px] text-steel-500">Loading…</div>;
+  if (!section) return <PageLoader />;
 
   return (
     <div className="p-6 lg:p-10 max-w-4xl">

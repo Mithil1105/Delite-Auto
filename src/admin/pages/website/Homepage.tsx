@@ -14,6 +14,7 @@ import { EditorToolbar } from "../../components/EditorToolbar";
 import { FullHomePreview } from "../../components/FullHomePreview";
 import { SectionInspector, sectionFields } from "../../components/SectionInspector";
 import type { HeroContentOverride } from "../../../components/Hero";
+import { PageLoader } from "../../../components/ui/Loader";
 
 /** Hero has its own materially different, already-fully-featured dedicated editor (see
  * SectionInspector's doc comment) — the inspector shows a summary + "Open full editor" link for
@@ -174,7 +175,7 @@ export default function Homepage() {
     getLastPublication("homepage").then((pub) => setLastPublishedAt(pub?.publishedAt ?? null));
   };
 
-  if (!sections) return <div className="p-10 text-[13.5px] text-steel-500">Loading…</div>;
+  if (!sections) return <PageLoader />;
 
   const previewSections = sections.map((s) => (s.sectionId === selectedSectionId ? { ...s, content: liveContent } : s));
 

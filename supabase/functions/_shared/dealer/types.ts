@@ -39,7 +39,6 @@ export interface DealerRow {
   flat_shipping_paise: number;
   payment_terms: string | null;
   credit_limit_paise: number | null;
-  is_pilot: boolean;
   /** Own address: `<portal_slug>.<dealer base domain>`; null = only the shared dealer portal address. */
   portal_slug: string | null;
   /** The Delite person this dealer contacts; unset = the general Delite contact. */
@@ -56,6 +55,10 @@ export interface DealerUserRow {
   dealer_id: string;
   auth_user_id: string;
   email: string;
+  /** E.164, optional. See mobile.ts. */
+  phone?: string | null;
+  /** The person's own name, optional. */
+  full_name?: string | null;
   role: "owner" | "buyer";
   status: DealerUserStatus;
   invited_at: string;
@@ -64,6 +67,8 @@ export interface DealerUserRow {
   /** Lifecycle notifications (order accepted/rejected/fulfillment) with `created_at` at or before this
    * are "seen" — drives the dealer notification bell's unread count. Null = nothing seen yet. */
   notifications_seen_before: string | null;
+  /** Dealer user's preference for spoken/chime order lifecycle alerts. */
+  order_sounds_enabled?: boolean;
 }
 
 export interface BrandingRow {
@@ -247,7 +252,6 @@ export interface OdooProductSummary {
   variants: OdooVariantInfo[];
 }
 
-export type PortalMode = "off" | "pilot" | "on";
 
 export interface OfferRow {
   id: string;
@@ -287,4 +291,30 @@ export interface InsightItem {
   product_name: string;
   quantity: number;
   line_total_paise: number;
+}
+
+export const SUPPORT_CATEGORIES = ["order", "delivery", "product", "pricing", "payment", "account", "other"] as const;
+export const SUPPORT_PRIORITIES = ["low", "normal", "high", "urgent"] as const;
+export const SUPPORT_STATUSES = ["open", "in_progress", "resolved"] as const;
+export type SupportCategory = (typeof SUPPORT_CATEGORIES)[number];
+export type SupportPriority = (typeof SUPPORT_PRIORITIES)[number];
+export type SupportStatus = (typeof SUPPORT_STATUSES)[number];
+
+export interface SupportRequestRow {
+  id: string;
+  request_number: number;
+  dealer_id: string;
+  created_by: string | null;
+  /** Email or mobile number of the dealer user who raised it. */
+  contact: string;
+  category: SupportCategory;
+  priority: SupportPriority;
+  subject: string;
+  description: string;
+  order_number: string | null;
+  status: SupportStatus;
+  /** Delite's latest reply, visible to the dealer. */
+  reply: string | null;
+  created_at: string;
+  updated_at: string;
 }

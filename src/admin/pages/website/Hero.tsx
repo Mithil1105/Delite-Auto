@@ -10,6 +10,7 @@ import { EditorToolbar } from "../../components/EditorToolbar";
 import { AdminMediaField, mediaPublicUrl } from "../../components/AdminMediaPicker";
 import { ImagePositionControl } from "../../components/ImagePositionControl";
 import { Hero as HeroPreview, type HeroContentOverride } from "../../../components/Hero";
+import { PageLoader } from "../../../components/ui/Loader";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -71,7 +72,7 @@ export default function HeroEditor() {
     logActivity("cms.page_published", "cms_page", "homepage", { via: "hero-editor" });
   };
 
-  if (!section) return <div className="p-10 text-[13.5px] text-steel-500">Loading…</div>;
+  if (!section) return <PageLoader />;
 
   return (
     <div className="p-6 lg:p-10 grid lg:grid-cols-[420px_1fr] gap-8 max-w-6xl">

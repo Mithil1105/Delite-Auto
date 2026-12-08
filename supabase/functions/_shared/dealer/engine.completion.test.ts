@@ -36,7 +36,6 @@ beforeEach(() => {
   auth = new FakeAuth();
   let seed = 0.37;
   engine = createDealerEngine({ repo, odoo, auth, notifier: new RecordingNotifier(), now: () => clock, random: () => (seed = (seed * 7.3) % 1) });
-  repo.state.portalMode = "on";
   repo.state.admins.push({ id: MANAGER.id, fullName: "Dee Manager", role: "dealer_manager" });
 });
 
@@ -177,31 +176,24 @@ describe("team users and sessions", () => {
     return { d, owner };
   }
 
-  it("admin adds a buyer: buyers can order but cannot manage the account or the team", async () => {
-    const { d } = await teamDealer();
-    await admin("dealers.addUser", { id: d.id, email: "buyer@apex.test" });
-    const buyer = await engine.resolveSession(auth.users.get("buyer@apex.test")!);
-    expect(buyer.user.role).toBe("buyer");
-    expect((await order(buyer, 1011, 1, "key-buyer-aaaaaaaaa1")).order.orderNumber).toMatch(/^DLR-/);
-    await expectCode(call(buyer, "account.update", { contactName: "x" }), "FORBIDDEN");
-    await expectCode(call(buyer, "team.invite", { email: "x@apex.test" }), "FORBIDDEN");
-    expect((await call(buyer, "team.list")).canManage).toBe(false);
+  it("every dealer user has the same access; only Delite adds or removes people", async () => {
+    const { d, owner } = await teamDealer();
+    await admin("dealers.addUser", { id: d.id, email: "second@apex.test" });
+    const second = await engine.resolveSession(auth.users.get("second@apex.test")!);
+    expect((await order(second, 1011, 1, "key-buyer-aaaaaaaaa1")).order.orderNumber).toMatch(/^DLR-/);
+    await call(second, "account.update", { contactName: "x" });
+    await expectCode(call(owner, "team.invite", { email: "x@apex.test" }), "NOT_FOUND");
+    await expectCode(call(second, "team.setStatus", { userId: owner.user.id, status: "disabled" }), "NOT_FOUND");
+    expect((await call(second, "team.list")).users.every((u: any) => !("role" in u))).toBe(true);
   });
 
-  it("the owner invites and disables buyers; a disabled buyer is locked out at once; the only owner is protected", async () => {
+  it("a disabled user is locked out at once and the only remaining user is protected", async () => {
     const { d, owner } = await teamDealer();
-    const inv = await call(owner, "team.invite", { email: "staff@apex.test" });
-    await expectCode(call(owner, "team.invite", { email: "staff@apex.test" }), "CONFLICT");
-    const staff = await engine.resolveSession(auth.users.get("staff@apex.test")!);
-    await call(owner, "team.setStatus", { userId: inv.user.id, status: "disabled" });
-    expect(auth.revoked.flat()).toContain(auth.users.get("staff@apex.test"));
-    await expectCode(engine.resolveSession(auth.users.get("staff@apex.test")!), "FORBIDDEN");
-    await call(owner, "team.setStatus", { userId: inv.user.id, status: "active" });
-    expect((await engine.resolveSession(auth.users.get("staff@apex.test")!)).user.role).toBe("buyer");
-    await expectCode(call(owner, "team.setStatus", { userId: owner.user.id, status: "disabled" }), "CONFLICT");
-    await expectCode(call(staff, "team.invite", { email: "z@apex.test" }), "FORBIDDEN");
-    const ownerRow = (await admin("dealers.get", { id: d.id })).users.find((u: any) => u.role === "owner");
-    await expectCode(admin("dealers.setUserStatus", { id: d.id, userId: ownerRow.id, status: "disabled" }), "CONFLICT");
+    const added = await admin("dealers.addUser", { id: d.id, email: "staff@apex.test" });
+    const staffId = auth.users.get("staff@apex.test")!;
+    await admin("dealers.setUserStatus", { id: d.id, userId: added.user.id, status: "disabled" });
+    await expectCode(engine.resolveSession(staffId), "FORBIDDEN");
+    await expectCode(admin("dealers.setUserStatus", { id: d.id, userId: owner.user.id, status: "disabled" }), "CONFLICT");
   });
 
   it("team size is capped and a draft/archived dealer cannot get team members", async () => {
@@ -238,25 +230,6 @@ describe("team users and sessions", () => {
   });
 });
 
-describe("rollout flag (spec §12)", () => {
-  it("off blocks everyone, pilot admits only pilot dealers, on admits all; only owners change it", async () => {
-    const pilot = await newDealer("Pilot Co", "p@pilot.test", [[1011, 380000]], { isPilot: true });
-    const other = await newDealer("Other Co", "o@other.test", [[1011, 400000]]);
-    await admin("dealers.invite", { id: pilot.id });
-    await admin("dealers.invite", { id: other.id });
-    await admin("portal.setMode", { mode: "pilot" });
-    await engine.resolveSession(auth.users.get("p@pilot.test")!);
-    await expectCode(engine.resolveSession(auth.users.get("o@other.test")!), "DEALER_INACTIVE");
-    await admin("portal.setMode", { mode: "off" });
-    await expectCode(engine.resolveSession(auth.users.get("p@pilot.test")!), "DEALER_INACTIVE");
-    await admin("portal.setMode", { mode: "on" });
-    await engine.resolveSession(auth.users.get("o@other.test")!);
-    await expectCode(admin("portal.setMode", { mode: "on" }, ADMIN), "FORBIDDEN");
-    await expectCode(admin("portal.setMode", { mode: "everyone" }), "VALIDATION");
-    expect((await admin("portal.getMode", {}, ADMIN)).mode).toBe("on");
-  });
-});
-
 describe("dealer_manager role: scoped, pricing only by explicit grant (spec §2)", () => {
   it("has no power until granted; sees only granted dealers; hidden dealers look non-existent", async () => {
     const a = await newDealer("Alpha", "a@alpha.test", [[1011, 380000]]);
@@ -285,7 +258,6 @@ describe("dealer_manager role: scoped, pricing only by explicit grant (spec §2)
     await admin("prices.publish", { dealerId: a.id }, MANAGER);
     await expectCode(admin("prices.saveDraft", { dealerId: b.id, variantId: 1011, pricePaise: 1000, taxBasis: "exclusive" }, MANAGER), "NOT_FOUND");
     await expectCode(admin("prices.copyFrom", { dealerId: a.id, fromDealerId: b.id }, MANAGER), "NOT_FOUND");
-    await expectCode(admin("portal.setMode", { mode: "off" }, MANAGER), "FORBIDDEN");
     await expectCode(admin("roles.setGrant", { userId: MANAGER.id, canManagePricing: true }, MANAGER), "FORBIDDEN");
   });
 
@@ -393,6 +365,29 @@ describe("category navigation, unassigned view, offers, insights, security summa
     expect((await call(s, "catalog.list", { categoryId: 9999 })).items).toEqual([]);
   });
 
+  it("brand categories are companies, and combine with the category filter", async () => {
+    const fourN = { id: 25, name: "4N" };
+    const moco = { id: 32, name: "MOCO" };
+    const brands = new Map([[101, fourN], [106, fourN], [107, moco]]);
+    const before = odoo.products;
+    odoo.products = before.map((p) => (brands.has(p.templateId) ? { ...p, company: brands.get(p.templateId) } : p));
+    try {
+      const d = await newDealer("Apex", "a@apex.test", [[1011, 380000], [1061, 61000], [1071, 40000]]);
+      const s = await activate(d.id, "a@apex.test");
+      const list = async (companyId?: number) => (await call(s, "catalog.categories", { companyId })).categories.map((c: any) => [c.name, c.count, c.company]);
+      expect(await list()).toEqual([["4N", 2, true], ["Car Care", 2, false], ["Car Mats", 1, false], ["MOCO", 1, true]]);
+      // Companies stay listed in full; the other categories follow the chosen company.
+      expect(await list(32)).toEqual([["4N", 2, true], ["Car Care", 1, false], ["MOCO", 1, true]]);
+      const names = async (payload: object) => (await call(s, "catalog.list", payload)).items.map((p: any) => p.name).sort();
+      expect(await names({ companyId: 25 })).toEqual(["Maruti Baleno Floor Mats", "Microfibre Cleaning Kit"]);
+      const carCare = (await call(s, "catalog.categories")).categories.find((c: any) => c.name === "Car Care").id;
+      expect(await names({ companyId: 25, categoryId: carCare })).toEqual(["Microfibre Cleaning Kit"]);
+      expect(await names({ companyId: 62 })).toEqual([]);
+    } finally {
+      odoo.products = before;
+    }
+  });
+
   it("the Unassigned view lists only products with nothing assigned yet", async () => {
     const d = await newDealer("Apex", "a@apex.test", [[1011, 380000]]);
     const all = (await admin("catalog.searchMaster", { dealerId: d.id })).items.map((i: any) => i.templateId);
@@ -424,7 +419,7 @@ describe("category navigation, unassigned view, offers, insights, security summa
     // confirming it still returns the chrome fields (would throw/degrade if it called Odoo).
     odoo.down = true;
     const essential = await call<any>(s, "me.essential");
-    expect(essential).toMatchObject({ dealer: { code: d.dealer_code }, user: { email: "a@apex.test", role: "owner" }, cartLines: 0 });
+    expect(essential).toMatchObject({ dealer: { code: d.dealer_code }, user: { email: "a@apex.test" }, cartLines: 0 });
     odoo.down = false;
 
     const full = await call<any>(s, "me");
@@ -456,12 +451,12 @@ describe("category navigation, unassigned view, offers, insights, security summa
     expect(await admin("security.summary", {}, ADMIN)).toMatchObject({ denied: 5, alert: true });
   });
 
-  it("dealer detail exposes the commercial terms and user roles to admins", async () => {
-    const d = await newDealer("Apex", "a@apex.test", [[1011, 380000]], { paymentTerms: "Net 15", creditLimitPaise: 5_000_000, isPilot: true });
+  it("dealer detail exposes the commercial terms and users to admins", async () => {
+    const d = await newDealer("Apex", "a@apex.test", [[1011, 380000]], { paymentTerms: "Net 15", creditLimitPaise: 5_000_000 });
     await activate(d.id, "a@apex.test");
     const detail = await admin("dealers.get", { id: d.id });
-    expect(detail.terms).toEqual({ purchaseMethod: "request_order", shippingPolicy: "as_agreed", flatShippingPaise: 0, paymentTerms: "Net 15", creditLimitPaise: 5_000_000, isPilot: true });
-    expect(detail.users[0]).toMatchObject({ role: "owner", status: "active" });
+    expect(detail.terms).toEqual({ purchaseMethod: "request_order", shippingPolicy: "as_agreed", flatShippingPaise: 0, paymentTerms: "Net 15", creditLimitPaise: 5_000_000 });
+    expect(detail.users[0]).toMatchObject({ status: "active" });
     const sorted = await admin("dealers.list", { sortBy: "name", sortDir: "asc" });
     expect(sorted.rows[0].displayName).toBe("Apex");
   });

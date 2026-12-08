@@ -21,6 +21,7 @@ import {
 } from "../components/deals/DealsSections";
 import { DEALS_SETTINGS_KEY } from "../data/dealsSections";
 import { useDealsCms } from "../hooks/useDealsCms";
+import { PageLoader } from "../components/ui/Loader";
 
 /** Section key → component. Keys must match src/data/dealsSections.ts. */
 const DEALS_SECTION_COMPONENTS: Record<string, ComponentType<DealsSectionProps>> = {
@@ -53,7 +54,7 @@ export default function Deals() {
 
   if (!loading && !pageEnabled) return <Navigate to="/shop" replace />;
   // Wait for the CMS answer so switched-off sections never flash on screen.
-  if (loading) return <div className="min-h-[60vh] bg-white" aria-busy="true" />;
+  if (loading) return <PageLoader />;
 
   const visible = sections.filter((s) => s.key !== DEALS_SETTINGS_KEY && s.visible && DEALS_SECTION_COMPONENTS[s.key]);
   let alternate = 0;

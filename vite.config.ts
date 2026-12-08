@@ -54,7 +54,18 @@ function dealerEntryAsIndex(): Plugin {
 
 export default defineConfig({
   plugins: [react(), dealerDevRoutes(), dealerEntryAsIndex()],
-  build: { rollupOptions: { input: dealerTarget ? 'dealer.html' : ['index.html', 'dealer.html'] } },
+  build: {
+    rollupOptions: {
+      input: dealerTarget ? 'dealer.html' : ['index.html', 'dealer.html'],
+      // Libraries change far less often than app code: separate files stay cached across releases.
+      output: {
+        manualChunks(id: string) {
+          if (/node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) return 'react'
+          if (/node_modules[\\/]@supabase[\\/]/.test(id)) return 'supabase'
+        },
+      },
+    },
+  },
   test: {
     include: ['src/**/*.test.{ts,tsx}', 'server/**/*.test.ts', 'supabase/functions/_shared/**/*.test.ts'],
   },

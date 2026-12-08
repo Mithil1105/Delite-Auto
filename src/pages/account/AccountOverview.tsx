@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../../lib/supabaseClient";
 import { formatINR } from "../../lib/format";
+import { Loader } from "../../components/ui/Loader";
 
 interface OrderSummary {
   source: "delite" | "legacy";
@@ -41,7 +42,7 @@ export default function AccountOverview() {
           <h2 className="font-display uppercase text-[13.5px]">Recent Orders</h2>
           <Link to="/account/orders" className="text-[12.5px] font-semibold text-brand-700 hover:underline">View all</Link>
         </div>
-        {orders === null && <p className="text-[13.5px] text-steel-500">Loading…</p>}
+        {orders === null && <Loader />}
         {orders !== null && orders.length === 0 && <p className="text-[13.5px] text-steel-500">You haven't placed any orders yet.</p>}
         {orders !== null && orders.length > 0 && (
           <div className="flex flex-col divide-y divide-line">

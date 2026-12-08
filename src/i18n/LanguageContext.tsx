@@ -48,8 +48,9 @@ function loadLang(): Lang {
   return "en";
 }
 
-export function LanguageProvider({ children }: { children: ReactNode }) {
-  const [lang, setLangState] = useState<Lang>(loadLang);
+/** `fixed` ignores the visitor's saved website language — for the dealer portal, which is English only. */
+export function LanguageProvider({ children, fixed }: { children: ReactNode; fixed?: Lang }) {
+  const [lang, setLangState] = useState<Lang>(() => fixed ?? loadLang());
 
   const setLang = useCallback((next: Lang) => {
     setLangState(next);

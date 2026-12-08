@@ -1,32 +1,39 @@
-import { createContext, useCallback, useContext, useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { createContext, Suspense, useCallback, useContext, useEffect, useState, type CSSProperties, type FormEvent } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, Headset, LayoutDashboard, LogOut, Menu, Package, Search, ShoppingCart, ClipboardList, UserRound, X } from "lucide-react";
+import { ChevronDown, LogOut, Menu, Search, X } from "lucide-react";
 import { useDealerAuth } from "./DealerAuth";
 import { dealerApi, MILESTONE_LABELS, type Me } from "./lib/dealerApi";
 import { NotificationBell } from "./NotificationBell";
 import { brandingImageUrl } from "./lib/media";
-import { ApiError } from "./lib/transport";
-import { useDealerOrderRealtime } from "./lib/realtime";
-import { ORDER_STATUS, btnOutline, btnPrimary, ErrorState, PageSkeleton, Spinner } from "./ui";
+import { DEALER_NAV } from "./lib/nav";
+import { ApiError, dataChanged } from "./lib/transport";
+import { useDealerOrderRealtime, useDealerPortalRealtime } from "./lib/realtime";
+import { ORDER_STATUS, btnOutline, btnPrimary, ErrorState, PageLoading, Spinner } from "./ui";
+import { SplashLoader } from "../components/ui/Loader";
 import { DealerToastProvider, useDealerToast } from "./components/DealerToastProvider";
+import { CartButton } from "../components/cart/CartButton";
+import { DealerCartProvider } from "./cart/DealerCartProvider";
 
 /** Mounted once, always, inside the shell — pops a toast on any realtime order update regardless
  * of which page the dealer is currently on (spec: "a toast for new updates while the dealer is
  * active"). Pages that also need to refetch their own data subscribe separately (NotificationBell,
  * Orders.tsx) — multiple subscriptions to the same broadcast topic are fine and already the
  * existing pattern. */
-function OrderUpdateToast({ dealerId }: { dealerId: string }) {
+export function OrderUpdateToast({ dealerId }: { dealerId: string }) {
   const { showToast } = useDealerToast();
   const { reconnecting } = useDealerOrderRealtime(dealerId, () => {}, (p) => {
     // `cause` is only set for an admin's own accept/reject decision — a clearer, dedicated message
     // than the generic one below, which still covers everything else (tracking updates, Odoo drift).
-    if (p.cause === "accepted") return showToast("Your order was accepted — now confirmed.");
-    if (p.cause === "rejected") return showToast("Your order was rejected by the admin.");
+    if (p.cause === "accepted") return showToast(`${p.orderNumber ? `Order ${p.orderNumber}` : "Your order"} is confirmed.`, "accepted", "Order confirmed");
+    if (p.cause === "rejected") return showToast(`${p.orderNumber ? `Order ${p.orderNumber}` : "Your order"} was rejected.${p.reason ? `\nReason: ${p.reason}` : ""}`, "rejected", "Order rejected");
     if (p.cause === "tracking_updated") {
       const milestone = p.milestone ? MILESTONE_LABELS[p.milestone as keyof typeof MILESTONE_LABELS] : null;
-      return showToast(milestone ? `Shipment tracking updated — now ${milestone}.` : "Shipment tracking details updated.");
+      return showToast(milestone ? `Progress updated to ${milestone}${p.orderNumber ? ` for ${p.orderNumber}` : ""}.` : "Shipment tracking details updated.", "progress", milestone ? `Progress updated to ${milestone}` : "Shipment tracking details updated");
     }
-    showToast(`Order update — now ${ORDER_STATUS[p.status]?.label ?? p.status}`);
+    // Confirmed directly in Odoo: the same news as an admin accepting it here.
+    if (p.status === "confirmed") return showToast(`${p.orderNumber ? `Order ${p.orderNumber}` : "Your order"} is confirmed.`, "accepted", "Order confirmed");
+    const status = ORDER_STATUS[p.status]?.label ?? p.status;
+    showToast(`Progress updated to ${status}${p.orderNumber ? ` for ${p.orderNumber}` : ""}.`, "progress", `Progress updated to ${status}`);
   });
   if (!reconnecting) return null;
   return <p role="status" className="fixed bottom-3 left-3 z-50 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-[12px] print:hidden">Live updates paused — reconnecting…</p>;
@@ -76,14 +83,6 @@ function BlockingState({ title, body, signOutLabel = "Sign out" }: { title: stri
     </div>
   );
 }
-
-const NAV = [
-  { to: "/dashboard", label: "Overview", icon: LayoutDashboard },
-  { to: "/catalog", label: "My Catalogue", icon: Package },
-  { to: "/orders", label: "Orders", icon: ClipboardList },
-  { to: "/support", label: "Support", icon: Headset },
-  { to: "/account", label: "Account", icon: UserRound },
-];
 
 export function DealerShell() {
   const { ready, signedIn, signOut, email, mustChangePassword } = useDealerAuth();
@@ -152,17 +151,44 @@ export function DealerShell() {
   useEffect(() => setDrawer(false), [location.pathname]);
   const reloadMe = useCallback(() => setTick((t) => t + 1), []);
 
-  if (!ready) return <div className="p-10"><PageSkeleton /></div>;
+  // Delite changed something this dealer can see: refetch in place, with no loader and no reload.
+  const refreshLive = useCallback(() => {
+    dataChanged();
+    dealerApi.meEssential().then(
+      (essential) => {
+        setMe((prev) => (prev ? { ...prev, dealer: essential.dealer, user: essential.user, branding: essential.branding, terms: essential.terms, support: essential.support } : prev));
+        setCartLines(essential.cartLines);
+        dealerApi.meExtra().then(
+          (extra) => setMe((prev) => (prev ? { ...prev, credit: extra.credit, offers: extra.offers, stats: { ...extra.stats, cartLines: prev.stats.cartLines }, recentOrders: extra.recentOrders, featured: extra.featured } : prev)),
+          () => {}
+        );
+      },
+      (err) => {
+        if (!(err instanceof ApiError)) return;
+        if (err.code === "DEALER_INACTIVE" || err.code === "FORBIDDEN") setError(err);
+        else if (err.code === "UNAUTHENTICATED") {
+          setSessionEnded(true);
+          signOut();
+        }
+      }
+    );
+  }, [signOut]);
+  useDealerPortalRealtime(me?.dealer.id ?? null, refreshLive);
+
+  if (!ready) return <SplashLoader label="Checking your sign-in…" />;
   if (!signedIn) return <Navigate to={`/login?${sessionEnded ? "expired=1&" : ""}returnTo=${encodeURIComponent(location.pathname + location.search)}`} replace />;
   if (mustChangePassword) return <Navigate to="/change-password" replace />;
   if (error?.code === "FORBIDDEN") return <BlockingState title="No dealer access" body={error.message || "This account isn't linked to a dealer. If you were invited, use the link from your invitation email or contact Delite."} />;
   if (error?.code === "DEALER_INACTIVE") return <BlockingState title="Account unavailable" body={error.message} />;
   if (error) return <div className="min-h-screen grid place-items-center p-6"><div className="max-w-md w-full"><ErrorState error={error} onRetry={reloadMe} /></div></div>;
-  if (!me) return <div className="min-h-screen p-10 bg-paper"><PageSkeleton /></div>;
+  if (!me) return <SplashLoader label="Loading your account…" />;
 
   const accent = me.branding?.accentColor ?? "#10148F";
   const logo = brandingImageUrl(me.branding?.logoPath);
   const style = { "--dealer-accent": accent } as CSSProperties;
+  // A person's name where we have one, otherwise the business; never a bare number or address.
+  const myName = me.user.name || me.dealer.displayName;
+  const initials = myName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("");
 
   const submitSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -171,7 +197,7 @@ export function DealerShell() {
 
   const sidebar = (
     <nav aria-label="Dealer navigation" className="py-4">
-      {NAV.map((item) => (
+      {DEALER_NAV.map((item) => (
         <NavLink
           key={item.to}
           to={item.to}
@@ -185,15 +211,16 @@ export function DealerShell() {
 
   return (
     <MeContext.Provider value={{ me, extraLoading, cartLines, setCartLines, reloadMe }}>
-    <DealerToastProvider>
+    <DealerToastProvider soundEnabled={me.user.orderSoundsEnabled !== false}>
       <OrderUpdateToast dealerId={me.dealer.id} />
       <div className="min-h-screen bg-paper text-ink flex flex-col print:bg-white" style={style}>
+        <DealerCartProvider initialLines={cartLines} onLineCount={setCartLines}>
         <RouteProgress />
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3">Skip to content</a>
         <header className="bg-white border-b border-line sticky top-0 z-40 print:hidden">
           <div className="h-16 px-4 lg:px-6 flex items-center gap-4">
             <button type="button" className="lg:hidden p-2 -ml-2" aria-label="Open menu" onClick={() => setDrawer(true)}><Menu className="w-5 h-5" /></button>
-            <Link to="/dashboard" className="flex items-center gap-3 min-w-0">
+            <Link to="/" title="Go to the home page" className="flex items-center gap-3 min-w-0 rounded-md hover:opacity-80 transition-opacity">
               {logo ? <img src={logo} alt="" className="h-9 w-auto max-w-[120px] object-contain" /> : <span className="h-9 w-9 shrink-0 grid place-items-center rounded-md text-white font-display text-lg" style={{ background: accent }} aria-hidden>{me.dealer.displayName.charAt(0)}</span>}
               <span className="font-semibold truncate">{me.dealer.displayName}</span>
             </Link>
@@ -204,19 +231,21 @@ export function DealerShell() {
             </form>
             <div className="ml-auto flex items-center gap-1">
               <NotificationBell dealerId={me.dealer.id} />
-              <Link to="/cart" className="relative p-2.5 rounded-md hover:bg-steel-50" aria-label={`Cart, ${cartLines} item${cartLines === 1 ? "" : "s"}`}>
-                <ShoppingCart className="w-5 h-5" />
-                {cartLines > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] leading-[18px] text-center text-white font-semibold" style={{ background: accent }}>{cartLines}</span>}
-              </Link>
+              <CartButton
+                label={(count) => `Cart, ${count} item${count === 1 ? "" : "s"}`}
+                className="relative p-2.5 rounded-md hover:bg-steel-50"
+                badgeClassName="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] leading-[18px] text-center text-white font-semibold"
+                badgeStyle={{ background: accent }}
+              />
               <div className="relative" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setMenu(false); }} onKeyDown={(e) => e.key === "Escape" && setMenu(false)}>
-                <button type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className="p-2 pl-2.5 rounded-md hover:bg-steel-50 flex items-center gap-2 text-[13px]">
-                  <span className="w-7 h-7 rounded-full grid place-items-center text-white text-[12px] font-semibold" style={{ background: accent }} aria-hidden>{(email ?? me.dealer.displayName).charAt(0).toUpperCase()}</span>
-                  <span className="hidden sm:inline max-w-[140px] truncate">{email}</span>
-                  <ChevronDown className="w-3.5 h-3.5 text-steel-500" aria-hidden />
+                <button type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className="ml-1 py-1 pl-1 pr-2.5 rounded-full border border-line bg-white hover:bg-steel-50 flex items-center gap-2 text-[13px] font-medium">
+                  <span className="w-8 h-8 rounded-full grid place-items-center text-white text-[12px] font-semibold" style={{ background: accent }} aria-hidden>{initials}</span>
+                  <span className="hidden sm:inline max-w-[160px] truncate">{myName}</span>
+                  <ChevronDown className={`w-3.5 h-3.5 text-steel-500 transition-transform ${menu ? "rotate-180" : ""}`} aria-hidden />
                 </button>
                 {menu && (
                   <div role="menu" aria-label="Account" className="absolute right-0 mt-1 w-56 bg-white border border-line rounded-lg shadow-lift py-1 text-[13.5px] z-50">
-                    <div className="px-3 py-2 border-b border-line"><div className="font-medium truncate">{me.dealer.displayName}</div><div className="text-[12px] text-steel-500 truncate">{email} · {me.user.role}</div></div>
+                    <div className="px-3 py-2 border-b border-line"><div className="font-medium truncate">{myName}</div>{myName !== me.dealer.displayName && <div className="text-[12px] text-steel-500 truncate">{me.dealer.displayName}</div>}<div className="text-[12px] text-steel-500 truncate">{email}</div></div>
                     <Link role="menuitem" to="/account" className="block px-3 py-2 hover:bg-steel-50" onClick={() => setMenu(false)}>Account &amp; team</Link>
                     <Link role="menuitem" to="/support" className="block px-3 py-2 hover:bg-steel-50" onClick={() => setMenu(false)}>Support</Link>
                     <button role="menuitem" type="button" onClick={() => signOut()} className="w-full text-left px-3 py-2 hover:bg-steel-50 flex items-center gap-2"><LogOut className="w-4 h-4" aria-hidden /> Sign out</button>
@@ -232,7 +261,7 @@ export function DealerShell() {
             <div className="absolute inset-0 bg-black/40" onClick={() => setDrawer(false)} aria-hidden />
             <div className="absolute inset-y-0 left-0 w-72 bg-paper shadow-lift">
               <div className="h-16 px-5 flex items-center justify-between border-b border-line bg-white">
-                <span className="font-semibold">{me.dealer.displayName}</span>
+                <Link to="/" onClick={() => setDrawer(false)} className="font-semibold truncate">{me.dealer.displayName}</Link>
                 <button type="button" onClick={() => setDrawer(false)} aria-label="Close menu"><X className="w-5 h-5" /></button>
               </div>
               {sidebar}
@@ -243,10 +272,13 @@ export function DealerShell() {
         <div className="flex-1 flex">
           <aside className="hidden lg:block w-60 shrink-0 bg-steel-50/60 border-r border-line print:hidden">{sidebar}</aside>
           <main id="main" className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
-            <Outlet />
+            <Suspense fallback={<PageLoading />}>
+              <Outlet />
+            </Suspense>
           </main>
         </div>
         <footer className="border-t border-line bg-white text-[12px] text-steel-500 px-6 py-3 print:hidden">Exclusive partner portal powered by Delite Auto</footer>
+        </DealerCartProvider>
       </div>
     </DealerToastProvider>
     </MeContext.Provider>

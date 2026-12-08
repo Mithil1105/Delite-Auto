@@ -1,9 +1,11 @@
+import { filterWords } from "../../lib/search";
 import { uploadMedia } from "../../lib/uploadMedia";
 import { useEffect, useRef, useState } from "react";
 import { Upload, ImageOff, X } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../context/AuthContext";
 import { useActivityLog } from "../hooks/useActivityLog";
+import { Loader } from "../../components/ui/Loader";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 const MAX_SIZE_BYTES = 8 * 1024 * 1024;
@@ -35,16 +37,24 @@ export function AdminMediaPicker({ open, onClose, onSelect }: { open: boolean; o
 
   useEffect(() => {
     if (!open || !supabase) return;
-    supabase
-      .from("cms_media")
-      .select("id, storage_path, filename")
-      .order("created_at", { ascending: false })
-      .then(({ data }) => setItems((data as MediaRow[] | null) ?? []));
-  }, [open]);
+    const db = supabase;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      let request = db.from("cms_media").select("id, storage_path, filename");
+      for (const word of filterWords(query)) request = request.ilike("filename", `%${word}%`);
+      request.order("created_at", { ascending: false }).then(({ data }) => {
+        if (!cancelled) setItems((data as MediaRow[] | null) ?? []);
+      });
+    }, query ? 300 : 0);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [open, query]);
 
   if (!open) return null;
 
-  const filtered = (items ?? []).filter((i) => i.filename.toLowerCase().includes(query.toLowerCase()));
+  const filtered = items ?? [];
 
   const uploadAndSelect = async (file: File) => {
     if (!supabase || !user) return;
@@ -74,7 +84,7 @@ export function AdminMediaPicker({ open, onClose, onSelect }: { open: boolean; o
           <input ref={fileInputRef} type="file" accept={ALLOWED_TYPES.join(",")} className="hidden" onChange={(e) => e.target.files?.[0] && uploadAndSelect(e.target.files[0])} />
         </div>
         <div className="flex-1 overflow-y-auto p-4">
-          {items === null && <p className="text-[13px] text-steel-500 text-center py-8">Loading…</p>}
+          {items === null && <Loader />}
           {items !== null && filtered.length === 0 && (
             <div className="flex flex-col items-center text-center py-10 text-steel-500">
               <ImageOff className="w-6 h-6 mb-2" />
@@ -104,7 +114,14 @@ export function AdminMediaPicker({ open, onClose, onSelect }: { open: boolean; o
 
 /** Small preview + "Choose Image"/"Remove" control pairing a storage-path field with the picker
  * above — the replacement for a raw text input in a CMS editor form. */
-export function AdminMediaField({ label, value, onChange }: { label: string; value: string | undefined; onChange: (path: string | undefined) => void }) {
+export function AdminMediaField({ label, value, onChange, fallbackSrc, fallbackNote }: {
+  label: string;
+  value: string | undefined;
+  onChange: (path: string | undefined) => void;
+  /** Picture used while nothing is chosen, shown in place of the empty box. */
+  fallbackSrc?: string;
+  fallbackNote?: string;
+}) {
   const [pickerOpen, setPickerOpen] = useState(false);
   return (
     <div>
@@ -112,6 +129,8 @@ export function AdminMediaField({ label, value, onChange }: { label: string; val
       <div className="flex items-center gap-3">
         {value ? (
           <img src={mediaPublicUrl(value)} alt="" className="w-16 h-16 object-cover border border-line" />
+        ) : fallbackSrc ? (
+          <img src={fallbackSrc} alt="Default picture" className="w-28 h-16 object-cover border border-line" />
         ) : (
           <div className="w-16 h-16 grid place-items-center border border-dashed border-line text-steel-300">
             <ImageOff className="w-5 h-5" />
@@ -126,6 +145,7 @@ export function AdminMediaField({ label, value, onChange }: { label: string; val
               Remove
             </button>
           )}
+          {!value && fallbackNote && <span className="text-[11.5px] text-steel-500">{fallbackNote}</span>}
         </div>
       </div>
       <AdminMediaPicker

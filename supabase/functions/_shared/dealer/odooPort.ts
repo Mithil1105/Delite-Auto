@@ -12,7 +12,7 @@
 // before pilot — see Documentations MD/dealer-portal.md ("Verification still required").
 
 import { odooCreate, odooExecuteKw, odooSearchCount, odooSearchRead, type OdooConfig } from "../odoo/client.ts";
-import { buildCatalogDomain, CATALOG_ELIGIBILITY_DOMAIN, getCategoryNameMap, STORE_INVENTORY_TRACKED, TEMPLATE_DETAIL_FIELDS, TEMPLATE_LIST_FIELDS, VEHICLE_TYPE_CATEGORY_IDS } from "../odoo/catalog.ts";
+import { buildCatalogDomain, CATALOG_ELIGIBILITY_DOMAIN, classifyCategoryId, getCategoryNameMap, STORE_INVENTORY_TRACKED, TEMPLATE_DETAIL_FIELDS, TEMPLATE_LIST_FIELDS, VEHICLE_TYPE_CATEGORY_IDS } from "../odoo/catalog.ts";
 import { normalizeTemplates } from "../odoo/fetch.ts";
 import type { OdooProductTemplateRecord } from "../odoo/types.ts";
 import type { OdooPort } from "./ports.ts";
@@ -34,7 +34,23 @@ interface VariantRecord {
   qty_available?: number;
 }
 
-const VARIANT_FIELDS = ["id", "product_tmpl_id", "name", "default_code", "list_price", "taxes_id", "product_template_attribute_value_ids", "free_qty", "qty_available"];
+const VARIANT_FIELDS = ["id", "product_tmpl_id", "name", "default_code", "list_price", "taxes_id", "product_template_attribute_value_ids",
+  // Odoo computes stock on every read, which is slow, so ask only when stock is actually used.
+  ...(STORE_INVENTORY_TRACKED ? ["free_qty", "qty_available"] : [])];
+
+// Odoo spaces out back-to-back calls (about 200 ms each), so what a screen only displays is reused for
+// a minute by a warm server instance. Prices come from the database, and cart and order checks
+// (getVariantInfo) always ask Odoo.
+const displayCache = new Map<string, { at: number; value: Promise<unknown> }>();
+function remember<T>(key: string, load: () => Promise<T>): Promise<T> {
+  const hit = displayCache.get(key);
+  if (hit && Date.now() - hit.at < 60_000) return hit.value as Promise<T>;
+  if (displayCache.size >= 200) displayCache.clear();
+  const value = load();
+  displayCache.set(key, { at: Date.now(), value });
+  value.catch(() => displayCache.delete(key));
+  return value;
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -104,7 +120,7 @@ export class OdooDealerPort implements OdooPort {
   }
 
   async searchProducts(q: { text?: string; templateIds?: number[]; excludeTemplateIds?: number[]; offset: number; limit: number; detail?: boolean }) {
-    return withRetry(async () => {
+    return remember(`products:${JSON.stringify(q)}`, () => withRetry(async () => {
       const domain = buildCatalogDomain({ q: q.text, ids: q.templateIds, offset: q.offset, limit: q.limit });
       if (q.excludeTemplateIds?.length) domain.push(["id", "not in", q.excludeTemplateIds]);
       const total = await odooSearchCount(this.config, "product.template", domain);
@@ -137,19 +153,19 @@ export class OdooDealerPort implements OdooPort {
         })),
       }));
       return { items, total };
-    });
+    }));
   }
 
   async templateCategories(templateIds: number[]) {
-    const out = new Map<number, { id: number; name: string }[]>();
+    const out = new Map<number, { id: number; name: string; company: boolean }[]>();
     if (templateIds.length === 0) return out;
-    return withRetry(async () => {
+    return remember(`categories:${templateIds.join(",")}`, () => withRetry(async () => {
       const rows = await odooSearchRead<{ id: number; public_categ_ids: number[] }>(this.config, "product.template", [["id", "in", templateIds]], ["id", "public_categ_ids"]);
       const names = await getCategoryNameMap(this.config);
       const vehicleIds = new Set<number>([VEHICLE_TYPE_CATEGORY_IDS.car, VEHICLE_TYPE_CATEGORY_IDS.bike]);
-      for (const r of rows) out.set(r.id, (r.public_categ_ids ?? []).filter((id) => !vehicleIds.has(id) && names.has(id)).map((id) => ({ id, name: names.get(id)! })));
+      for (const r of rows) out.set(r.id, (r.public_categ_ids ?? []).filter((id) => !vehicleIds.has(id) && names.has(id)).map((id) => ({ id, name: names.get(id)!, company: classifyCategoryId(id) === "brand" })));
       return out;
-    });
+    }));
   }
 
   async findVariantsBySku(skus: string[]) {

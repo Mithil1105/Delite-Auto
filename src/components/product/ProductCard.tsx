@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check, Heart, Plus, Star, Video } from "lucide-react";
+import { Heart, Plus, Star, Video } from "lucide-react";
 import type { Product } from "../../data/types";
 import { ProductMedia } from "./ProductMedia";
+import { AddToCartButton } from "./AddToCartButton";
 import { productImages } from "../../lib/productImages";
 import { formatINR } from "../../lib/format";
 import { useReviewStat } from "../../lib/reviews/reviewStats";
@@ -50,15 +50,6 @@ export function ProductCard({ product, className = "", variant = "default", onQu
   const hasRating = rating != null && !!reviewCount;
 
   const imageSrc = product.primaryImage ?? productImages[product.id];
-
-  // Transient "Added to Cart" success state for the default variant's button — CartContext's
-  // `lines` stay the source of truth for the actual cart; this is local, visual-only feedback
-  // (spec: "local visual state is acceptable ONLY for transient feedback"). addToCart is
-  // synchronous and cannot fail today, so the state flips right after the real mutation, never
-  // optimistically before it.
-  const [justAdded, setJustAdded] = useState(false);
-  const addedTimerRef = useRef<number | undefined>(undefined);
-  useEffect(() => () => window.clearTimeout(addedTimerRef.current), []);
 
   if (variant === "cart-recommendation") {
     const requiresSelection = productRequiresSelection(product);
@@ -177,31 +168,13 @@ export function ProductCard({ product, className = "", variant = "default", onQu
             {t("cart.selectOptions")}
           </Link>
         ) : (
-          <button
-            type="button"
-            onClick={() => {
+          <AddToCartButton
+            onAdd={() => {
               addToCart(product);
               onAdd?.();
-              window.clearTimeout(addedTimerRef.current);
-              setJustAdded(true);
-              addedTimerRef.current = window.setTimeout(() => setJustAdded(false), 1500);
             }}
-            className={clsx(
-              "mt-1 !py-2.5 transition-colors duration-200 motion-reduce:transition-none",
-              isList ? "w-full sm:w-auto sm:self-start sm:!px-6" : "w-full",
-              justAdded ? "btn-pill-solid-brand" : "btn-pill-outline"
-            )}
-          >
-            <span aria-live="polite" className="inline-flex items-center gap-1.5">
-              {justAdded ? (
-                <>
-                  <Check className="w-4 h-4" /> {t("home.addedToCart")}
-                </>
-              ) : (
-                t("home.addToCart")
-              )}
-            </span>
-          </button>
+            className={isList ? "w-full sm:w-auto sm:self-start sm:!px-6" : "w-full"}
+          />
         )}
       </div>
     </div>

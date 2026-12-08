@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Navigate } from "react-router-dom";
 import { useCart } from "../context/CartContext";
 import { buildOdooHandoffUrl, HandoffValidationError } from "../lib/odooCheckoutHandoff";
+import { LoaderMark } from "../components/ui/Loader";
 
 /**
  * What used to render the full custom checkout form now hands off to Odoo's native checkout
@@ -49,7 +50,7 @@ export default function CheckoutRedirect() {
         </>
       ) : (
         <>
-          <div className="w-8 h-8 border-[3px] border-steel-200 border-t-ink rounded-full animate-spin" />
+          <LoaderMark className="loader-mark" />
           <h1 className="text-xl font-semibold">Redirecting to secure checkout&hellip;</h1>
         </>
       )}

@@ -1,0 +1,93 @@
+# Loading animations and browser caching
+
+## Metadata
+
+| Field          | Value                                   |
+|----------------|------------------------------------------|
+| Feature name   | Loading animations and browser caching   |
+| File           | `Documentations MD/loading-and-caching.md` |
+| Branch         | main (not committed)                     |
+| Owner          | Claude                                   |
+| Status         | Done (local only)                        |
+| Created        | 2026-12-08                               |
+| Last updated   | 2026-12-08                               |
+
+## Summary
+
+Every network request and page download now shows an animated indicator, repeat visits are served
+from a browser cache, and the storefront downloads each page's code only when it is needed.
+
+## Why
+
+The user reported the site feels slow and shows nothing while it loads. Several guards rendered a
+blank screen, many screens showed plain "Loading…" text, and nothing was cached across visits.
+
+## Scope
+
+Included: storefront, admin and dealer portal loading states; public catalogue/CMS cache; in-memory
+cache for dealer and admin-dealers reads; code splitting; long-term caching of built assets.
+Not included: server-side speed (Edge Function and Odoo response times are unchanged, so a first
+visit still waits on them).
+
+## Implementation notes
+
+- `src/lib/progress.ts` — counts in-flight `fetch` calls (analytics excluded) and `lazyPage` downloads.
+- `src/components/ui/Loader.tsx` — `TopProgressBar`, `Loader`, `PageLoader`.
+- `index.html`, `dealer.html` — branded loading screen shown before any JavaScript has loaded.
+- `SplashLoader` — the same screen while the dealer portal or admin opens (sign-in check, account
+  load); offers Reload after 8 s. The
+  dealer shell keeps its header and menu while a page's code downloads.
+- One animation everywhere: the "D" in a spinning ring (`LoaderMark` in `Loader.tsx`), the same one
+  as the opening screen. `Loader`, `PageLoader` and `PageLoading` (`src/dealer/ui.tsx`) all use it,
+  so use one of these for any page, tab, dialog or panel. No grey placeholder boxes, and only one
+  indicator per loading area. Buttons use `Spinner`, the same ring without the letter.
+- `src/lib/swrCache.ts` — stale-while-revalidate cache in memory and `localStorage`, public data only.
+
+| Data | Used as is | Shown while refreshing, up to |
+|---|---|---|
+| Product lists | 2 min | 30 min |
+| Product detail | 30 s | 10 min |
+| Categories | 10 min | 24 h |
+| Published CMS content, promotions | 30 s | 1 h |
+
+- Inside `/admin`, published CMS content is always read live and the stored copy is dropped.
+- `src/dealer/lib/transport.ts` + `src/dealer/ui.tsx` — read results are kept in memory only. Any
+  other action, or a different signed-in user, empties them. `useApi` shows the kept result at once
+  and refreshes it.
+- `src/App.tsx` — all storefront pages except Home are lazy; Shop, product and Cart are preloaded
+  after 2.5 s.
+- `vite.config.ts` — React and Supabase in their own files. `vercel.json` — `/assets/*` is
+  `immutable` on the main host.
+
+## Interfaces / data
+
+`cached()`, `clearCached()`, `lazyPage()`, `captureReads()`, `readCache`. `localStorage` keys start
+with `delite:cache:v1:`.
+
+## Dependencies
+
+No new packages.
+
+## Testing / verification
+
+- `npx tsc -b` and `npx vite build` pass. `npx vitest run`: only the 3 known failures in
+  `src/lib/odooCheckoutHandoff.test.ts` on the final run.
+- Preview: shop shows the progress bar and skeleton, then products; after a reload products appear
+  with no catalogue request. Admin and dealer sign-in pages render.
+- Initial storefront JavaScript went from about 272 KB to 230 KB gzipped.
+- Not exercised: signed-in admin and dealer screens (needs the user's sign-in).
+
+## Known issues / follow-ups
+
+- A visitor can see a price or stock level up to the ages above after it changes in Odoo. Checkout
+  is priced and checked by the server.
+- After publishing in the admin, other visitors may see the old content once before the new one.
+
+## Revision log
+
+| Date       | Author | Change          |
+|------------|--------|-----------------|
+| 2026-12-08 | Claude | Initial version |
+| 2026-12-08 | Claude | Proper opening screen and shimmer skeletons for admin and dealer portal |
+| 2026-12-08 | Claude | Removed the double loading indicator (spinner plus grey boxes): spinner only. 276 tests and type check pass; signed-in screens not viewed. |
+| 2026-12-08 | Claude | The brand "D" animation replaces every spinner and placeholder in storefront, admin and dealer portal. 276 tests, type check and build pass; signed-in screens not viewed. |

@@ -1,16 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { useDealsCms } from "../hooks/useDealsCms";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Search, ShoppingCart, Menu, X, Heart, User } from "lucide-react";
+import { Search, Menu, X, Heart, User } from "lucide-react";
 import { track } from "../lib/analytics/client";
 import clsx from "clsx";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { AnnouncementBar } from "./AnnouncementBar";
-import { MobileCartAddedIndicator } from "./cart/MobileCartAddedIndicator";
+import { CartButton } from "./cart/CartButton";
 import { MobileNavDrawer } from "./MobileNavDrawer";
-import { useCart, CART_DRAWER_BREAKPOINT } from "../context/CartContext";
+import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
-import { useMediaQuery } from "../hooks/useMediaQuery";
 import { useLang } from "../i18n/LanguageContext";
 import { useSiteChromeCms } from "../hooks/useSiteChromeCms";
 import type { AnnouncementContentOverride } from "./AnnouncementBar";
@@ -53,7 +52,7 @@ export function Header({
   const headerRef = useRef<HTMLElement>(null);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const { cartCount, wishlist, openCartDrawer, recentCartActivity } = useCart();
+  const { wishlist } = useCart();
   const { session, configured: authConfigured } = useAuth();
   const { t } = useLang();
   const navigate = useNavigate();
@@ -61,7 +60,6 @@ export function Header({
   const currentPath = location.pathname + location.search;
   // Tablet/desktop: cart button opens the drawer, stays on the page. Mobile: plain /cart link —
   // see Documentations MD/responsive-cart-drawer.md for why 700px, not Tailwind's `md` (768px).
-  const isDrawerBreakpoint = useMediaQuery(CART_DRAWER_BREAKPOINT);
 
   // Publishes the header's real rendered height as a CSS custom property so Hero.tsx's desktop
   // layout can size itself to exactly `100vh - this`, filling the rest of the screen with no gap
@@ -241,30 +239,12 @@ export function Header({
                 </span>
               )}
             </Link>
-            <Link
-              to="/cart"
-              onClick={(e) => {
-                track("navigation_click", { surface: "nav_cart" });
-                if (isDrawerBreakpoint) {
-                  e.preventDefault();
-                  openCartDrawer();
-                }
-              }}
-              aria-label={t("header.cart")}
-              data-cart-target
+            <CartButton
+              label={t("header.cart")}
+              onClick={() => track("navigation_click", { surface: "nav_cart" })}
               className="relative grid place-items-center w-10 h-10 rounded-full hover:bg-steel-50"
-            >
-              <ShoppingCart
-                key={!isDrawerBreakpoint ? recentCartActivity?.id : undefined}
-                className={clsx("w-5 h-5", !isDrawerBreakpoint && "animate-cartBounce motion-reduce:animate-none")}
-              />
-              {cartCount > 0 && (
-                <span className="absolute top-1 right-1 w-4 h-4 grid place-items-center bg-sale text-white text-[10px] font-semibold rounded-full">
-                  {cartCount}
-                </span>
-              )}
-              <MobileCartAddedIndicator />
-            </Link>
+              badgeClassName="absolute top-1 right-1 w-4 h-4 grid place-items-center bg-sale text-white text-[10px] font-semibold rounded-full"
+            />
             <button
               ref={menuTriggerRef}
               type="button"

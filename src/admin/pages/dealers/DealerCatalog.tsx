@@ -1,12 +1,21 @@
 import { useEffect, useMemo, useState } from "react";
-import { Copy, Eye, FileUp, History, Layers, Plus, Trash2, UploadCloud } from "lucide-react";
+import { Copy, Eye, FileDown, FileUp, History, Plus, Tags, Trash2, UploadCloud, X } from "lucide-react";
 import { rupeesToPaise } from "../../../../supabase/functions/_shared/dealer/pricing";
 import { ApiError } from "../../../dealer/lib/transport";
-import { brandingImageUrl } from "../../../dealer/lib/media";
-import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, inputClass, labelClass, money, PageSkeleton, Spinner, useApi } from "../../../dealer/ui";
-import { adminDealers, type GridRow, type GridState, type ImportRow, type MasterProduct, type TaxBasis } from "./adminDealerApi";
+import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, inputClass, labelClass, money, PageLoading, Spinner, useApi } from "../../../dealer/ui";
+import { adminDealers, type GridRow, type GridState, type ImportRow, type TaxBasis } from "./adminDealerApi";
 import { useDealerDetail } from "./DealerDetail";
 import { adminInput, fromDateInput, Modal, toDateInput } from "./dealerAdminUi";
+import { PickerModal } from "./ProductPicker";
+import { ProductDialog, useProductImages } from "./GridProduct";
+import { Picture } from "./ProductGallery";
+import { PreviewModal } from "./DealerPreview";
+import { PriceInput } from "./PriceInput";
+import { PriceHistory } from "./PriceHistory";
+import { BulkPricingModal } from "./BulkPricing";
+import { MoqField } from "./MoqField";
+import { buildPriceSheet, readPriceSheet } from "./priceSheet";
+import { DealerChoiceList, productCount } from "./DealerChoiceList";
 
 interface Edit {
   price: string;
@@ -42,9 +51,9 @@ export default function DealerCatalog() {
   const [tick, setTick] = useState(0);
   const [edits, setEdits] = useState<Map<number, Edit>>(new Map());
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [modal, setModal] = useState<null | "pick" | "import" | "copy" | "preview" | "adjust" | "remove" | "publish">(null);
+  const [modal, setModal] = useState<null | "pick" | "import" | "copy" | "preview" | "bulk" | "remove" | "publish">(null);
   const [historyFor, setHistoryFor] = useState<GridRow | null>(null);
-  const [tiersFor, setTiersFor] = useState<GridRow | null>(null);
+  const [productFor, setProductFor] = useState<GridRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -54,34 +63,47 @@ export default function DealerCatalog() {
   }, [q]);
   useEffect(() => setPage(1), [filter, debouncedQ]);
 
-  const { data, error, loading, reload } = useApi(() => adminDealers.catalog({ dealerId, filter, q: debouncedQ || undefined, page, pageSize: 50 }), [dealerId, filter, debouncedQ, page, tick]);
+  const query = { dealerId, filter, q: debouncedQ || undefined, page, pageSize: 50 };
+  const deps = [dealerId, filter, debouncedQ, page, tick];
+  // The table comes straight from our database; Odoo's public price and availability fill in afterwards.
+  const { data, error, loading, reload } = useApi(() => adminDealers.catalog({ ...query, live: false }), deps);
+  const live = useApi(() => adminDealers.catalog(query), deps);
   const refresh = () => {
     setTick((t) => t + 1);
     reloadDetail();
   };
   const fail = (err: unknown) => setNotice({ ok: false, text: err instanceof ApiError ? err.message : "Something went wrong" });
 
-  const setEdit = (row: GridRow, next: Edit) =>
+  // An error about the old value must not outlive the correction.
+  const clearError = () => setNotice((n) => (n && !n.ok ? null : n));
+  const setEdit = (row: GridRow, next: Edit) => {
+    clearError();
     setEdits((m) => {
       const copy = new Map(m);
       if (sameEdit(next, baseline(row))) copy.delete(row.variantId);
       else copy.set(row.variantId, next);
       return copy;
     });
+  };
 
-  const rows = data?.rows ?? [];
+  const liveById = new Map((live.data?.rows ?? []).map((r) => [r.variantId, r]));
+  const rows = (data?.rows ?? []).map((r) => {
+    const odoo = liveById.get(r.variantId);
+    return odoo ? { ...r, publicPricePaise: odoo.publicPricePaise, availableInOdoo: odoo.availableInOdoo } : r;
+  });
+  const images = useProductImages(rows.map((r) => r.templateId));
   const draftCount = detail.stats.draftPrices;
 
   const saveDrafts = async () => {
     setBusy(true);
     setNotice(null);
     try {
-      for (const [variantId, e] of edits) {
-        const row = rows.find((r) => r.variantId === variantId);
+      const items = [...edits].map(([variantId, e]) => {
         const rupees = Number(e.price.replace(/,/g, ""));
-        if (!Number.isFinite(rupees) || rupees <= 0) throw new ApiError("VALIDATION", `Enter a valid price for ${row?.name ?? variantId}`);
-        await adminDealers.saveDraft({ dealerId, variantId, pricePaise: rupeesToPaise(rupees), taxBasis: e.basis, startsAt: fromDateInput(e.from), endsAt: fromDateInput(e.to) });
-      }
+        if (!Number.isFinite(rupees) || rupees <= 0) throw new ApiError("VALIDATION", `Enter a valid price for ${rows.find((r) => r.variantId === variantId)?.name ?? variantId}`);
+        return { variantId, pricePaise: rupeesToPaise(rupees), taxBasis: e.basis, startsAt: fromDateInput(e.from), endsAt: fromDateInput(e.to) };
+      });
+      for (let i = 0; i < items.length; i += 50) await adminDealers.saveDrafts(dealerId, items.slice(i, i + 50));
       setNotice({ ok: true, text: `${edits.size} draft price${edits.size === 1 ? "" : "s"} saved. They go live when you publish.` });
       setEdits(new Map());
       refresh();
@@ -109,6 +131,7 @@ export default function DealerCatalog() {
   };
 
   const changeAccess = async (row: GridRow, patch: Record<string, unknown>) => {
+    clearError();
     try {
       await adminDealers.updateAccess({ dealerId, variantId: row.variantId, ...patch });
       refresh();
@@ -156,6 +179,18 @@ export default function DealerCatalog() {
     setNotice({ ok: applied > 0, text: applied > 0 ? `Pasted ${applied} price${applied === 1 ? "" : "s"}. Review them, then Save draft.` : "Nothing valid to paste — copy a column of numbers." });
   };
 
+  /** What a row's price box shows now (unsaved edit, else draft, else live), in paise. */
+  const priceOf = (row: GridRow): number | null => {
+    const rupees = Number((edits.get(row.variantId) ?? baseline(row)).price.replace(/,/g, ""));
+    return Number.isFinite(rupees) && rupees > 0 ? rupeesToPaise(rupees) : null;
+  };
+  const fillPrices = (changes: { row: GridRow; pricePaise: number }[]) => {
+    for (const { row, pricePaise } of changes) setEdit(row, { ...(edits.get(row.variantId) ?? baseline(row)), price: (pricePaise / 100).toFixed(2) });
+    setModal(null);
+    setSelected(new Set());
+    setNotice({ ok: true, text: `${changes.length} new price${changes.length === 1 ? "" : "s"} filled in. Check the Dealer price boxes, then Save draft and Publish.` });
+  };
+
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.variantId));
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.variantId)));
   const toggle = (id: number) => setSelected((s) => {
@@ -169,7 +204,7 @@ export default function DealerCatalog() {
     <div className="pb-24">
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <label className="sr-only" htmlFor="cg-q">Search assigned products</label>
-        <input id="cg-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products or SKU" className={`${adminInput} w-60`} />
+        <input id="cg-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products or SKU" className={`${adminInput} w-52`} />
         <label className="sr-only" htmlFor="cg-f">Filter</label>
         <select id="cg-f" value={filter} onChange={(e) => setFilter(e.target.value)} className={adminInput}>
           <option value="all">All assigned</option>
@@ -179,23 +214,29 @@ export default function DealerCatalog() {
         </select>
         <div className="flex flex-wrap gap-2 ml-auto">
           <button type="button" className={btnPrimary} onClick={() => setModal("pick")}><Plus className="w-4 h-4" aria-hidden /> Add products</button>
+          <button type="button" className={btnOutline} onClick={() => setModal("bulk")}><Tags className="w-4 h-4" aria-hidden /> Bulk pricing</button>
           <button type="button" className={btnOutline} onClick={() => setModal("import")}><FileUp className="w-4 h-4" aria-hidden /> Import CSV</button>
-          <button type="button" className={btnOutline} onClick={() => setModal("copy")}><Copy className="w-4 h-4" aria-hidden /> Copy from dealer</button>
           <button type="button" className={btnOutline} onClick={() => setModal("preview")}><Eye className="w-4 h-4" aria-hidden /> Preview as dealer</button>
+          <button type="button" className={`${btnOutline} !px-3`} onClick={() => setModal("copy")} title="Copy products and prices from another dealer" aria-label="Copy from dealer"><Copy className="w-4 h-4" aria-hidden /> Copy</button>
         </div>
       </div>
 
       {selected.size > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-2 bg-steel-50 border border-line rounded-lg px-3 py-2 text-[13px]">
           <strong>{selected.size} selected</strong>
-          <button type="button" className={btnOutline} onClick={() => setModal("adjust")}>Adjust prices by %</button>
+          <button type="button" className={btnOutline} onClick={() => setModal("bulk")}>Bulk pricing</button>
           <button type="button" className={btnOutline} onClick={discardSelected}>Discard drafts</button>
           <button type="button" className={btnDanger} onClick={() => setModal("remove")}><Trash2 className="w-4 h-4" aria-hidden /> Remove from dealer</button>
         </div>
       )}
-      {notice && <p role={notice.ok ? "status" : "alert"} className={`mb-3 text-[13px] rounded px-3 py-2 border ${notice.ok ? "text-emerald-800 bg-emerald-50 border-emerald-200" : "text-sale bg-sale/5 border-sale/30"}`}>{notice.text}</p>}
+      {notice && (
+        <div role={notice.ok ? "status" : "alert"} className={`mb-3 flex items-start gap-3 text-[13px] rounded px-3 py-2 border ${notice.ok ? "text-emerald-800 bg-emerald-50 border-emerald-200" : "text-sale bg-sale/5 border-sale/30"}`}>
+          <span className="flex-1">{notice.text}</span>
+          <button type="button" onClick={() => setNotice(null)} aria-label="Dismiss message" className="shrink-0 rounded p-0.5 hover:bg-black/5"><X className="w-4 h-4" aria-hidden /></button>
+        </div>
+      )}
 
-      {loading && !data && <PageSkeleton rows={4} />}
+      {loading && !data && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && rows.length === 0 && (
         filter === "all" && !debouncedQ ? (
@@ -204,19 +245,24 @@ export default function DealerCatalog() {
       )}
       {data && rows.length > 0 && (
         <>
-          <div className="bg-white border border-line rounded-lg overflow-x-auto">
-            <table className="w-full text-[12.5px]">
-              <thead className="text-left text-[11px] uppercase tracking-wide text-steel-500 border-b border-line">
+          {/* Related fields are stacked in one column so the table always fits; below 1480px each row becomes a card. */}
+          <ul className="flex flex-wrap gap-x-6 gap-y-1 mb-2 text-[12px] text-steel-500">
+            <li className="flex items-center gap-1.5"><History className="w-3.5 h-3.5 shrink-0" aria-hidden /><span><strong className="text-ink">Price history</strong> — every earlier price, and restore any of them.</span></li>
+          </ul>
+          <label className="min-[1480px]:hidden flex items-center gap-2 mb-2 text-[12.5px]"><input type="checkbox" checked={allSelected} onChange={toggleAll} /> Select all</label>
+          <div className="bg-white border border-line rounded-lg">
+            <table className="w-full text-[12.5px] max-[1479px]:block">
+              <thead className="max-[1479px]:hidden text-left text-[11px] uppercase tracking-wide text-steel-500 border-b border-line">
                 <tr>
-                  <th className="p-2.5 w-8"><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Select all" /></th>
-                  <th className="p-2.5 font-medium">Product / Variant</th><th className="p-2.5 font-medium text-right">Public ref.</th>
-                  <th className="p-2.5 font-medium">Dealer price (₹)</th><th className="p-2.5 font-medium">Tax basis</th><th className="p-2.5 font-medium">From</th><th className="p-2.5 font-medium">Until</th>
-                  <th className="p-2.5 font-medium">MOQ</th><th className="p-2.5 font-medium">Pack</th><th className="p-2.5 font-medium">Visible</th><th className="p-2.5 font-medium">Status</th><th className="p-2.5" />
+                  <th className="p-2 w-8"><input type="checkbox" checked={allSelected} onChange={toggleAll} aria-label="Select all" /></th>
+                  <th className="p-2 font-medium w-full">Product / Variant</th><th className="p-2 font-medium text-right whitespace-nowrap">Public ref.</th>
+                  <th className="p-2 font-medium whitespace-nowrap">Dealer price (₹)</th><th className="p-2 font-medium">Valid</th>
+                  <th className="p-2 font-medium">MOQ</th><th className="p-2 font-medium">Status</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody className="divide-y divide-line max-[1479px]:block">
                 {rows.map((row, index) => (
-                  <GridLine key={row.variantId} row={row} onPaste={(text) => pastePrices(index, text)} onTiers={() => setTiersFor(row)} edit={edits.get(row.variantId)} selected={selected.has(row.variantId)} onSelect={() => toggle(row.variantId)} onEdit={(e) => setEdit(row, e)} onAccess={(patch) => changeAccess(row, patch)} onHistory={() => setHistoryFor(row)} />
+                  <GridLine key={row.variantId} row={row} image={images.get(row.templateId) ?? null} onOpen={() => setProductFor(row)} onPaste={(text) => pastePrices(index, text)} edit={edits.get(row.variantId)} selected={selected.has(row.variantId)} onSelect={() => toggle(row.variantId)} onEdit={(e) => setEdit(row, e)} onAccess={(patch) => changeAccess(row, patch)} onHistory={() => setHistoryFor(row)} />
                 ))}
               </tbody>
             </table>
@@ -244,8 +290,8 @@ export default function DealerCatalog() {
       {modal === "pick" && <PickerModal dealerId={dealerId} onClose={() => setModal(null)} onDone={(n) => { setModal(null); setNotice({ ok: true, text: `${n} product${n === 1 ? "" : "s"} assigned. Set a price for each, then publish.` }); refresh(); }} />}
       {modal === "import" && <ImportModal dealerId={dealerId} onClose={() => setModal(null)} onDone={(text) => { setModal(null); setNotice({ ok: true, text }); refresh(); }} />}
       {modal === "copy" && <CopyModal dealerId={dealerId} onClose={() => setModal(null)} onDone={(text) => { setModal(null); setNotice({ ok: true, text }); refresh(); }} />}
-      {modal === "preview" && <PreviewModal dealerId={dealerId} onClose={() => setModal(null)} />}
-      {modal === "adjust" && <AdjustModal dealerId={dealerId} variantIds={[...selected]} onClose={() => setModal(null)} onDone={(text) => { setModal(null); setSelected(new Set()); setNotice({ ok: true, text }); refresh(); }} />}
+      {modal === "preview" && <PreviewModal dealerId={dealerId} email={detail.dealer.contact_email} onClose={() => setModal(null)} />}
+      {modal === "bulk" && <BulkPricingModal dealerId={dealerId} initial={[...selected]} priceOf={priceOf} onClose={() => setModal(null)} onApply={fillPrices} />}
       {modal === "remove" && (
         <Modal title="Remove from this dealer?" onClose={() => setModal(null)}>
           <p className="text-[13.5px] mb-4">{selected.size} product{selected.size === 1 ? "" : "s"} will disappear from {detail.dealer.display_name}'s catalogue and any carts immediately. Published price history is kept.</p>
@@ -258,101 +304,50 @@ export default function DealerCatalog() {
           <div className="flex justify-end gap-2"><button type="button" className={btnOutline} onClick={() => setModal(null)}>Cancel</button><button type="button" className={btnPrimary} disabled={busy} onClick={publish}>{busy && <Spinner />} Publish</button></div>
         </Modal>
       )}
-      {tiersFor && <TiersModal dealerId={dealerId} row={tiersFor} onClose={() => setTiersFor(null)} onChanged={(text) => { setTiersFor(null); if (text) setNotice({ ok: true, text }); refresh(); }} />}
+      {productFor && <ProductDialog row={productFor} image={images.get(productFor.templateId) ?? null} onClose={() => setProductFor(null)} />}
       {historyFor && <HistoryModal dealerId={dealerId} row={historyFor} onClose={() => setHistoryFor(null)} onRestored={() => { setHistoryFor(null); setNotice({ ok: true, text: "Previous price restored as a new, audited price." }); refresh(); }} />}
     </div>
   );
 }
 
-function GridLine({ row, edit, selected, onSelect, onEdit, onAccess, onHistory, onPaste, onTiers }: { onPaste: (text: string) => void; onTiers: () => void; row: GridRow; edit: Edit | undefined; selected: boolean; onSelect: () => void; onEdit: (e: Edit) => void; onAccess: (patch: Record<string, unknown>) => void; onHistory: () => void }) {
+const toolButton = "inline-flex items-center gap-1.5 h-9 px-2 border border-line rounded-md bg-white text-[12px] font-medium whitespace-nowrap hover:border-ink hover:bg-steel-50";
+
+function GridLine({ row, image, onOpen, edit, selected, onSelect, onEdit, onAccess, onHistory, onPaste }: { image: string | null; onOpen: () => void; onPaste: (text: string) => void; row: GridRow; edit: Edit | undefined; selected: boolean; onSelect: () => void; onEdit: (e: Edit) => void; onAccess: (patch: Record<string, unknown>) => void; onHistory: () => void }) {
   const current = edit ?? baseline(row);
-  const [moq, setMoq] = useState(String(row.minQty));
-  const [pack, setPack] = useState(String(row.qtyMultiple));
-  useEffect(() => { setMoq(String(row.minQty)); setPack(String(row.qtyMultiple)); }, [row.minQty, row.qtyMultiple]);
   const badge = STATE_BADGE[row.state];
-  const commit = (key: "minQty" | "qtyMultiple", value: string, original: number) => {
-    const n = Number(value);
-    if (Number.isInteger(n) && n >= 1 && n !== original) onAccess({ [key]: n });
-    else { setMoq(String(row.minQty)); setPack(String(row.qtyMultiple)); }
-  };
   return (
-    <tr className={`${edit ? "bg-amber-50/50" : ""} ${row.isVisible ? "" : "opacity-60"}`}>
-      <td className="p-2.5"><input type="checkbox" checked={selected} onChange={onSelect} aria-label={`Select ${row.name}`} /></td>
-      <td className="p-2.5 max-w-[240px]"><div className="font-medium leading-snug">{row.name}</div><div className="text-[11px] text-steel-500">{row.sku ? `SKU ${row.sku}` : `#${row.variantId}`}{row.availableInOdoo === false && <span className="text-sale"> · unavailable in Odoo</span>}</div></td>
-      <td className="p-2.5 text-right price text-steel-700">{row.publicPricePaise !== null ? money(row.publicPricePaise) : "—"}</td>
-      <td className="p-2.5">
+    <tr className={`max-[1479px]:flex max-[1479px]:flex-wrap max-[1479px]:items-start max-[1479px]:gap-x-5 max-[1479px]:gap-y-3 max-[1479px]:p-3 ${edit ? "bg-amber-50/50" : ""} ${row.isVisible ? "" : "opacity-60"}`}>
+      <td className="min-[1480px]:p-2"><input type="checkbox" checked={selected} onChange={onSelect} aria-label={`Select ${row.name}`} /></td>
+      <td className="min-[1480px]:p-2 min-[1480px]:w-full min-[1480px]:max-w-0 max-[1479px]:basis-[calc(100%-3rem)]">
+        <div className="flex items-start gap-2.5">
+          <button type="button" onClick={onOpen} aria-label={`View ${row.name}`} className="shrink-0 rounded border border-line overflow-hidden hover:border-ink"><Picture key={image} src={image} className="w-14 h-14" /></button>
+          <div className="min-w-0 flex-1"><button type="button" onClick={onOpen} title={row.name} className="block max-w-full text-left font-medium leading-snug hover:underline sm:truncate">{row.name}</button><div className="text-[11px] text-steel-500">{row.sku ? `SKU ${row.sku}` : `#${row.variantId}`}{row.availableInOdoo === false && <span className="text-sale"> · unavailable in Odoo</span>}</div></div>
+        </div>
+      </td>
+      <td className="min-[1480px]:p-2 min-[1480px]:text-right price text-steel-700 whitespace-nowrap"><span className="min-[1480px]:hidden block text-[11px] text-steel-500">Public ref.</span>{row.publicPricePaise !== null ? money(row.publicPricePaise) : "—"}</td>
+      <td className="min-[1480px]:p-2">
         <label className="sr-only" htmlFor={`price-${row.variantId}`}>Dealer price for {row.name}</label>
-        <input id={`price-${row.variantId}`} value={current.price} inputMode="decimal" placeholder="Not set" onChange={(e) => onEdit({ ...current, price: e.target.value })} onPaste={(e) => { const t = e.clipboardData.getData("text"); if (/[\r\n]\s*\S/.test(t.trim() ? t : "") ) { e.preventDefault(); onPaste(t); } }} className={`${adminInput} w-28 text-right price`} />
+        <span className="min-[1480px]:hidden block text-[11px] text-steel-500">Dealer price (₹)</span>
+        <PriceInput id={`price-${row.variantId}`} value={current.price} placeholder="Not set" onChange={(price) => onEdit({ ...current, price })} onPaste={(e) => { const t = e.clipboardData.getData("text"); if (/[\r\n]\s*\S/.test(t.trim() ? t : "") ) { e.preventDefault(); onPaste(t); } }} className={`${adminInput} !w-[7.5rem] block text-right price`} />
+        <label className="sr-only" htmlFor={`basis-${row.variantId}`}>Tax basis</label>
+        <select id={`basis-${row.variantId}`} value={current.basis} onChange={(e) => onEdit({ ...current, basis: e.target.value as TaxBasis })} className={`${adminInput} !w-[7.5rem] block mt-1`}><option value="exclusive">excl. tax</option><option value="inclusive">incl. tax</option></select>
         {row.draftPrice && row.activePrice && !edit && <div className="text-[11px] text-steel-500 mt-0.5">live {money(row.activePrice.pricePaise)}</div>}
       </td>
-      <td className="p-2.5">
-        <label className="sr-only" htmlFor={`basis-${row.variantId}`}>Tax basis</label>
-        <select id={`basis-${row.variantId}`} value={current.basis} onChange={(e) => onEdit({ ...current, basis: e.target.value as TaxBasis })} className={`${adminInput} w-24`}><option value="exclusive">excl. tax</option><option value="inclusive">incl. tax</option></select>
+      <td className="min-[1480px]:p-2">
+        <label className="flex items-center gap-1.5"><span className="w-8 shrink-0 text-[11px] text-steel-500">From</span><input type="date" aria-label={`Valid from, ${row.name}`} value={current.from} onChange={(e) => onEdit({ ...current, from: e.target.value })} className={`${adminInput} !w-36`} /></label>
+        <label className="flex items-center gap-1.5 mt-1"><span className="w-8 shrink-0 text-[11px] text-steel-500">Until</span><input type="date" aria-label={`Valid until, ${row.name}`} value={current.to} onChange={(e) => onEdit({ ...current, to: e.target.value })} className={`${adminInput} !w-36`} /></label>
       </td>
-      <td className="p-2.5"><label className="sr-only" htmlFor={`from-${row.variantId}`}>Valid from</label><input id={`from-${row.variantId}`} type="date" value={current.from} onChange={(e) => onEdit({ ...current, from: e.target.value })} className={`${adminInput} w-32`} /></td>
-      <td className="p-2.5"><label className="sr-only" htmlFor={`to-${row.variantId}`}>Valid until</label><input id={`to-${row.variantId}`} type="date" value={current.to} onChange={(e) => onEdit({ ...current, to: e.target.value })} className={`${adminInput} w-32`} /></td>
-      <td className="p-2.5"><label className="sr-only" htmlFor={`moq-${row.variantId}`}>Minimum quantity</label><input id={`moq-${row.variantId}`} value={moq} inputMode="numeric" onChange={(e) => setMoq(e.target.value)} onBlur={() => commit("minQty", moq, row.minQty)} className={`${adminInput} w-14 text-right`} /></td>
-      <td className="p-2.5"><label className="sr-only" htmlFor={`pack-${row.variantId}`}>Quantity multiple</label><input id={`pack-${row.variantId}`} value={pack} inputMode="numeric" onChange={(e) => setPack(e.target.value)} onBlur={() => commit("qtyMultiple", pack, row.qtyMultiple)} className={`${adminInput} w-14 text-right`} /></td>
-      <td className="p-2.5"><label className="inline-flex items-center gap-1.5"><input type="checkbox" checked={row.isVisible} onChange={(e) => onAccess({ isVisible: e.target.checked })} /><span className="sr-only">Visible to dealer</span></label></td>
-      <td className="p-2.5"><span className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${badge.cls}`}>{badge.label}</span></td>
-      <td className="p-2.5 whitespace-nowrap"><button type="button" onClick={onTiers} className="p-1.5 text-steel-500 hover:text-ink relative" aria-label={`Volume pricing for ${row.name}`}><Layers className="w-4 h-4" />{row.tiers.some((t) => t.minQty > 1) && <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-gold" aria-hidden />}</button><button type="button" onClick={onHistory} className="p-1.5 text-steel-500 hover:text-ink" aria-label={`Price history for ${row.name}`}><History className="w-4 h-4" /></button></td>
+      <td className="min-[1480px]:p-2">
+        <MoqField name={row.name} minQty={row.minQty} onSave={onAccess} />
+      </td>
+      <td className="min-[1480px]:p-2">
+        <span className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${badge.cls}`}>{badge.label}</span>
+        <label className="flex items-center gap-1.5 mt-1.5 text-[11.5px] text-steel-700"><input type="checkbox" checked={row.isVisible} onChange={(e) => onAccess({ isVisible: e.target.checked })} /> Visible</label>
+        <button type="button" onClick={onHistory} title="See earlier prices and restore one" aria-label={`Price history for ${row.name}`} className={`${toolButton} mt-1.5`}>
+          <History className="w-4 h-4 shrink-0 text-steel-500" aria-hidden /> Price history
+        </button>
+      </td>
     </tr>
-  );
-}
-
-function TiersModal({ dealerId, row, onClose, onChanged }: { dealerId: string; row: GridRow; onClose: () => void; onChanged: (text: string) => void }) {
-  const tiers = row.tiers.filter((t) => t.minQty > 1).sort((a, b) => a.minQty - b.minQty);
-  const [qty, setQty] = useState("");
-  const [price, setPrice] = useState("");
-  const [basis, setBasis] = useState<TaxBasis>(row.draftPrice?.taxBasis ?? row.activePrice?.taxBasis ?? "exclusive");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-
-  const run = async (fn: () => Promise<string | void>, done: string) => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const msg = await fn();
-      onChanged(msg || done);
-    } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "Something went wrong");
-      setBusy(false);
-    }
-  };
-  const add = () => {
-    const n = Number(qty);
-    const rupees = Number(price.replace(/,/g, ""));
-    if (!Number.isInteger(n) || n < 2) return setErr("Quantity must be a whole number of 2 or more.");
-    if (!Number.isFinite(rupees) || rupees <= 0) return setErr("Enter a valid unit price.");
-    void run(() => adminDealers.saveDraft({ dealerId, variantId: row.variantId, pricePaise: rupeesToPaise(rupees), taxBasis: basis, minQuantity: n }).then(() => undefined), `Volume price saved as a draft for ${row.name}. Publish to make it live.`);
-  };
-
-  return (
-    <Modal title={`Volume pricing — ${row.name}`} onClose={onClose} wide>
-      <p className="text-[13px] text-steel-500 mb-4">Set a lower unit price once the dealer orders at least a given quantity. The base price above applies below the first tier. Tier prices go live when you publish.</p>
-      {tiers.length === 0 ? <p className="text-[13px] mb-4">No volume tiers yet.</p> : (
-        <table className="w-full text-[13px] mb-4 border border-line rounded-lg">
-          <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line"><tr><th className="p-2 font-medium">From qty</th><th className="p-2 font-medium text-right">Unit price</th><th className="p-2 font-medium">Status</th><th className="p-2" /></tr></thead>
-          <tbody className="divide-y divide-line">
-            {tiers.map((t) => (
-              <tr key={t.id}><td className="p-2">{t.minQty}+</td><td className="p-2 text-right price">{money(t.pricePaise)} <span className="text-[11px] text-steel-500 font-sans">{t.taxBasis === "inclusive" ? "incl." : "excl."} tax</span></td><td className="p-2 capitalize">{t.status}</td>
-                <td className="p-2 text-right"><button type="button" className="underline text-sale text-[12.5px]" disabled={busy} onClick={() => run(() => adminDealers.removeTier(dealerId, t.id).then(() => undefined), "Volume price removed.")}>Remove</button></td></tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      <div className="grid sm:grid-cols-4 gap-3 items-end">
-        <div><label className={labelClass} htmlFor="tier-qty">From quantity</label><input id="tier-qty" inputMode="numeric" className={inputClass} value={qty} onChange={(e) => setQty(e.target.value)} placeholder="e.g. 10" /></div>
-        <div><label className={labelClass} htmlFor="tier-price">Unit price (₹)</label><input id="tier-price" inputMode="decimal" className={inputClass} value={price} onChange={(e) => setPrice(e.target.value)} /></div>
-        <div><label className={labelClass} htmlFor="tier-basis">Tax</label><select id="tier-basis" className={adminInput} value={basis} onChange={(e) => setBasis(e.target.value as TaxBasis)}><option value="exclusive">excl. tax</option><option value="inclusive">incl. tax</option></select></div>
-        <button type="button" className={btnPrimary} disabled={busy} onClick={add}>{busy && <Spinner />} Add tier</button>
-      </div>
-      {err && <p role="alert" className="mt-3 text-[13px] text-sale">{err}</p>}
-      <div className="mt-6 pt-4 border-t border-line">
-        <p className="text-[13px] text-steel-500 mb-2">Other sizes or colours of this product can start from this variant's price.</p>
-        <button type="button" className={btnOutline} disabled={busy} onClick={() => run(() => adminDealers.applyToVariants(dealerId, row.variantId).then((r) => `Copied this price to ${r.drafted} other variant${r.drafted === 1 ? "" : "s"} as drafts.`), "")}>Apply this price to all variants of the product</button>
-      </div>
-    </Modal>
   );
 }
 
@@ -360,75 +355,21 @@ function TiersModal({ dealerId, row, onClose, onChanged }: { dealerId: string; r
 // Modals
 // -------------------------------------------------------------------------------------------------
 
-function PickerModal({ dealerId, onClose, onDone }: { dealerId: string; onClose: () => void; onDone: (n: number) => void }) {
-  const [q, setQ] = useState("");
-  const [dq, setDq] = useState("");
-  const [page, setPage] = useState(1);
-  const [picked, setPicked] = useState<Set<number>>(new Set());
-  const [unassignedOnly, setUnassignedOnly] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    const t = setTimeout(() => { setDq(q); setPage(1); }, 250);
-    return () => clearTimeout(t);
-  }, [q]);
-  const { data, error, loading, reload } = useApi(() => adminDealers.searchMaster({ dealerId, q: dq || undefined, page, unassignedOnly }), [dealerId, dq, page, unassignedOnly]);
-  const toggle = (id: number) => setPicked((s) => {
-    const n = new Set(s);
-    if (n.has(id)) n.delete(id);
-    else n.add(id);
-    return n;
-  });
-  const assign = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const res = await adminDealers.assign(dealerId, [...picked]);
-      onDone(res.assigned);
-    } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "Couldn't assign");
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal title="Add products to this dealer" onClose={onClose} wide>
-      <div className="space-y-3">
-        <div><label className={labelClass} htmlFor="pk-q">Search the master catalogue</label><input id="pk-q" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Name or SKU" className={inputClass} /></div>
-        <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={unassignedOnly} onChange={(e) => { setUnassignedOnly(e.target.checked); setPage(1); }} /> Only products not assigned to any dealer yet</label>
-        {loading && <PageSkeleton rows={2} />}
-        {error && <ErrorState error={error} onRetry={reload} />}
-        {data && data.items.length === 0 && <p className="text-[13px] text-steel-500">No published products match.</p>}
-        {data && (
-          <ul className="divide-y divide-line border border-line rounded-lg max-h-[46vh] overflow-y-auto">
-            {data.items.map((p: MasterProduct) => (
-              <li key={p.templateId} className="p-3">
-                <div className="text-[13.5px] font-medium">{p.name}</div>
-                <div className="mt-1.5 space-y-1">
-                  {p.variants.map((v) => (
-                    <label key={v.variantId} className={`flex items-center gap-2 text-[12.5px] ${v.assigned ? "opacity-50" : ""}`}>
-                      <input type="checkbox" disabled={v.assigned || !v.purchasable} checked={picked.has(v.variantId)} onChange={() => toggle(v.variantId)} />
-                      <span>{v.attributes.length ? v.attributes.map((a) => a.value).join(", ") : "Standard"}{v.sku ? ` · ${v.sku}` : ""}</span>
-                      <span className="text-steel-500">public {money(v.publicPricePaise)}</span>
-                      {v.assigned && <span className="text-emerald-700">already assigned</span>}
-                      {!v.purchasable && <span className="text-sale">unavailable</span>}
-                    </label>
-                  ))}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-        {data && data.totalPages > 1 && (
-          <div className="flex justify-between text-[12.5px]"><span className="text-steel-500">Page {page} of {data.totalPages}</span><span className="flex gap-2"><button type="button" className={btnOutline} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button><button type="button" className={btnOutline} disabled={page >= data.totalPages} onClick={() => setPage((p) => p + 1)}>Next</button></span></div>
-        )}
-        {err && <p role="alert" className="text-[13px] text-sale">{err}</p>}
-        <div className="flex justify-end gap-2 pt-2"><button type="button" className={btnOutline} onClick={onClose}>Cancel</button><button type="button" className={btnPrimary} disabled={picked.size === 0 || busy} onClick={assign}>{busy && <Spinner />} Assign {picked.size || ""} selected</button></div>
-      </div>
-    </Modal>
-  );
-}
+const CSV_EXAMPLE = "sku,price,tax,moq,start,end,note\nMAT-BAL-BLK,3800,exclusive,1,,,Diwali deal\n";
 
-const CSV_TEMPLATE = "sku,price,tax,moq,multiple,start,end,note\nMAT-BAL-BLK,3800,exclusive,1,1,,,Diwali deal\n";
+/** Every product of this dealer, as an Excel file with the price grid's columns. */
+async function downloadPriceTemplate(dealerId: string) {
+  const rows: GridRow[] = [];
+  for (let page = 1, pages = 1; page <= pages; page++) {
+    const res = await adminDealers.catalog({ dealerId, page, pageSize: 200 });
+    rows.push(...res.rows);
+    pages = res.totalPages;
+  }
+  const url = URL.createObjectURL(new Blob([buildPriceSheet(rows) as BlobPart], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+  const link = Object.assign(document.createElement("a"), { href: url, download: "dealer-prices-template.xlsx" });
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
 
 function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose: () => void; onDone: (text: string) => void }) {
   const [csv, setCsv] = useState("");
@@ -437,6 +378,19 @@ function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose:
   const [skipInvalid, setSkipInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [preparing, setPreparing] = useState(false);
+
+  const download = async () => {
+    setPreparing(true);
+    setErr(null);
+    try {
+      await downloadPriceTemplate(dealerId);
+    } catch (e) {
+      setErr(e instanceof ApiError ? e.message : "Couldn't prepare the template");
+    } finally {
+      setPreparing(false);
+    }
+  };
 
   const preview = async () => {
     setBusy(true);
@@ -457,7 +411,7 @@ function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose:
     setErr(null);
     try {
       const res = await adminDealers.importCommit(dealerId, csv, skipInvalid);
-      onDone(`Imported: ${res.drafted} draft price${res.drafted === 1 ? "" : "s"}, ${res.assigned} newly assigned${res.skipped ? `, ${res.skipped} row${res.skipped === 1 ? "" : "s"} skipped` : ""}. Review, then publish.`);
+      onDone(`Imported: ${res.drafted} draft price${res.drafted === 1 ? "" : "s"}, ${res.assigned} newly assigned${res.updated ? `, ${res.updated} MOQ/visibility change${res.updated === 1 ? "" : "s"} (live now)` : ""}${res.skipped ? `, ${res.skipped} row${res.skipped === 1 ? "" : "s"} skipped` : ""}. Review, then publish.`);
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Import failed");
       setBusy(false);
@@ -465,33 +419,43 @@ function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose:
   };
   const onFile = async (f: File | undefined) => {
     if (!f) return;
-    if (f.size > 1_000_000) return setErr("File is too large (limit 1 MB)");
-    setCsv(await f.text());
+    setErr(null);
     setRows(null);
+    const excel = /\.xlsx$/i.test(f.name);
+    if (f.size > (excel ? 5_000_000 : 1_000_000)) return setErr(`File is too large (limit ${excel ? 5 : 1} MB)`);
+    try {
+      setCsv(excel ? await readPriceSheet(await f.arrayBuffer()) : await f.text());
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Couldn't read the file");
+    }
   };
   const errorCount = rows?.filter((r) => r.status === "error").length ?? 0;
-  const okCount = (rows?.length ?? 0) - errorCount;
+  // Rows that still say what the grid says are counted, not listed or imported.
+  const unchanged = rows?.filter((r) => r.status !== "error" && r.action === "unchanged").length ?? 0;
+  const okCount = (rows?.length ?? 0) - errorCount - unchanged;
+  const listed = rows?.filter((r) => r.action !== "unchanged" || r.status === "error") ?? [];
   return (
-    <Modal title="Import prices from CSV" onClose={onClose} wide>
+    <Modal title="Import prices" onClose={onClose} wide>
       <div className="space-y-3">
-        <p className="text-[12.5px] text-steel-500">Columns: <code>sku</code>, <code>price</code> (₹), optional <code>tax</code> (exclusive/inclusive), <code>moq</code>, <code>multiple</code>, <code>start</code>, <code>end</code>, <code>note</code>. Imported rows become <strong>drafts</strong>; nothing is live until you publish. <a className="underline" download="dealer-prices-template.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(CSV_TEMPLATE)}`}>Download template</a></p>
-        <div className="flex items-center gap-3"><label className={`${btnOutline} cursor-pointer`}><UploadCloud className="w-4 h-4" aria-hidden /> Choose file<input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} /></label><span className="text-[12.5px] text-steel-500">or paste from a spreadsheet below</span></div>
+        <p className="text-[12.5px] text-steel-500">Download the Excel template (your products, with the price list's columns), change what you need, save, and choose the file here. Prices and dates become <strong>drafts</strong> until you publish; MOQ applies as soon as you import.</p>
+        <button type="button" className={btnOutline} disabled={preparing} onClick={download}>{preparing ? <Spinner /> : <FileDown className="w-4 h-4" aria-hidden />} Download template</button>
+        <div className="flex items-center gap-3"><label className={`${btnOutline} cursor-pointer`}><UploadCloud className="w-4 h-4" aria-hidden /> Choose file<input type="file" accept=".xlsx,.csv,text/csv" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} /></label><span className="text-[12.5px] text-steel-500">Excel or CSV, or paste rows below</span></div>
         <label className="sr-only" htmlFor="csv-text">CSV contents</label>
-        <textarea id="csv-text" value={csv} onChange={(e) => { setCsv(e.target.value); setRows(null); }} rows={6} className={`${inputClass} h-auto py-2 font-mono text-[12px]`} placeholder={CSV_TEMPLATE} />
+        <textarea id="csv-text" value={csv} onChange={(e) => { setCsv(e.target.value); setRows(null); }} rows={6} className={`${inputClass} h-auto py-2 font-mono text-[12px]`} placeholder={CSV_EXAMPLE} />
         <button type="button" className={btnOutline} disabled={!csv.trim() || busy} onClick={preview}>{busy && !rows && <Spinner />} Preview import</button>
         {fatal && <p role="alert" className="text-[13px] text-sale">{fatal}</p>}
         {rows && !fatal && (
           <>
-            <p className="text-[13px]"><strong className="text-emerald-700">{okCount} valid</strong>{errorCount > 0 && <> · <strong className="text-sale">{errorCount} with errors</strong></>}</p>
+            <p className="text-[13px]"><strong className="text-emerald-700">{okCount} to import</strong>{unchanged > 0 && <span className="text-steel-500"> · {unchanged} unchanged</span>}{errorCount > 0 && <> · <strong className="text-sale">{errorCount} with errors</strong></>}</p>
             <div className="border border-line rounded-lg max-h-[34vh] overflow-auto">
               <table className="w-full text-[12px]">
-                <thead className="text-left text-[11px] uppercase tracking-wide text-steel-500 border-b border-line sticky top-0 bg-white"><tr><th className="p-2 font-medium">Line</th><th className="p-2 font-medium">SKU</th><th className="p-2 font-medium">Product</th><th className="p-2 font-medium text-right">Current</th><th className="p-2 font-medium text-right">New</th><th className="p-2 font-medium">Result</th></tr></thead>
+                <thead className="text-left text-[11px] uppercase tracking-wide text-steel-500 border-b border-line sticky top-0 bg-white"><tr><th className="p-2 font-medium">Line</th><th className="p-2 font-medium">SKU / ID</th><th className="p-2 font-medium">Product</th><th className="p-2 font-medium text-right">Current</th><th className="p-2 font-medium text-right">New</th><th className="p-2 font-medium">Result</th></tr></thead>
                 <tbody className="divide-y divide-line">
-                  {rows.map((r) => (
+                  {listed.map((r) => (
                     <tr key={r.line} className={r.status === "error" ? "bg-sale/5" : ""}>
-                      <td className="p-2">{r.line}</td><td className="p-2 font-mono">{r.sku}</td><td className="p-2">{r.productName ?? "—"}</td>
+                      <td className="p-2">{r.line}</td><td className="p-2 font-mono">{r.sku || (r.variantId ? `#${r.variantId}` : "")}</td><td className="p-2">{r.productName ?? "—"}</td>
                       <td className="p-2 text-right price">{r.currentPricePaise !== null ? money(r.currentPricePaise) : "—"}</td><td className="p-2 text-right price">{r.newPricePaise !== null ? money(r.newPricePaise) : "—"}</td>
-                      <td className="p-2">{r.status === "error" ? <span className="text-sale">{r.errors.join("; ")}</span> : <span className="capitalize text-emerald-700">{r.action}{!r.assigned ? " + assign" : ""}</span>}</td>
+                      <td className="p-2">{r.status === "error" ? <span className="text-sale">{r.errors.join("; ")}</span> : <span className="text-emerald-700"><span className="capitalize">{r.action}</span>{r.changes?.length ? `: ${r.changes.join(", ")}` : ""}{!r.assigned ? " + assign" : ""}</span>}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -514,6 +478,7 @@ function CopyModal({ dealerId, onClose, onDone }: { dealerId: string; onClose: (
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const others = useMemo(() => (data?.rows ?? []).filter((d) => d.id !== dealerId && d.assignedCount > 0), [data, dealerId]);
+  const chosen = others.find((d) => d.id === from);
   const go = async () => {
     setBusy(true);
     setErr(null);
@@ -529,73 +494,17 @@ function CopyModal({ dealerId, onClose, onDone }: { dealerId: string; onClose: (
     <Modal title="Copy terms from another dealer" onClose={onClose}>
       <div className="space-y-3">
         {error && <p role="alert" className="text-sale text-[13px]">{error.message}</p>}
-        <div><label className={labelClass} htmlFor="cp-from">Copy from</label><select id="cp-from" className={inputClass} value={from} onChange={(e) => setFrom(e.target.value)}><option value="">Choose a dealer…</option>{others.map((d) => <option key={d.id} value={d.id}>{d.displayName} ({d.assignedCount} products)</option>)}</select></div>
+        <div>
+          <p className={labelClass}>Copy from</p>
+          {!data && !error && <PageLoading />}
+          {data && others.length === 0 && <p className="text-[13px] text-steel-500">No other dealer has products to copy yet.</p>}
+          {others.length > 0 && <DealerChoiceList dealers={others} value={from} onChange={setFrom} />}
+        </div>
         <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={withPrices} onChange={(e) => setWithPrices(e.target.checked)} /> Also copy their current prices (as drafts)</label>
         <p className="text-[12.5px] text-steel-500">Only products this dealer doesn't already have are added; existing assignments and prices are untouched.</p>
         {err && <p role="alert" className="text-[13px] text-sale">{err}</p>}
-        <div className="flex justify-end gap-2"><button type="button" className={btnOutline} onClick={onClose}>Cancel</button><button type="button" className={btnPrimary} disabled={!from || busy} onClick={go}>{busy && <Spinner />} Copy</button></div>
+        <div className="flex justify-end gap-2"><button type="button" className={btnOutline} onClick={onClose}>Cancel</button><button type="button" className={btnPrimary} disabled={!from || busy} onClick={go}>{busy && <Spinner />} {chosen ? `Copy ${productCount(chosen.assignedCount)}` : "Choose a dealer"}</button></div>
       </div>
-    </Modal>
-  );
-}
-
-function AdjustModal({ dealerId, variantIds, onClose, onDone }: { dealerId: string; variantIds: number[]; onClose: () => void; onDone: (text: string) => void }) {
-  const [percent, setPercent] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const n = Number(percent);
-  const valid = percent.trim() !== "" && Number.isFinite(n) && n > -100 && n <= 1000 && n !== 0;
-  const go = async () => {
-    setBusy(true);
-    setErr(null);
-    try {
-      const res = await adminDealers.bulkAdjust(dealerId, variantIds, n);
-      onDone(`${res.drafted} price${res.drafted === 1 ? "" : "s"} adjusted by ${n > 0 ? "+" : ""}${n}% as drafts${res.skipped.length ? ` (${res.skipped.length} skipped — no current price)` : ""}. Publish to apply.`);
-    } catch (e) {
-      setErr(e instanceof ApiError ? e.message : "Couldn't adjust");
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal title="Adjust prices by a percentage" onClose={onClose}>
-      <div className="space-y-3">
-        <p className="text-[13px]">Applies to the <strong>current published price</strong> of {variantIds.length} selected product{variantIds.length === 1 ? "" : "s"}. Results are saved as drafts — nothing changes for the dealer until you publish.</p>
-        <div><label className={labelClass} htmlFor="adj-p">Percentage (negative to reduce)</label><input id="adj-p" className={inputClass} value={percent} onChange={(e) => setPercent(e.target.value)} placeholder="e.g. -5 or 7.5" inputMode="decimal" autoFocus /></div>
-        {err && <p role="alert" className="text-[13px] text-sale">{err}</p>}
-        <div className="flex justify-end gap-2"><button type="button" className={btnOutline} onClick={onClose}>Cancel</button><button type="button" className={btnPrimary} disabled={!valid || busy} onClick={go}>{busy && <Spinner />} {valid ? `Apply ${n > 0 ? "+" : ""}${n}% as drafts` : "Apply"}</button></div>
-      </div>
-    </Modal>
-  );
-}
-
-function PreviewModal({ dealerId, onClose }: { dealerId: string; onClose: () => void }) {
-  const { data, error, loading, reload } = useApi(() => adminDealers.previewCatalog(dealerId), [dealerId]);
-  const accent = data?.branding?.accent_color ?? "#10148F";
-  const logo = brandingImageUrl(data?.branding?.logo_path);
-  return (
-    <Modal title="Preview as dealer (read-only)" onClose={onClose} wide>
-      <p className="text-[12.5px] bg-amber-50 border border-amber-200 rounded px-3 py-2 mb-4">Preview only — shows exactly what this dealer would see <strong>including your unpublished draft prices</strong>. Orders can't be placed from here.</p>
-      {loading && <PageSkeleton rows={2} />}
-      {error && <ErrorState error={error} onRetry={reload} />}
-      {data && (
-        <div className="border border-line rounded-lg overflow-hidden bg-paper">
-          <div className="bg-white border-b border-line h-12 px-4 flex items-center gap-2">
-            {logo ? <img src={logo} alt="" className="h-7 object-contain" /> : <span className="w-7 h-7 rounded grid place-items-center text-white text-sm font-display" style={{ background: accent }} aria-hidden>{data.dealer.displayName.charAt(0)}</span>}
-            <span className="font-semibold text-[13px]">{data.dealer.displayName}</span>
-          </div>
-          <div className="p-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {data.catalog.items.length === 0 && <p className="text-[13px] text-steel-500 col-span-full">This dealer would currently see no products.</p>}
-            {data.catalog.items.map((p) => (
-              <div key={p.templateId} className="bg-white border border-line rounded-lg p-3">
-                <div className="text-[13px] font-medium leading-snug">{p.name}</div>
-                <ul className="mt-2 space-y-1">
-                  {p.variants.map((v) => <li key={v.variantId} className="flex justify-between text-[12.5px]"><span className="text-steel-700">{v.attributes.length ? v.attributes.map((a) => a.value).join(", ") : "Standard"}</span>{v.pricePaise !== null ? <span className="price font-semibold">{money(v.pricePaise)}</span> : <span className="text-sale">no price</span>}</li>)}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </Modal>
   );
 }
@@ -617,30 +526,11 @@ function HistoryModal({ dealerId, row, onClose, onRestored }: { dealerId: string
   };
   return (
     <Modal title={`Price history — ${row.name}`} onClose={onClose} wide>
-      {loading && <PageSkeleton rows={2} />}
+      {loading && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {err && <p role="alert" className="text-[13px] text-sale mb-2">{err}</p>}
       {data && data.rules.length === 0 && <p className="text-[13px] text-steel-500">No prices recorded yet.</p>}
-      {data && data.rules.length > 0 && (
-        <table className="w-full text-[12.5px]">
-          <thead className="text-left text-[11px] uppercase tracking-wide text-steel-500 border-b border-line"><tr><th className="py-2 font-medium">Created</th><th className="py-2 font-medium">Status</th><th className="py-2 font-medium text-right">Price</th><th className="py-2 font-medium">Window</th><th className="py-2" /></tr></thead>
-          <tbody className="divide-y divide-line">
-            {data.rules.map((r) => {
-              const isCurrent = r.status === "active";
-              return (
-                <tr key={r.id}>
-                  <td className="py-2">{formatDateTime(r.createdAt)}</td>
-                  <td className="py-2 capitalize">{r.status}</td>
-                  <td className="py-2 text-right price">{money(r.pricePaise)} <span className="text-steel-500 font-sans">{r.taxBasis === "inclusive" ? "incl." : "excl."}</span></td>
-                  <td className="py-2 text-steel-700">{r.startsAt ? formatDateTime(r.startsAt) : "—"} → {r.endsAt ? formatDateTime(r.endsAt) : "open"}</td>
-                  <td className="py-2 text-right">{r.status !== "draft" && !isCurrent && <button type="button" className={btnOutline} disabled={busyId !== null} onClick={() => restore(r.id)}>{busyId === r.id && <Spinner />} Restore</button>}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-      <p className="text-[12px] text-steel-500 mt-3">Restoring creates a <em>new</em> price effective now; history is never edited or deleted.</p>
+      {data && data.rules.length > 0 && <PriceHistory rules={data.rules} busyId={busyId} onRestore={restore} />}
     </Modal>
   );
 }

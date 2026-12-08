@@ -4,18 +4,12 @@ import { ArrowDown, ArrowUp, MoreVertical, Plus, Search, ShieldAlert } from "luc
 import { useAuth } from "../../../context/AuthContext";
 import { ApiError } from "../../../dealer/lib/transport";
 import { brandingImageUrl } from "../../../dealer/lib/media";
-import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, PageSkeleton, Spinner, useApi } from "../../../dealer/ui";
+import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, PageLoading, Spinner, useApi } from "../../../dealer/ui";
 import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
-import { adminDealers, type DealerListRow, type DealerStatus, type PortalMode, type SortKey } from "./adminDealerApi";
+import { adminDealers, type DealerListRow, type DealerStatus, type SortKey } from "./adminDealerApi";
 import { adminInput, ADMIN_ACCENT_STYLE, DealerStatusBadge, Modal, useAdminBase } from "./dealerAdminUi";
 
 type Confirm = { dealer: DealerListRow; to: DealerStatus } | { bulk: true } | null;
-
-const MODE_HELP: Record<PortalMode, string> = {
-  off: "Nobody can sign in to the dealer portal.",
-  pilot: "Only dealers marked “Pilot” can sign in. Use this for the first internal and partner dealers.",
-  on: "Every active dealer can sign in.",
-};
 
 export default function DealersList() {
   const base = useAdminBase();
@@ -47,7 +41,6 @@ export default function DealersList() {
   const { data, error, loading, reload } = useApi(() => adminDealers.list({ search: debounced || undefined, status: status || undefined, awaitingOrder: awaitingOrder || undefined, page, pageSize: 25, sortBy, sortDir }), [debounced, status, awaitingOrder, page, sortBy, sortDir]);
   useAdminPendingOrdersRealtime(true, reload);
   const security = useApi(() => adminDealers.securitySummary(), []);
-  const mode = useApi(() => adminDealers.portalMode(), []);
 
   const toggle = (id: string) => setSelected((s) => {
     const next = new Set(s);
@@ -79,16 +72,6 @@ export default function DealersList() {
     }
   };
 
-  const changeMode = async (next: PortalMode) => {
-    try {
-      await adminDealers.setPortalMode(next);
-      setNotice(`Dealer portal is now ${next.toUpperCase()}.`);
-      mode.reload();
-    } catch (err) {
-      setNotice(err instanceof ApiError ? err.message : "Couldn't change the rollout mode");
-    }
-  };
-
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const Th = ({ k, children, className = "" }: { k: SortKey; children: string; className?: string }) => (
     <th className={`p-3 font-medium ${className}`} aria-sort={sortBy === k ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
@@ -106,7 +89,10 @@ export default function DealersList() {
           <h2 className="font-display uppercase text-[15px]">Dealers</h2>
           <p className="text-[12.5px] text-steel-500">Invitation-only partners with private catalogues and contract pricing.</p>
         </div>
-        <Link to={`${base}/dealers/new`} className={btnPrimary}><Plus className="w-4 h-4" aria-hidden /> Add dealer</Link>
+        <div className="flex flex-wrap items-center gap-2">
+          {isOwner && <button type="button" className={btnOutline} onClick={() => setManagersOpen(true)}>Dealer manager access</button>}
+          <Link to={`${base}/dealers/new`} className={btnPrimary}><Plus className="w-4 h-4" aria-hidden /> Add dealer</Link>
+        </div>
       </div>
 
       {security.data?.alert && (
@@ -115,24 +101,6 @@ export default function DealersList() {
           <div><strong>Unusual access activity.</strong> In the last {security.data.sinceHours} hours: {security.data.denied} refused sign-in{security.data.denied === 1 ? "" : "s"} to the dealer portal{security.data.crossTenant ? ` and ${security.data.crossTenant} attempt${security.data.crossTenant === 1 ? "" : "s"} to open another dealer's data` : ""}. Details are in each dealer's Activity tab.</div>
         </div>
       )}
-
-      <section aria-label="Portal rollout" className="mb-5 bg-white border border-line rounded-lg p-4 flex flex-wrap items-center justify-between gap-4">
-        <div className="min-w-0">
-          <div className={labelClass}>Portal rollout</div>
-          {mode.data ? (
-            <>
-              <div className="flex items-center gap-3">
-                <select aria-label="Portal rollout mode" value={mode.data.mode} disabled={!isOwner} onChange={(e) => changeMode(e.target.value as PortalMode)} className={`${adminInput} font-semibold`}>
-                  <option value="off">Off</option><option value="pilot">Pilot only</option><option value="on">On — all dealers</option>
-                </select>
-                {!isOwner && <span className="text-[12px] text-steel-500">Only an owner can change this.</span>}
-              </div>
-              <p className="text-[12.5px] text-steel-500 mt-1.5">{MODE_HELP[mode.data.mode]}</p>
-            </>
-          ) : <Spinner />}
-        </div>
-        {isOwner && <button type="button" className={btnOutline} onClick={() => setManagersOpen(true)}>Dealer manager access</button>}
-      </section>
 
       <div className="flex flex-wrap items-center gap-3 mb-4">
         <div className="relative">
@@ -152,7 +120,7 @@ export default function DealersList() {
       </div>
       {notice && <p role="status" className="mb-3 text-[13px] bg-steel-50 border border-line rounded px-3 py-2">{notice}</p>}
 
-      {loading && <PageSkeleton rows={4} />}
+      {loading && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {!loading && data && data.rows.length === 0 && <EmptyState title={debounced || status ? "No dealers match" : "No dealers yet"} action={!debounced && !status ? <Link to={`${base}/dealers/new`} className={btnPrimary}>Add your first dealer</Link> : undefined}>{debounced || status ? "Try a different search or filter." : "Create a dealer, assign products and prices, then send an invite."}</EmptyState>}
       {!loading && data && data.rows.length > 0 && (
@@ -162,7 +130,7 @@ export default function DealersList() {
               <thead className="text-left text-[11.5px] text-steel-500 border-b border-line">
                 <tr>
                   <th className="p-3 w-8"><span className="sr-only">Select</span></th>
-                  <Th k="name">Dealer</Th><th className="p-3 font-medium uppercase tracking-wide">Owner email</th><Th k="status">Status</Th>
+                  <Th k="name">Dealer</Th><th className="p-3 font-medium uppercase tracking-wide">Sign-in email</th><Th k="status">Status</Th>
                   <th className="p-3 font-medium uppercase tracking-wide text-right">Products</th><th className="p-3 font-medium uppercase tracking-wide">Order alerts</th><th className="p-3 font-medium uppercase tracking-wide">Last login</th>
                   <th className="p-3"><span className="sr-only">Actions</span></th>
                 </tr>
@@ -176,7 +144,7 @@ export default function DealersList() {
                       <td className="p-3">
                         <div className="flex items-center gap-3">
                           {logo ? <img src={logo} alt="" className="w-8 h-8 object-contain rounded" /> : <span className="w-8 h-8 rounded grid place-items-center text-white font-display text-sm shrink-0" style={{ background: d.accentColor ?? "#10148F" }} aria-hidden>{d.displayName.charAt(0)}</span>}
-                          <div><div className="font-semibold">{d.displayName}{d.isPilot && <span className="ml-2 text-[10.5px] font-semibold uppercase tracking-wide bg-gold/30 text-ink rounded px-1.5 py-0.5">Pilot</span>}</div><div className="text-[11.5px] text-steel-500 font-mono">{d.dealerCode}</div></div>
+                          <div><div className="font-semibold">{d.displayName}</div><div className="text-[11.5px] text-steel-500 font-mono">{d.dealerCode}</div></div>
                         </div>
                       </td>
                       <td className="p-3 text-steel-700">{d.ownerEmail}</td>
@@ -285,7 +253,7 @@ function ManagersModal({ dealers, onClose }: { dealers: DealerListRow[]; onClose
   return (
     <Modal title="Dealer manager access" onClose={onClose} wide>
       <p className="text-[13px] text-steel-500 mb-4">A <strong>Dealer manager</strong> can run day-to-day dealer administration for the dealers you choose here. They can only change prices if you tick the pricing box. Give someone the role under <em>Settings → Team &amp; security → Admin users</em> first.</p>
-      {loading && <PageSkeleton rows={1} />}
+      {loading && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && data.managers.length === 0 && <p className="text-[13px] text-steel-500">No admin account has the Dealer manager role yet.</p>}
       {data && data.managers.length > 0 && (

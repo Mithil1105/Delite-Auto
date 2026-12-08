@@ -68,3 +68,4 @@ N/A
 | Date       | Author | Change          |
 |------------|--------|-----------------|
 | 2026-12-08 | Claude | Initial version |
+| 2026-12-08 | Claude | The rollout dropdown was then removed altogether (dealer-pilot-removal-and-default-support.md); the search part still applies. |

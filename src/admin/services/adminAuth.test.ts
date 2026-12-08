@@ -25,6 +25,7 @@ const PAGE_ROLES: Record<string, AdminRole[]> = {
   "/admin/payments": ["owner", "admin", "support"],
   "/admin/dealers": ["owner", "admin", "support", "dealer_manager"],
   "/admin/dealer-orders": ["owner", "admin", "support", "dealer_manager"],
+  "/admin/dealer-support": ["owner", "admin", "support", "dealer_manager"],
   "/admin/analytics": ["owner", "admin", "analytics"],
   "/admin/analytics/traffic": ["owner", "admin", "analytics"],
   "/admin/analytics/pages": ["owner", "admin", "analytics"],
@@ -61,7 +62,7 @@ describe("admin navigation", () => {
 
   it("has far fewer sidebar entries than pages, with unique landing paths and no empty groups", () => {
     const items = ADMIN_NAV.flatMap((g) => g.items);
-    // 14 + the B2B "Dealers" entry (tabs: Dealers, Dealer orders) — see Documentations MD/dealer-portal.md.
+    // 14 + the B2B "Dealers" entry (tabs: Dealers, Dealer orders, Support requests) — see Documentations MD/dealer-portal.md.
     expect(items.length).toBeLessThanOrEqual(15);
     expect(new Set(items.map((i) => i.path)).size).toBe(items.length);
     for (const g of ADMIN_NAV) expect(g.items.length).toBeGreaterThan(0);

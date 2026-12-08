@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
+import { Loader } from "../../../components/ui/Loader";
 
 interface ActivityRow {
   id: string;
@@ -133,7 +134,7 @@ export default function ActivityLog() {
         </div>
       </div>
 
-      {rows === null && <p className="text-[13.5px] text-steel-500">Loading…</p>}
+      {rows === null && <Loader />}
       {rows !== null && rows.length === 0 && <p className="text-[13.5px] text-steel-500">No matching activity.</p>}
       {rows !== null && rows.length > 0 && (
         <div className="border border-line divide-y divide-line">

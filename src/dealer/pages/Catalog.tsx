@@ -3,7 +3,10 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 import { dealerApi, type CatalogProduct } from "../lib/dealerApi";
 import { productPath } from "../lib/slug";
-import { btnOutline, EmptyState, ErrorState, inputClass, money, ProductThumb, Skeleton, useApi } from "../ui";
+import { btnOutline, EmptyState, ErrorState, inputClass, money, PageLoading, ProductThumb, useApi } from "../ui";
+import { AddToCartButton } from "../../components/product/AddToCartButton";
+import { quickAddQuantity, useDealerCart } from "../cart/cartActions";
+import { ApiError } from "../lib/transport";
 
 export const taxNote = (basis: "exclusive" | "inclusive" | null) => (basis === "inclusive" ? "incl. tax" : "excl. tax");
 
@@ -19,10 +22,12 @@ export function Catalog() {
   const q = params.get("q") ?? "";
   const page = Math.max(1, Number(params.get("page")) || 1);
   const categoryId = Number(params.get("category")) || undefined;
+  const companyId = Number(params.get("company")) || undefined;
   const [draft, setDraft] = useState(q);
-  useEffect(() => setDraft(q), [q]);
-  const { data, error, loading, reload } = useApi(() => dealerApi.catalog({ q: q || undefined, page, pageSize: 12, categoryId }), [q, page, categoryId]);
-  const cats = useApi(() => dealerApi.categories(), []);
+  // Follow the address bar (top search bar, back button) without eating a space the user is still typing.
+  useEffect(() => setDraft((current) => (current.trim() === q ? current : q)), [q]);
+  const { data, error, loading, reload } = useApi(() => dealerApi.catalog({ q: q || undefined, page, pageSize: 12, categoryId, companyId }), [q, page, categoryId, companyId]);
+  const cats = useApi(() => dealerApi.categories(companyId), [companyId]);
 
   const update = (next: Record<string, string | undefined>) => {
     const out = new URLSearchParams(params);
@@ -32,6 +37,14 @@ export function Catalog() {
     }
     setParams(out);
   };
+  // Search as the dealer types; the server does the matching.
+  useEffect(() => {
+    if (draft.trim() === q) return;
+    const timer = setTimeout(() => update({ q: draft.trim() || undefined, page: undefined }), 400);
+    return () => clearTimeout(timer);
+    // Only typing starts a search; `update` is rebuilt on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
   const submit = (e: FormEvent) => {
     e.preventDefault();
     update({ q: draft.trim() || undefined, page: undefined });
@@ -42,13 +55,16 @@ export function Catalog() {
   };
   const categories = cats.data?.categories ?? [];
   const activeCategory = categories.find((c) => c.id === categoryId);
+  const companies = categories.filter((c) => c.company);
+  const types = categories.filter((c) => !c.company);
+  const activeCompany = companies.find((c) => c.id === companyId);
 
   return (
     <div className="max-w-6xl">
       <div className="flex flex-wrap items-end justify-between gap-4 mb-4">
         <div>
           <h1 className="text-2xl font-semibold">My catalogue</h1>
-          <p className="text-[13.5px] text-steel-500" aria-live="polite">{data ? `${data.total} product${data.total === 1 ? "" : "s"}${activeCategory ? ` in ${activeCategory.name}` : ""}${q ? ` matching “${q}”` : ""}` : "Loading…"}</p>
+          <p className="text-[13.5px] text-steel-500" aria-live="polite">{data ? `${data.total} product${data.total === 1 ? "" : "s"}${activeCompany ? ` from ${activeCompany.name}` : ""}${activeCategory ? ` in ${activeCategory.name}` : ""}${q ? ` matching “${q}”` : ""}` : " "}</p>
         </div>
         <form onSubmit={submit} role="search" className="flex gap-2 w-full sm:w-auto">
           <label htmlFor="cat-q" className="sr-only">Search products or SKU</label>
@@ -57,26 +73,21 @@ export function Catalog() {
         </form>
       </div>
 
-      {categories.length > 1 && (
-        <nav aria-label="Categories" className="flex flex-wrap gap-2 mb-5">
-          <button type="button" aria-pressed={!categoryId} onClick={() => update({ category: undefined, page: undefined })} className={`px-3.5 h-9 rounded-full text-[13px] border ${!categoryId ? "bg-ink text-white border-ink" : "bg-white border-line hover:bg-steel-50"}`}>All</button>
-          {categories.map((c) => (
-            <button key={c.id} type="button" aria-pressed={c.id === categoryId} onClick={() => update({ category: String(c.id), page: undefined })} className={`px-3.5 h-9 rounded-full text-[13px] border ${c.id === categoryId ? "bg-ink text-white border-ink" : "bg-white border-line hover:bg-steel-50"}`}>
-              {c.name} <span className="opacity-60">({c.count})</span>
-            </button>
-          ))}
-        </nav>
+      {(companies.length > 0 || types.length > 0) && (
+        <div className="space-y-2 mb-5">
+          {companies.length > 0 && (
+            // A category may not exist under another company, so changing company starts it afresh.
+            <FilterRow label="Company" options={companies} selected={companyId} onSelect={(id) => update({ company: id, category: undefined, page: undefined })} />
+          )}
+          {types.length > 0 && <FilterRow label="Category" options={types} selected={categoryId} onSelect={(id) => update({ category: id, page: undefined })} />}
+        </div>
       )}
 
       {error && <ErrorState error={error} onRetry={reload} />}
-      {loading && !error && (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4" role="status" aria-label="Loading products">
-          {Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-64" />)}
-        </div>
-      )}
+      {loading && !error && <PageLoading />}
       {!loading && !error && data && data.items.length === 0 && (
-        q || categoryId ? (
-          <EmptyState title="No results" action={<button type="button" className={btnOutline} onClick={() => update({ q: undefined, category: undefined, page: undefined })}>Clear filters</button>}>Nothing in your catalogue matches{q ? ` “${q}”` : " that category"}.</EmptyState>
+        q || categoryId || companyId ? (
+          <EmptyState title="No results" action={<button type="button" className={btnOutline} onClick={() => update({ q: undefined, company: undefined, category: undefined, page: undefined })}>Clear filters</button>}>Nothing in your catalogue matches{q ? ` “${q}”` : " those filters"}.</EmptyState>
         ) : (
           <EmptyState title="No products assigned yet">Delite hasn't opened any products for your account yet. Please contact your representative.</EmptyState>
         )
@@ -101,13 +112,34 @@ export function Catalog() {
   );
 }
 
-export function ProductCard({ product }: { product: CatalogProduct }) {
+function FilterRow({ label, options, selected, onSelect }: { label: string; options: { id: number; name: string; count: number }[]; selected: number | undefined; onSelect: (id: string | undefined) => void }) {
+  const chip = (on: boolean) => `px-3.5 h-9 rounded-full text-[13px] border ${on ? "bg-ink text-white border-ink" : "bg-white border-line hover:bg-steel-50"}`;
+  return (
+    <div role="group" aria-label={label} className="flex items-start gap-3">
+      <span className="w-[68px] shrink-0 leading-9 text-[12.5px] font-medium text-steel-500">{label}</span>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" aria-pressed={!selected} onClick={() => onSelect(undefined)} className={chip(!selected)}>All</button>
+        {options.map((o) => (
+          <button key={o.id} type="button" aria-pressed={o.id === selected} onClick={() => onSelect(String(o.id))} className={chip(o.id === selected)}>
+            {o.name} <span className="opacity-60">({o.count})</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** `onSelect` replaces the link to the product page (used by the admin's read-only preview). */
+export function ProductCard({ product, onSelect }: { product: CatalogProduct; onSelect?: () => void }) {
+  const addToCart = useDealerCart();
+  const [problem, setProblem] = useState<string | null>(null);
   const orderable = product.variants.some((v) => v.orderable);
   const basis = product.variants.find((v) => v.pricePaise !== null)?.taxBasis ?? null;
   const hasTiers = product.variants.some((v) => v.tiers.length > 1);
   const reason = product.variants.find((v) => !v.orderable)?.unavailableReason;
-  return (
-    <Link to={productPath(product)} className="card-surface rounded-lg p-4 flex flex-col gap-3 hover:shadow-lift transition-shadow">
+  const className = "card-surface rounded-lg p-4 flex flex-col gap-3 hover:shadow-lift transition-shadow";
+  const body = (
+    <>
       <ProductThumb url={product.imageUrl} name={product.name} className="w-full h-36" />
       <div>
         <div className="text-[14px] font-medium leading-snug line-clamp-2">{product.name}</div>
@@ -125,6 +157,31 @@ export function ProductCard({ product }: { product: CatalogProduct }) {
         {hasTiers && <div className="text-[12px] text-emerald-700 mt-1">Volume pricing available</div>}
         {!orderable && product.fromPricePaise !== null && <div className="text-[12px] text-amber-700 mt-1">{REASONS[reason ?? "unavailable"]}</div>}
       </div>
-    </Link>
+    </>
+  );
+  if (onSelect) return <button type="button" onClick={onSelect} className={`${className} text-left`}>{body}</button>;
+  if (!addToCart) return <Link to={productPath(product)} className={className}>{body}</Link>;
+  const only = product.variants.length === 1 ? product.variants[0] : null;
+  const firstAdd = only ? quickAddQuantity(only, 0) : 1;
+  return (
+    // `data-product-card` is how the fly-to-cart animation finds this card's photo.
+    <div data-product-card className={className}>
+      <Link to={productPath(product)} className="flex flex-col gap-3 flex-1">{body}</Link>
+      {orderable && only && (
+        <div>
+          {firstAdd > 1 && <p className="text-[12px] text-steel-500 mb-1">Minimum order {firstAdd}</p>}
+          <AddToCartButton
+            className="w-full"
+            onAdd={() => {
+              setProblem(null);
+              addToCart(product, only).catch((err) => setProblem(err instanceof ApiError ? err.message : "Couldn't add to cart"));
+            }}
+          />
+        </div>
+      )}
+      {/* Never pick a variant for the dealer: choose it on the product page. */}
+      {orderable && !only && <Link to={productPath(product)} className="btn-pill-outline w-full !py-2.5">Select Options</Link>}
+      {problem && <p role="alert" className="text-[12px] text-sale">{problem}</p>}
+    </div>
   );
 }

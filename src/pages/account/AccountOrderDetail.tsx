@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { formatINR } from "../../lib/format";
 import { RETURNS_WINDOW_DAYS } from "../../lib/policy";
+import { Loader } from "../../components/ui/Loader";
 
 interface OrderLine {
   odooVariantId: number;
@@ -85,7 +86,7 @@ export default function AccountOrderDetail() {
     );
   }
 
-  if (!order) return <p className="text-[13.5px] text-steel-500">Loading…</p>;
+  if (!order) return <Loader />;
 
   return (
     <div className="flex flex-col gap-6">

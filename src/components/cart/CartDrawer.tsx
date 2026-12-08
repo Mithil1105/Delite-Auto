@@ -1,21 +1,51 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { X, ShoppingBag } from "lucide-react";
 import clsx from "clsx";
-import { useCart } from "../../context/CartContext";
+import { useCartView, type CartLine } from "../../context/cartView";
 import { useLang } from "../../i18n/LanguageContext";
+import type { Product } from "../../data/types";
+import { formatINR } from "../../lib/format";
+import { Loader } from "../ui/Loader";
 import { CartDrawerItem } from "./CartDrawerItem";
 import { CartDrawerSummary } from "./CartDrawerSummary";
-import { CartRecommendations } from "./CartRecommendations";
+
+export interface CartDrawerProps {
+  /** Starts checkout. A thrown Error's message is shown above the buttons. */
+  checkout: (lines: CartLine[], closeDrawer: () => void) => void | Promise<void>;
+  /** Cross-sell rail under the lines (the website's recommendations). */
+  recommendations?: ReactNode;
+  productPath?: (product: Product) => string;
+  shopPath?: string;
+  formatPrice?: (rupees: number) => string;
+  emptyDescription?: string;
+  summaryNote?: string;
+  /** True until the lines are known, for a cart that is loaded from a server. */
+  loading?: boolean;
+  /** A problem to show above the lines. */
+  notice?: ReactNode;
+}
+
+const websiteProductPath = (product: Product) => `/product/${product.slug}`;
 
 /**
- * Global mini-cart drawer — mounted once in Layout.tsx, opened via CartContext's
- * isCartDrawerOpen (auto-opened by a real Add to Cart on tablet/desktop, or manually via the
+ * Global mini-cart drawer — mounted once per app (WebsiteCartDrawer in Layout.tsx, and the dealer
+ * portal's DealerCartProvider), opened via the cart's isCartDrawerOpen (auto-opened by a real Add to Cart on tablet/desktop, or manually via the
  * header cart button). Always shows the FULL current cart, not just the newly added line.
  * See Documentations MD/responsive-cart-drawer.md.
  */
-export function CartDrawer() {
-  const { lines, cartCount, isCartDrawerOpen, closeCartDrawer, recentCartActivity } = useCart();
+export function CartDrawer({
+  checkout,
+  recommendations,
+  productPath = websiteProductPath,
+  shopPath = "/shop",
+  formatPrice = formatINR,
+  emptyDescription,
+  summaryNote,
+  loading = false,
+  notice,
+}: CartDrawerProps) {
+  const { lines, cartCount, isCartDrawerOpen, closeCartDrawer, recentCartActivity } = useCartView();
   const { t } = useLang();
 
   const panelRef = useRef<HTMLDivElement>(null);
@@ -125,14 +155,17 @@ export function CartDrawer() {
           </button>
         </div>
 
-        {lines.length === 0 ? (
+        {notice}
+        {loading && lines.length === 0 ? (
+          <div className="flex-1 grid place-items-center">{isCartDrawerOpen && <Loader />}</div>
+        ) : lines.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center text-center px-6 gap-4">
             <ShoppingBag className="w-10 h-10 text-steel-300" aria-hidden />
             <div>
               <p className="font-semibold text-[15px] mb-1">{t("cart.empty")}</p>
-              <p className="text-[13px] text-steel-500 max-w-[32ch]">{t("cart.emptyDesc")}</p>
+              <p className="text-[13px] text-steel-500 max-w-[32ch]">{emptyDescription ?? t("cart.emptyDesc")}</p>
             </div>
-            <Link to="/shop" onClick={closeCartDrawer} className="btn-pill-dark !px-6">
+            <Link to={shopPath} onClick={closeCartDrawer} className="btn-pill-dark !px-6">
               {t("cart.continueShopping")}
             </Link>
           </div>
@@ -143,7 +176,7 @@ export function CartDrawer() {
                 past recommendations — see Documentations MD/personalized-product-recommendations.md. */}
             <div className="flex-1 overflow-y-auto">
               <div className="divide-y divide-line">
-                {lines.map(({ product, qty, variantId, variantLabel, variantPrice }) => (
+                {lines.map(({ product, qty, variantId, variantLabel, variantPrice, qtyStep, minQty, note }) => (
                   <CartDrawerItem
                     key={variantId ? `${product.id}-${variantId}` : product.id}
                     ref={(el) => {
@@ -155,13 +188,18 @@ export function CartDrawer() {
                     variantId={variantId}
                     variantLabel={variantLabel}
                     variantPrice={variantPrice}
+                    qtyStep={qtyStep}
+                    minQty={minQty}
+                    note={note}
+                    href={productPath(product)}
+                    formatPrice={formatPrice}
                     highlighted={highlightedProductId === product.id}
                   />
                 ))}
               </div>
-              <CartRecommendations />
+              {recommendations}
             </div>
-            <CartDrawerSummary subtotal={subtotal} onClose={closeCartDrawer} />
+            <CartDrawerSummary subtotal={subtotal} onClose={closeCartDrawer} checkout={checkout} formatPrice={formatPrice} note={summaryNote} />
           </>
         )}
       </div>

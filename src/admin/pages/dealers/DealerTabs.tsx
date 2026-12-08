@@ -1,12 +1,20 @@
+import { ColorWheel } from "../../components/ColorWheel";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Ban, CheckCircle2, Mail } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, Mail, MessageCircle } from "lucide-react";
 import { ApiError } from "../../../dealer/lib/transport";
 import { brandingImageUrl } from "../../../dealer/lib/media";
-import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageSkeleton, Spinner, useApi } from "../../../dealer/ui";
+import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageLoading, Spinner, useApi } from "../../../dealer/ui";
 import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { AdminMediaField } from "../../components/AdminMediaPicker";
+import { useWebsiteHero, WebsiteCover } from "../../../dealer/WebsiteCover";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
+import { OrderTimeline } from "../../../dealer/OrderTimeline";
+import { OrderItemImages } from "../../../dealer/OrderItemImages";
+import { useOrderDetail } from "../../../dealer/lib/useOrderDetail";
+import { describeActivity, type ActivityLine } from "./activityText";
+import { useProductImages } from "./GridProduct";
+import { Picture } from "./ProductGallery";
 import { adminDealers, MANUAL_TRACKING_MILESTONES, MILESTONE_LABELS, type AdminOrderRow, type AuditEntry, type DealerListRow, type DealerUserView, type OfferView, type ReconcileReport } from "./adminDealerApi";
 import { useDealerDetail } from "./DealerDetail";
 import { DealerForm, termsPayload, valuesFromDealer } from "./DealerForm";
@@ -87,22 +95,6 @@ export function DealerAccess() {
     }
   };
 
-  const [temp, setTemp] = useState<{ email: string; password: string } | null>(null);
-  const [tempBusy, setTempBusy] = useState(false);
-  const createTemp = async () => {
-    setTempBusy(true);
-    setMsg(null);
-    try {
-      const res = await adminDealers.createTemporaryLogin(d.id);
-      setTemp({ email: res.email, password: res.temporaryPassword });
-      reload();
-    } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiError ? err.message : "Couldn't create the temporary login" });
-    } finally {
-      setTempBusy(false);
-    }
-  };
-
   const canInvite = d.status === "draft" || d.status === "invited";
   return (
     <div className="space-y-8 max-w-3xl">
@@ -110,7 +102,7 @@ export function DealerAccess() {
         <h3 className="font-semibold mb-3">Activation checklist</h3>
         <ul className="bg-white border border-line rounded-lg divide-y divide-line text-[13.5px]">
           {[
-            { ok: !!d.contact_email, text: "Owner email set" },
+            { ok: !!d.contact_email, text: "Sign-in email set" },
             { ok: !detail.readiness.some((i) => i.code === "no_products"), text: "At least one product assigned" },
             { ok: !detail.readiness.some((i) => i.code === "missing_price"), text: "Every assigned product has a published price" },
           ].map((c) => (
@@ -129,34 +121,37 @@ export function DealerAccess() {
           <p className="text-[13px] text-steel-700">{d.status === "active" ? "This dealer is active. To help them sign in, they can use “Forgot your password?” on the portal." : `Invites aren't available while the dealer is ${d.status}.`}</p>
         )}
         {!detail.ready && canInvite && <p className="text-[12.5px] text-steel-500 mt-2">Complete the checklist above first.</p>}
-        {canInvite && detail.users.length === 0 && (
-          <div className="mt-6 border-t border-line pt-5">
-            <h4 className="font-semibold text-[14px] mb-1">Or: create a temporary login (no email)</h4>
-            <p className="text-[12.5px] text-steel-500 mb-3">For testing or hand-over. The system generates a one-time password and shows it here once; it is never stored or emailed. The dealer must choose their own password at first sign-in. Does not work if the email already has an account.</p>
-            <button type="button" className={btnOutline} disabled={tempBusy || !detail.ready} onClick={createTemp}>{tempBusy && <Spinner />} Create temporary login</button>
-          </div>
-        )}
-        {temp && (
-          <div role="status" className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-4 text-[13.5px]">
-            <p className="font-semibold mb-2">Temporary login — copy it now, it will not be shown again</p>
-            <p>Email: <code className="font-mono bg-white border border-line rounded px-1.5 py-0.5 select-all">{temp.email}</code></p>
-            <p className="mt-1">Password: <code className="font-mono bg-white border border-line rounded px-1.5 py-0.5 select-all">{temp.password}</code></p>
-            <p className="text-[12.5px] text-steel-700 mt-2">Sign in at the dealer's portal address; they will be asked to set a new password straight away.</p>
-            <button type="button" className="underline text-[12.5px] mt-2" onClick={() => setTemp(null)}>I've copied it — hide</button>
-          </div>
-        )}
         {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-[13px] ${msg.ok ? "text-emerald-700" : "text-sale"}`}>{msg.text}</p>}
       </section>
 
-      <UsersPanel dealerId={d.id} users={detail.users} dealerActive={d.status === "active" || d.status === "invited"} onChanged={reload} />
+      <UsersPanel dealerId={d.id} users={detail.users} dealerActive={d.status === "active" || d.status === "invited"} dealerName={d.display_name} ownerContactName={d.contact_name} ownerPhone={d.contact_phone} onChanged={reload} />
     </div>
   );
 }
 
-function UsersPanel({ dealerId, users, dealerActive, onChanged }: { dealerId: string; users: DealerUserView[]; dealerActive: boolean; onChanged: () => void }) {
-  const [email, setEmail] = useState("");
+type NewUser = { name: string; email: string; phone: string };
+type AddResult = { who: string; ok: boolean; text: string };
+
+function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactName, ownerPhone, onChanged }: { dealerId: string; users: DealerUserView[]; dealerActive: boolean; dealerName: string; ownerContactName: string | null; ownerPhone: string | null; onChanged: () => void }) {
+  const [rows, setRows] = useState<NewUser[]>([{ name: "", email: "", phone: "" }]);
+  const [results, setResults] = useState<AddResult[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [whatsAppDraft, setWhatsAppDraft] = useState<{ userId: string; phone: string; purpose: "invite" | "reset"; contactName: string; dealerName: string } | null>(null);
+  const [whatsAppError, setWhatsAppError] = useState<string | null>(null);
+  // Set when WhatsApp Business isn't connected: the message the admin sends from their own WhatsApp.
+  const [manual, setManual] = useState<{ url: string; message: string; copied: boolean } | null>(null);
+  const [editingUser, setEditingUser] = useState<DealerUserView | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editError, setEditError] = useState<string | null>(null);
+  const name = (u: DealerUserView) => u.name ?? u.email ?? u.phone ?? "This user";
+  // The owner borrows the dealer's contact number only while no other login signs in with it.
+  const last10 = (value: string | null) => (value ?? "").replace(/\D/g, "").slice(-10);
+  const contactTaken = users.some((u) => u.phone && last10(u.phone) === last10(ownerPhone));
+  const phoneOf = (u: DealerUserView) => u.phone ?? (u.role === "owner" && !contactTaken ? ownerPhone : null);
+  const failure = (err: unknown) => (err instanceof ApiError ? err.message : "Something went wrong");
   const run = async (key: string, fn: () => Promise<unknown>, done: string) => {
     setBusy(key);
     setMsg(null);
@@ -164,14 +159,139 @@ function UsersPanel({ dealerId, users, dealerActive, onChanged }: { dealerId: st
       await fn();
       setMsg({ ok: true, text: done });
       onChanged();
-      return true;
     } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiError ? err.message : "Something went wrong" });
-      return false;
+      setMsg({ ok: false, text: failure(err) });
     } finally {
       setBusy(null);
     }
   };
+
+  const sendReset = (u: DealerUserView) => run(u.id, () => adminDealers.sendReset(dealerId, u.id), `Password-reset link sent to ${u.email}.`);
+
+  const prepareWhatsApp = (u: DealerUserView, purpose: "invite" | "reset") => {
+    const phone = phoneOf(u);
+    if (!phone) return;
+    setMsg(null);
+    setWhatsAppError(null);
+    setManual(null);
+    setWhatsAppDraft({ userId: u.id, phone, purpose, contactName: u.name || (last10(phone) === last10(ownerPhone) ? ownerContactName : null) || "there", dealerName });
+  };
+
+  const sendWhatsAppNow = async () => {
+    if (!whatsAppDraft) return;
+    const target = users.find((u) => u.id === whatsAppDraft.userId && u.status === (whatsAppDraft.purpose === "invite" ? "invited" : "active"));
+    if (!target) {
+      setWhatsAppError("This user is no longer eligible. Refresh the dealer details and try again.");
+      return;
+    }
+    // Open synchronously from the click so browser popup blockers allow the async link request to finish.
+    const whatsappWindow = window.open("about:blank", "_blank");
+    setBusy("whatsapp-send");
+    setWhatsAppError(null);
+    try {
+      const result = await adminDealers.whatsappAccessLink(dealerId, target.id, whatsAppDraft.purpose);
+      if (result?.sent !== true) {
+        if (!result?.message) {
+          whatsappWindow?.close();
+          setWhatsAppError("The server did not prepare the WhatsApp draft. Nothing was sent.");
+          return;
+        }
+        const url = `https://api.whatsapp.com/send?phone=${result.phone.replace(/\D/g, "")}&text=${encodeURIComponent(result.message)}`;
+        if (whatsappWindow) {
+          whatsappWindow.opener = null;
+          whatsappWindow.location.replace(url);
+          const label = whatsAppDraft.purpose === "invite" ? "Invitation" : "Password reset";
+          const recipient = `+${result.phone.replace(/\D/g, "")}`;
+          setWhatsAppDraft(null);
+          setMsg({ ok: true, text: `WhatsApp opened with the ${label.toLowerCase()} draft for ${recipient}. Review the message and press Send in WhatsApp; it has not been sent yet.` });
+        } else {
+          setManual({ url, message: result.message, copied: false });
+          setWhatsAppError("Your browser blocked the WhatsApp tab. Use Open WhatsApp below, or allow pop-ups for this site.");
+        }
+        return;
+      }
+      whatsappWindow?.close();
+      setWhatsAppError("The server is still configured to send automatically. Restart or update the dealer Edge Function to use manual WhatsApp drafts.");
+    } catch (err) {
+      whatsappWindow?.close();
+      setWhatsAppError(failure(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const beginEdit = (u: DealerUserView) => {
+    setEditName(u.name ?? "");
+    setEditEmail(u.email ?? "");
+    setEditPhone(phoneOf(u) ?? "");
+    setEditError(null);
+    setEditingUser(u);
+  };
+
+  const saveUserEdit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!editingUser) return;
+    setBusy(editingUser.id);
+    setEditError(null);
+    try {
+      const renamed = !!editName.trim() && editName.trim() !== (editingUser.name ?? "");
+      if (renamed) await adminDealers.setUserName(dealerId, editingUser.id, editName.trim());
+      // A name on its own must not sign the person out, so the sign-in details are left alone.
+      const sameLogin = editEmail.trim() === (editingUser.email ?? "") && editPhone.trim() === (phoneOf(editingUser) ?? "");
+      if (renamed && sameLogin) {
+        setEditingUser(null);
+        setMsg({ ok: true, text: "Name saved." });
+        onChanged();
+        return;
+      }
+      const result = await adminDealers.editUser(dealerId, editingUser.id, { email: editEmail.trim(), phone: editPhone.trim() });
+      setEditingUser(null);
+      setMsg({
+        ok: true,
+        text: result.sessionsRevoked
+          ? "User sign-in details updated and existing sessions ended. They can now sign in using the updated email or mobile number."
+          : "User sign-in details updated. Ask them to sign out and back in; existing sessions could not be revoked automatically.",
+      });
+      onChanged();
+    } catch (err) {
+      setEditError(failure(err));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const filled = rows.filter((r) => r.name.trim() || r.email.trim() || r.phone.trim());
+  const addAll = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy("add");
+    setMsg(null);
+    setResults([]);
+    const done: AddResult[] = [];
+    const failed: NewUser[] = [];
+    // One at a time, so a problem with one person never loses the others.
+    for (const row of filled) {
+      const who = [row.email.trim(), row.phone.trim()].filter(Boolean).join(" · ");
+      try {
+        if (row.name.trim().length < 2) {
+          failed.push(row);
+          done.push({ who: who || "New user", ok: false, text: "Enter their name." });
+          setResults([...done]);
+          continue;
+        }
+        await adminDealers.addUser(dealerId, { name: row.name.trim(), email: row.email.trim(), phone: row.phone.trim() });
+        done.push({ who, ok: true, text: row.email.trim() ? "Invite email sent." : "Added. Now press “WhatsApp invite” on their card." });
+      } catch (err) {
+        failed.push(row);
+        done.push({ who, ok: false, text: failure(err) });
+      }
+      setResults([...done]);
+    }
+    setRows(failed.length > 0 ? failed : [{ name: "", email: "", phone: "" }]);
+    setBusy(null);
+    onChanged();
+  };
+  const setRow = (i: number, patch: Partial<NewUser>) => setRows((all) => all.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+
   return (
     <section aria-labelledby="users-title">
       <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
@@ -183,36 +303,113 @@ function UsersPanel({ dealerId, users, dealerActive, onChanged }: { dealerId: st
       {users.length === 0 ? (
         <p className="text-[13px] text-steel-500">No sign-in user yet — one is created when you send the invite.</p>
       ) : (
-        <div className="bg-white border border-line rounded-lg overflow-x-auto">
-          <table className="w-full text-[13px]">
-            <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line"><tr><th className="p-3 font-medium">Email</th><th className="p-3 font-medium">Role</th><th className="p-3 font-medium">Status</th><th className="p-3 font-medium">Last sign-in</th><th className="p-3"><span className="sr-only">Actions</span></th></tr></thead>
-            <tbody className="divide-y divide-line">
-              {users.map((u) => (
-                <tr key={u.id}>
-                  <td className="p-3">{u.email}</td>
-                  <td className="p-3 capitalize">{u.role}</td>
-                  <td className="p-3 capitalize">{u.status}</td>
-                  <td className="p-3">{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "Never"}</td>
-                  <td className="p-3 text-right whitespace-nowrap space-x-2">
-                    {u.status !== "disabled" && <button type="button" className="underline text-[12.5px]" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.sendReset(dealerId, u.id), `Password-reset link sent to ${u.email}.`)}>Send reset link</button>}
-                    {u.role === "buyer" && (u.status === "disabled"
-                      ? <button type="button" className="underline text-[12.5px]" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "active"), `${u.email} can sign in again.`)}>Enable</button>
-                      : <button type="button" className="underline text-[12.5px] text-sale" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "disabled"), `${u.email} was disabled and signed out.`)}>Disable</button>)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="space-y-3">
+          {users.map((u) => (
+            <article key={u.id} className="rounded-xl border border-line bg-white p-4 shadow-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h4 className="min-w-0 break-words font-semibold text-[14px] text-ink">{u.name || (u.role === "owner" ? "Dealer owner" : "Dealer user")}</h4>
+                <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${u.status === "active" ? "bg-emerald-100 text-emerald-800" : u.status === "invited" ? "bg-sky-100 text-sky-800" : "bg-slate-100 text-slate-600"}`}>{u.status}</span>
+              </div>
+              {!u.name && u.status !== "disabled" && <button type="button" className="mt-1 text-[12px] font-medium text-indigo-700 hover:text-indigo-900 hover:underline" onClick={() => beginEdit(u)}>Add a name</button>}
+              <dl className="mt-3 grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2">
+                <div className="min-w-0"><dt className="text-[10.5px] font-semibold uppercase tracking-wide text-steel-500">Email</dt><dd className="mt-0.5 break-all text-[13px] text-ink">{u.email ?? "Not set"}</dd></div>
+                <div className="min-w-0"><dt className="text-[10.5px] font-semibold uppercase tracking-wide text-steel-500">Mobile</dt><dd className="mt-0.5 break-words text-[13px] text-ink">{phoneOf(u) ?? "Not set"}</dd></div>
+                <div className="min-w-0 sm:col-span-2"><dt className="text-[10.5px] font-semibold uppercase tracking-wide text-steel-500">Last sign-in</dt><dd className="mt-0.5 text-[13px] text-ink">{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "Never"}</dd></div>
+              </dl>
+              <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
+                {u.status !== "disabled" && <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-semibold text-slate-800 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400" onClick={() => beginEdit(u)}>Edit details</button>}
+                {(u.status === "invited" || u.status === "active") && phoneOf(u) && <button type="button" className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-800 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => prepareWhatsApp(u, u.status === "invited" ? "invite" : "reset")} aria-label={`Prepare WhatsApp ${u.status === "invited" ? "invitation" : "password reset"} for ${name(u)}`}>{busy === u.id ? <Spinner /> : <MessageCircle className="w-3.5 h-3.5" aria-hidden />} {u.status === "invited" ? "WhatsApp invite" : "WhatsApp reset"}</button>}
+                {u.status !== "disabled" && u.email && <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] font-semibold text-blue-800 transition hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => sendReset(u)}>Email reset link</button>}
+                {u.status === "disabled"
+                  ? <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-800 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "active"), `${name(u)} can sign in again.`)}>Enable user</button>
+                  : <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-800 transition hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "disabled"), `${name(u)} was disabled and signed out.`)}>Disable user</button>}
+              </div>
+            </article>
+          ))}
         </div>
       )}
       {dealerActive && (
-        <form className="mt-4 flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); void run("add", () => adminDealers.addUser(dealerId, email.trim()), `Invite sent to ${email.trim()}.`).then((ok) => ok && setEmail("")); }}>
-          <div className="grow max-w-sm"><label htmlFor="add-buyer" className={labelClass}>Add a buyer by email</label><input id="add-buyer" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} /></div>
-          <button type="submit" className={btnPrimary} disabled={busy === "add" || !email}>{busy === "add" && <Spinner />} Send invite</button>
+        <form className="mt-4 space-y-3" onSubmit={addAll} noValidate>
+          <div>
+            <h4 className="font-semibold text-[14px]">Add users</h4>
+            <p className="text-[12.5px] text-steel-500">Enter an email, a mobile number, or both. With an email they get an invite link; with only a mobile number, use “WhatsApp invite” on their card. Everyone sets their own password.</p>
+          </div>
+          {rows.map((r, i) => (
+            <div key={i} className="flex flex-wrap items-end gap-3">
+              <div className="grow max-w-[220px]"><label htmlFor={`add-name-${i}`} className={labelClass}>Name</label><input id={`add-name-${i}`} maxLength={120} placeholder="e.g. Ravi Shah" value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} className={inputClass} /></div>
+              <div className="grow max-w-xs"><label htmlFor={`add-email-${i}`} className={labelClass}>Email</label><input id={`add-email-${i}`} type="email" value={r.email} onChange={(e) => setRow(i, { email: e.target.value })} className={inputClass} /></div>
+              <div className="grow max-w-[220px]"><label htmlFor={`add-phone-${i}`} className={labelClass}>Mobile number</label><input id={`add-phone-${i}`} type="tel" inputMode="tel" placeholder="98765 43210" maxLength={24} value={r.phone} onChange={(e) => setRow(i, { phone: e.target.value })} className={inputClass} /></div>
+              {rows.length > 1 && <button type="button" className="underline text-[12.5px] pb-3" onClick={() => setRows((all) => all.filter((_, j) => j !== i))}>Remove</button>}
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-3">
+            <button type="button" className={btnOutline} disabled={users.length + rows.length >= 10} onClick={() => setRows((all) => [...all, { name: "", email: "", phone: "" }])}>Add another</button>
+            <button type="submit" className={btnPrimary} disabled={busy === "add" || filled.length === 0}>{busy === "add" && <Spinner />} {filled.length > 1 ? `Add ${filled.length} users` : "Add user"}</button>
+          </div>
         </form>
+      )}
+      {results.length > 0 && (
+        <ul role="status" className="mt-3 space-y-2 text-[13px]">
+          {results.map((r, i) => (
+            <li key={i} className={r.ok ? "text-emerald-700" : "text-sale"}>
+              <strong>{r.who}</strong>: {r.text}
+            </li>
+          ))}
+        </ul>
       )}
       {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-[13px] ${msg.ok ? "text-emerald-700" : "text-sale"}`}>{msg.text}</p>}
       <p className="text-[12px] text-steel-500 mt-2">Suspending a dealer or disabling a user blocks their next request immediately and ends their sessions.</p>
+      {editingUser && <Modal title={`Edit ${editingUser.role === "owner" ? "dealer owner" : "dealer user"}`} onClose={() => setEditingUser(null)}>
+        <form className="space-y-4" onSubmit={saveUserEdit}>
+          <p className="text-[13px] text-steel-600">Changes are saved to the dealer record and Supabase Auth together. The user's existing sessions will be signed out so the updated login details take effect.</p>
+          <div><label htmlFor="edit-dealer-user-name" className={labelClass}>Name</label><input id="edit-dealer-user-name" autoComplete="off" maxLength={120} className={inputClass} value={editName} onChange={(e) => setEditName(e.target.value)} placeholder="e.g. Ravi Shah" /></div>
+          <div><label htmlFor="edit-dealer-user-email" className={labelClass}>Email address</label><input id="edit-dealer-user-email" type="email" autoComplete="email" className={inputClass} value={editEmail} onChange={(e) => setEditEmail(e.target.value)} placeholder="name@example.com" /></div>
+          <div><label htmlFor="edit-dealer-user-mobile" className={labelClass}>Mobile number</label><input id="edit-dealer-user-mobile" type="tel" inputMode="tel" autoComplete="tel" maxLength={24} className={inputClass} value={editPhone} onChange={(e) => setEditPhone(e.target.value)} placeholder="+91 98765 43210" /></div>
+          <p className="text-[12px] text-steel-500">At least one sign-in method is required. A mobile-only user can sign in with their mobile number and password; email changes are applied to their Supabase Auth account as well.</p>
+          {editError && <p role="alert" className="text-[13px] text-sale">{editError}</p>}
+          <div className="flex justify-end gap-2"><button type="button" className={btnOutline} onClick={() => setEditingUser(null)}>Cancel</button><button type="submit" className={btnPrimary} disabled={busy === editingUser.id}>{busy === editingUser.id && <Spinner />} Save changes</button></div>
+        </form>
+      </Modal>}
+      {whatsAppDraft && <Modal title={whatsAppDraft.purpose === "invite" ? "WhatsApp invitation preview" : "WhatsApp password reset preview"} wide onClose={() => setWhatsAppDraft(null)}>
+        <div className="space-y-4 text-[13px] max-w-3xl mx-auto">
+          <div className="rounded-lg border border-line bg-steel-50 px-4 py-3">
+            <div className="text-[11px] uppercase tracking-wide text-steel-500">WhatsApp recipient</div>
+            <div className="font-semibold text-ink mt-0.5">+{whatsAppDraft.phone.replace(/\D/g, "")}</div>
+          </div>
+          <div className="rounded-xl border border-line bg-[#eaf5e7] p-4 sm:p-5">
+            <div className="max-w-xl rounded-xl rounded-tl-sm bg-white p-4 shadow-sm text-[13px] leading-6 text-ink">
+              <p>Hello {whatsAppDraft.contactName},</p>
+              <p className="mt-3">Greetings from Delite Auto! {whatsAppDraft.purpose === "invite"
+                ? <>Your dealer portal access for <strong>{whatsAppDraft.dealerName}</strong> is ready. Use the one-time link to set your password.</>
+                : <>Use the one-time link to reset your <strong>{whatsAppDraft.dealerName}</strong> dealer portal password.</>}</p>
+              <div className="mt-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[12px] text-sky-900">A secure one-time link will be added to the WhatsApp draft when you continue.</div>
+              <p className="mt-3 text-[12px] text-steel-600">This is a secure, one-time link. Please do not forward it. If you did not request this, contact Delite Auto.</p>
+              <p className="mt-3">Regards,<br /><strong>Delite Auto</strong></p>
+            </div>
+          </div>
+          {manual ? (
+            <div className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-[12px] leading-5 text-steel-700">
+              <p className="font-semibold text-ink">Not sent yet</p>
+              <p className="mt-1">Review the recipient and draft, then press Send in WhatsApp. The message has not been sent yet.</p>
+              <p className="mt-2 whitespace-pre-wrap break-all rounded-md border border-line bg-white p-3 text-ink">{manual.message}</p>
+            </div>
+          ) : (
+            <p className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-[12px] leading-5 text-steel-700">Click “Open WhatsApp draft” to open WhatsApp with the message addressed to this dealer. You must press Send in WhatsApp. The message includes the secure link as a URL because prefilled WhatsApp drafts cannot hide it behind a titled button.</p>
+          )}
+          {whatsAppError && <p role="alert" className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[13px] text-rose-800">{whatsAppError}</p>}
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <button type="button" className={btnOutline} onClick={() => setWhatsAppDraft(null)}>{manual ? "Close" : "Cancel"}</button>
+            {manual ? (
+              <>
+                <button type="button" className={btnOutline} onClick={() => navigator.clipboard.writeText(manual.message).then(() => setManual({ ...manual, copied: true }))}>{manual.copied ? "Copied" : "Copy message"}</button>
+                <a className={btnPrimary} href={manual.url} target="_blank" rel="noreferrer"><MessageCircle className="w-4 h-4" aria-hidden /> Open WhatsApp</a>
+              </>
+            ) : (
+              <button type="button" className={btnPrimary} disabled={busy === "whatsapp-send"} onClick={sendWhatsAppNow}>{busy === "whatsapp-send" ? <Spinner /> : <MessageCircle className="w-4 h-4" aria-hidden />} {busy === "whatsapp-send" ? "Preparing…" : "Open WhatsApp draft"}</button>
+            )}
+          </div>
+        </div>
+      </Modal>}
     </section>
   );
 }
@@ -267,8 +464,6 @@ function OffersPanel({ dealerId, offers, onChanged }: { dealerId: string; offers
 // Branding
 // -------------------------------------------------------------------------------------------------
 
-const PALETTE = ["#10148F", "#0B5FFF", "#0A7F5A", "#B42318", "#7A3E00", "#5B2D90", "#1F2937", "#C2410C"];
-
 export function DealerBranding() {
   const { detail, reload } = useDealerDetail();
   const b = detail.branding;
@@ -300,20 +495,17 @@ export function DealerBranding() {
   const coverUrl = brandingImageUrl(cover);
   const validHex = /^#[0-9A-Fa-f]{6}$/.test(accent);
   const safeAccent = validHex ? accent : "#10148F";
+  const websiteHero = useWebsiteHero();
 
   return (
     <div className="grid lg:grid-cols-2 gap-8">
       <div className="space-y-5 max-w-xl">
         <AdminMediaField label="Logo" value={logo} onChange={setLogo} />
-        <AdminMediaField label="Cover image" value={cover} onChange={setCover} />
-        <p className="text-[12px] text-steel-500 -mt-2">Logo: PNG/WebP with a transparent background, ~400×120. Cover: wide photo, at least 1600×500. JPG/PNG/WebP up to 8 MB.</p>
+        <AdminMediaField label="Cover image" value={cover} onChange={setCover} fallbackSrc={websiteHero.loading ? undefined : websiteHero.src ?? undefined} fallbackNote={websiteHero.loading ? "Loading website banner…" : "Default: website banner"} />
+        <p className="text-[12px] text-steel-500 -mt-2">Logo: PNG/WebP with a transparent background, ~400×120. Cover: leave empty to show the banner from the main website, or choose a wide photo (at least 1600×500). JPG/PNG/WebP up to 8 MB.</p>
         <div>
           <span className={labelClass}>Accent colour</span>
-          <div className="flex flex-wrap items-center gap-2">
-            {PALETTE.map((c) => <button key={c} type="button" aria-label={`Use ${c}`} aria-pressed={accent.toUpperCase() === c} onClick={() => setAccent(c)} className={`w-8 h-8 rounded-full border-2 ${accent.toUpperCase() === c ? "border-ink" : "border-white ring-1 ring-line"}`} style={{ background: c }} />)}
-            <input aria-label="Accent colour hex" value={accent} onChange={(e) => setAccent(e.target.value)} className={`${adminInput} w-28 font-mono uppercase`} maxLength={7} />
-          </div>
-          {!validHex && <p className="text-[12px] text-sale mt-1">Enter a colour like #0B5FFF.</p>}
+          <ColorWheel value={accent} defaultValue="#10148F" onChange={setAccent} />
         </div>
         <div><label className={labelClass} htmlFor="br-tag">Tagline</label><input id="br-tag" className={inputClass} value={tagline} onChange={(e) => setTagline(e.target.value)} maxLength={140} /></div>
         <div><label className={labelClass} htmlFor="br-wel">Welcome message</label><textarea id="br-wel" className={`${inputClass} h-auto py-2`} rows={3} value={welcome} onChange={(e) => setWelcome(e.target.value)} maxLength={400} /></div>
@@ -336,12 +528,24 @@ export function DealerBranding() {
             <span className="font-semibold text-[13px] truncate">{d.display_name}</span>
           </div>
           <div className="p-3">
-            <div className="rounded-lg text-white p-5 min-h-[130px] flex flex-col justify-end" style={{ background: coverUrl ? `linear-gradient(90deg, rgba(10,14,20,.78), rgba(10,14,20,.25)), url(${coverUrl}) center/cover` : `linear-gradient(120deg, ${safeAccent}, #0f1214)` }}>
-              <div className="font-display uppercase text-[18px] leading-tight">Welcome back, {d.display_name}</div>
-              {tagline && <div className="text-[12px] text-white/80 mt-1">{tagline}</div>}
-              {welcome && <div className="text-[11.5px] text-white/70 mt-1">{welcome}</div>}
-              <span className="mt-3 inline-block self-start text-[12px] font-semibold bg-white text-ink rounded-full px-4 py-1.5">Browse your catalogue</span>
-            </div>
+            {coverUrl ? (
+              <div className="rounded-lg text-white p-5 min-h-[130px] flex flex-col justify-end" style={{ background: `linear-gradient(90deg, rgba(10,14,20,.78), rgba(10,14,20,.25)), url(${coverUrl}) center/cover` }}>
+                <div className="font-display uppercase text-[18px] leading-tight">Welcome back, {d.display_name}</div>
+                {tagline && <div className="text-[12px] text-white/80 mt-1">{tagline}</div>}
+                {welcome && <div className="text-[11.5px] text-white/70 mt-1">{welcome}</div>}
+                <span className="mt-3 inline-block self-start text-[12px] font-semibold bg-white text-ink rounded-full px-4 py-1.5">Browse your catalogue</span>
+              </div>
+            ) : (
+              <div className="rounded-lg border border-line bg-white overflow-hidden">
+                <WebsiteCover src={websiteHero.src} custom={websiteHero.custom} />
+                <div className="p-4">
+                  <div className="font-display uppercase text-[18px] leading-tight">Welcome back, {d.display_name}</div>
+                  {tagline && <div className="text-[12px] text-steel-700 mt-1">{tagline}</div>}
+                  {welcome && <div className="text-[11.5px] text-steel-500 mt-1">{welcome}</div>}
+                  <span className="mt-3 inline-block text-[12px] font-semibold text-white rounded-full px-4 py-1.5" style={{ background: safeAccent }}>Browse your catalogue</span>
+                </div>
+              </div>
+            )}
             <div className="mt-3 flex gap-2"><span className="text-[12px] text-white rounded-md px-3 py-1.5 font-semibold" style={{ background: safeAccent }}>Add to cart</span><span className="text-[12px] border border-line rounded-md px-3 py-1.5 bg-white">Orders</span></div>
           </div>
         </div>
@@ -358,7 +562,7 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
   const [status, setStatus] = useState("");
   const [dealerFilter, setDealerFilter] = useState("");
   const [page, setPage] = useState(1);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openRow, setOpenRow] = useState<AdminOrderRow | null>(null);
   const effectiveDealerId = dealerId ?? (dealerFilter || undefined);
   const { data, error, loading, reload } = useApi(() => adminDealers.orders({ dealerId: effectiveDealerId, status: status || undefined, page, pageSize: 25 }), [effectiveDealerId, status, page]);
   // Only the "All dealer orders" view needs a dealer picker — a single dealer's own Orders tab
@@ -394,7 +598,7 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
         </div>
         {data && <span className="text-[13px] text-steel-500 whitespace-nowrap" role="status" aria-live="polite">{data.total} order{data.total === 1 ? "" : "s"}</span>}
       </div>
-      {loading && <PageSkeleton rows={3} />}
+      {loading && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {!loading && data && data.rows.length === 0 && <EmptyState title="No dealer orders">Orders placed from the dealer portal appear here.</EmptyState>}
       {!loading && data && data.rows.length > 0 && (
@@ -406,7 +610,7 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
               </thead>
               <tbody className="divide-y divide-line">
                 {data.rows.map((o) => (
-                  <tr key={o.id} className="hover:bg-steel-50/50 cursor-pointer" onClick={() => setOpenId(o.id)}>
+                  <tr key={o.id} className="hover:bg-steel-50/50 cursor-pointer" onClick={() => setOpenRow(o)}>
                     <td className="p-3 font-semibold">{o.orderNumber}{o.poReference && <div className="font-normal text-[11.5px] text-steel-500">PO {o.poReference}</div>}</td>
                     {showDealer && (
                       <td className="p-3">
@@ -430,7 +634,7 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
           </div>}
         </>
       )}
-      {openId && <OrderModal id={openId} onClose={() => setOpenId(null)} onChanged={reload} />}
+      {openRow && <OrderModal row={openRow} onClose={() => setOpenRow(null)} onChanged={reload} />}
     </div>
   );
 }
@@ -451,8 +655,9 @@ function trackingChangeSummary(newValue: unknown): string | null {
   return parts.length > 0 ? parts.join(" · ") : null;
 }
 
-function OrderModal({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
-  const { data, error, loading, reload } = useApi(() => adminDealers.order(id), [id]);
+function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: () => void; onChanged: () => void }) {
+  const id = row.id;
+  const { data, error, loading, reload } = useOrderDetail(id, () => adminDealers.order(id, false), () => adminDealers.order(id));
   // Keeps this open modal live too — another admin tab/session accepting, rejecting or updating
   // tracking on this same order shows up here immediately, not just in the underlying list.
   useAdminPendingOrdersRealtime(true, reload);
@@ -532,8 +737,18 @@ function OrderModal({ id, onClose, onChanged }: { id: string; onClose: () => voi
   const o: AdminOrderRow | undefined = data?.order;
   const eligible = !!o && o.status === "quotation" && !o.syncPending;
   return (
-    <Modal title={o ? `Order ${o.orderNumber}` : "Order"} onClose={onClose} wide>
-      {loading && <PageSkeleton rows={2} />}
+    <Modal title={`Order ${(o ?? row).orderNumber}`} onClose={onClose} wide>
+      {/* What the list already knows shows at once, while the lines load. */}
+      {loading && (
+        <>
+          <div className="flex flex-wrap items-center gap-3 text-[13px]">
+            <OrderStatusBadge status={row.status} rejected={!!row.rejectionReason} />
+            <span className="text-steel-500">{row.dealerName ? `${row.dealerName} · ` : ""}{formatDateTime(row.createdAt)}</span>
+            <span className="ml-auto price font-semibold">{money(row.totalPaise)}</span>
+          </div>
+          <PageLoading />
+        </>
+      )}
       {error && <ErrorState error={error} onRetry={reload} />}
       {o && data && (
         <div className="space-y-4 text-[13px]">
@@ -561,7 +776,7 @@ function OrderModal({ id, onClose, onChanged }: { id: string; onClose: () => voi
           {msg && <p role="status" className="text-steel-700">{msg}</p>}
           <table className="w-full">
             <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line"><tr><th className="py-2 font-medium">Product</th><th className="py-2 font-medium text-right">Qty</th><th className="py-2 font-medium text-right">Unit (snapshot)</th><th className="py-2 font-medium text-right">Total</th></tr></thead>
-            <tbody className="divide-y divide-line">{data.items.map((i) => <tr key={i.variantId}><td className="py-2">{i.name}<div className="text-[11.5px] text-steel-500">{i.sku ? `SKU ${i.sku} · ` : ""}{i.taxBasis} of tax</div></td><td className="py-2 text-right">{i.quantity}</td><td className="py-2 text-right price">{money(i.unitPricePaise)}</td><td className="py-2 text-right price">{money(i.totalPaise)}</td></tr>)}</tbody>
+            <tbody className="divide-y divide-line">{data.items.map((i) => <tr key={i.variantId}><td className="py-2"><OrderItemImages name={i.name} imageUrl={i.imageUrl} media={i.media}>{i.name}<span className="block text-[11.5px] text-steel-500">{i.sku ? `SKU ${i.sku} · ` : ""}{i.taxBasis} of tax</span></OrderItemImages></td><td className="py-2 text-right">{i.quantity}</td><td className="py-2 text-right price">{money(i.unitPricePaise)}</td><td className="py-2 text-right price">{money(i.totalPaise)}</td></tr>)}</tbody>
           </table>
           <div className="flex justify-between border-t border-line pt-3 font-semibold"><span>Total (incl. {money(o.taxPaise)} tax)</span><span className="price">{money(o.totalPaise)}</span></div>
           <p className="text-steel-500">Ship to: {[o.shippingAddress.name, o.shippingAddress.phone, o.shippingAddress.line1, o.shippingAddress.line2, o.shippingAddress.city, o.shippingAddress.state, o.shippingAddress.pincode].filter(Boolean).join(", ")}</p>
@@ -603,19 +818,18 @@ function OrderModal({ id, onClose, onChanged }: { id: string; onClose: () => voi
           {data.timeline.length > 0 && (
             <div>
               <p className="font-semibold mb-2">Timeline</p>
-              <ol className="space-y-2 border-l border-line pl-4">
-                {data.timeline.map((t, i) => {
+              <OrderTimeline items={data.timeline} dotClass="bg-steel-400">
+                {(t) => {
                   const detail = t.event === "order.tracking_updated" ? trackingChangeSummary(t.newValue) : null;
                   return (
-                    <li key={i} className="relative">
-                      <span className="absolute -left-[21px] top-1 w-2 h-2 rounded-full bg-steel-400" aria-hidden />
-                      <span className="text-steel-700">{t.event.replace(/^order\./, "").replace(/_/g, " ")}</span>
-                      <span className="text-steel-500"> · {formatDateTime(t.at)} · {t.by}</span>
+                    <>
+                      <span className="text-steel-700 capitalize">{t.event.replace(/^order\./, "").replace(/_/g, " ")}</span>
+                      <span className="text-steel-500"> · {formatDateTime(t.at)} · {t.byName ?? t.by}</span>
                       {detail && <div className="text-steel-500 text-[12px] mt-0.5">{detail}</div>}
-                    </li>
+                    </>
                   );
-                })}
-              </ol>
+                }}
+              </OrderTimeline>
             </div>
           )}
         </div>
@@ -627,25 +841,37 @@ function OrderModal({ id, onClose, onChanged }: { id: string; onClose: () => voi
 }
 
 function RejectOrderModal({ busy, onCancel, onConfirm }: { busy: boolean; onCancel: () => void; onConfirm: (reason: string) => void }) {
-  const [reason, setReason] = useState("");
-  const trimmed = reason.trim();
+  const reasons = ["Out of stock", "Item discontinued or unavailable", "Requested quantity cannot be fulfilled", "Price or quotation mismatch", "Payment or credit issue", "Delivery details need correction", "Order information incomplete", "Other"];
+  const [selected, setSelected] = useState("");
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [note, setNote] = useState("");
+  const trimmedNote = note.trim();
+  const reason = selected === "Other" ? trimmedNote : [selected, trimmedNote].filter(Boolean).join(" — ");
   return (
     <Modal title="Reject this order" onClose={onCancel}>
       <form
         className="space-y-3 text-[13px]"
         onSubmit={(e) => {
           e.preventDefault();
-          if (trimmed) onConfirm(trimmed);
+          if (reason) onConfirm(reason);
         }}
       >
-        <p className="text-steel-700">This cancels the quotation in Odoo and the dealer is notified. This can't be undone from here.</p>
-        <div>
-          <label htmlFor="reject-reason" className={labelClass}>Reason (shown to the dealer)</label>
-          <textarea id="reject-reason" required maxLength={500} rows={3} className={`${inputClass} h-auto py-2`} value={reason} onChange={(e) => setReason(e.target.value)} autoFocus />
-        </div>
+        <p className="text-steel-700">Choose a reason. The dealer will see it on the order and hear that the order was rejected.</p>
+        <fieldset>
+          <legend className={`${labelClass} mb-2`}>Reason shown to the dealer</legend>
+          <div className="flex flex-wrap gap-2">
+            {reasons.map((value) => <button key={value} type="button" aria-pressed={selected === value} onClick={() => setSelected(value)} className={`rounded-full border px-3 py-2 text-left transition-colors ${selected === value ? "border-rose-600 bg-rose-50 text-rose-800 ring-1 ring-rose-500" : "border-line bg-white text-steel-700 hover:border-rose-300"}`}>{value}</button>)}
+          </div>
+        </fieldset>
+        {noteOpen ? (
+          <div><label htmlFor="reject-note" className={labelClass}>Note to dealer (optional)</label><textarea id="reject-note" maxLength={350} rows={3} className={`${inputClass} h-auto py-2`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a short explanation" autoFocus /></div>
+        ) : (
+          <button type="button" className="text-[13px] font-semibold text-[var(--dealer-accent)] underline underline-offset-2" onClick={() => setNoteOpen(true)}>＋ Add a note</button>
+        )}
+        {selected === "Other" && !trimmedNote && <p className="text-[12px] text-sale">Add a note to explain the reason before rejecting.</p>}
         <div className="flex items-center justify-end gap-3 pt-1">
           <button type="button" className={btnOutline} onClick={onCancel} disabled={busy}>Cancel</button>
-          <button type="submit" className={`${btnPrimary} !bg-sale`} disabled={busy || !trimmed}>{busy && <Spinner />} Reject order</button>
+          <button type="submit" className={`${btnPrimary} !bg-sale`} disabled={busy || !selected || !reason}>{busy && <Spinner />} Reject order</button>
         </div>
       </form>
     </Modal>
@@ -706,10 +932,37 @@ export function AllDealerOrders() {
 // Activity
 // -------------------------------------------------------------------------------------------------
 
-function summarise(v: unknown): string {
-  if (v === null || v === undefined) return "—";
-  const text = JSON.stringify(v);
-  return text.length > 160 ? `${text.slice(0, 157)}…` : text;
+const ACTOR_KIND: Record<string, string> = { admin: "Delite team", dealer: "Dealer", system: "Automatic" };
+
+/** Long detail lists (a price publish can touch dozens of products) stay short until asked for. */
+function ActivityDetails({ lines, images }: { lines: ActivityLine[]; images: Map<number, string> }) {
+  const [open, setOpen] = useState(false);
+  const hidden = lines.length > 4 ? lines.length - 3 : 0;
+  if (lines.length === 0) return null;
+  return (
+    <>
+      <ul className="mt-1 space-y-1.5 text-steel-500 break-words">
+        {(open || !hidden ? lines : lines.slice(0, 3)).map((line, i) => {
+          if (typeof line === "string") return <li key={i}>{line}</li>;
+          const src = (line.templateId && images.get(line.templateId)) || null;
+          return (
+            <li key={i} className="flex items-center gap-2.5">
+              <Picture key={src} src={src} className="w-11 h-11 shrink-0 rounded border border-line" />
+              <div className="min-w-0">
+                <div className="text-ink leading-snug">{line.name}</div>
+                {line.note && <div>{line.note}</div>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      {hidden > 0 && (
+        <button type="button" className="mt-1 font-semibold text-steel-700 underline-offset-2 hover:underline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+          {open ? "View less" : `View more (${hidden})`}
+        </button>
+      )}
+    </>
+  );
 }
 
 const ACTIVITY_CATEGORIES = [
@@ -721,7 +974,6 @@ const ACTIVITY_CATEGORIES = [
   { value: "access", label: "Catalogue access" },
   { value: "team", label: "Team" },
   { value: "invite", label: "Invites" },
-  { value: "temp_login", label: "Temporary logins" },
   { value: "auth", label: "Authentication" },
   { value: "offer", label: "Offers" },
   { value: "security", label: "Security" },
@@ -747,6 +999,15 @@ export function DealerActivity() {
     [detail.dealer.id, page, category, debouncedSearch, from, to]
   );
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const events = (data?.rows ?? []).map((r: AuditEntry) => ({ r, what: describeActivity(r, data?.lookups) }));
+  const images = useProductImages(events.flatMap((e) => e.what.details.flatMap((d) => (typeof d !== "string" && d.templateId ? [d.templateId] : []))));
+  const [naming, setNaming] = useState<{ userId: string; name: string } | null>(null);
+  const saveName = async (name: string) => {
+    if (!naming) return;
+    await adminDealers.setUserName(detail.dealer.id, naming.userId, name);
+    setNaming(null);
+    reload();
+  };
   const hasFilters = !!(category || search || from || to);
   const resetFilters = () => {
     setCategory("");
@@ -773,28 +1034,39 @@ export function DealerActivity() {
         </div>
         <div className="flex-1 min-w-[180px]">
           <label htmlFor="act-search" className={labelClass}>Search</label>
-          <input id="act-search" type="search" placeholder="Event, e.g. order.accepted" className={adminInput} value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input id="act-search" type="search" placeholder="e.g. accepted, price, login" className={adminInput} value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         {hasFilters && <button type="button" className={btnOutline} onClick={resetFilters}>Reset</button>}
       </div>
-      {loading && <PageSkeleton rows={3} />}
+      {loading && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {!loading && data && data.rows.length === 0 && <EmptyState title={hasFilters ? "No events match these filters" : "No activity yet"} />}
       {!loading && data && data.rows.length > 0 && (
         <>
-          <div className="bg-white border border-line rounded-lg overflow-x-auto">
+          <div className="bg-white border border-line rounded-lg">
             <table className="w-full text-[12.5px]">
-              <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line"><tr><th className="p-3 font-medium">When</th><th className="p-3 font-medium">Who</th><th className="p-3 font-medium">Event</th><th className="p-3 font-medium">Before</th><th className="p-3 font-medium">After</th></tr></thead>
+              <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line"><tr><th className="p-3 font-medium">When</th><th className="p-3 font-medium">Who</th><th className="p-3 font-medium">What happened</th></tr></thead>
               <tbody className="divide-y divide-line align-top">
-                {data.rows.map((r: AuditEntry) => (
-                  <tr key={r.id}>
-                    <td className="p-3 whitespace-nowrap">{formatDateTime(r.at)}</td>
-                    <td className="p-3 capitalize">{r.actorType}</td>
-                    <td className="p-3 font-mono text-[12px]">{r.event}</td>
-                    <td className="p-3 text-steel-700 break-all max-w-[260px]">{summarise(r.oldValue)}</td>
-                    <td className="p-3 text-steel-700 break-all max-w-[260px]">{summarise(r.newValue)}</td>
-                  </tr>
-                ))}
+                {events.map(({ r, what }) => {
+                  const kind = ACTOR_KIND[r.actorType] ?? r.actorType;
+                  const account = r.actorId ? data.lookups?.accounts?.[r.actorId] : undefined;
+                  // Only dealer logins can be named from here.
+                  const editName = account?.userId ? () => setNaming({ userId: account.userId!, name: r.actorName ?? "" }) : null;
+                  return (
+                    <tr key={r.id}>
+                      <td className="p-3 sm:whitespace-nowrap">{formatDateTime(r.at)}</td>
+                      <td className="p-3 min-w-[150px] max-w-[220px] break-words">
+                        <div className="font-semibold">{r.actorName ?? (r.actorType === "system" ? "System" : kind)}</div>
+                        {r.actorName && <div className="text-[11.5px] text-steel-500">{kind}{account?.login && account.login !== r.actorName ? ` · ${account.login}` : ""}</div>}
+                        {editName && <button type="button" className="mt-0.5 text-[11.5px] font-semibold text-steel-700 underline underline-offset-2 hover:text-ink" onClick={editName}>{account?.named ? "Edit name" : "Add name"}</button>}
+                      </td>
+                      <td className="p-3 w-full">
+                        <div className="text-steel-700 font-medium">{what.title}</div>
+                        <ActivityDetails lines={what.details} images={images} />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -806,6 +1078,39 @@ export function DealerActivity() {
           )}
         </>
       )}
+      {naming && <NameModal initial={naming.name} onClose={() => setNaming(null)} onSave={saveName} />}
     </div>
+  );
+}
+
+function NameModal({ initial, onClose, onSave }: { initial: string; onClose: () => void; onSave: (name: string) => Promise<void> }) {
+  const [name, setName] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (name.trim().length < 2) return setErr("Enter the person's full name.");
+    setBusy(true);
+    setErr(null);
+    try {
+      await onSave(name.trim());
+    } catch (e2) {
+      setErr(e2 instanceof ApiError ? e2.message : "Something went wrong");
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal title="Person's name" onClose={onClose}>
+      <form onSubmit={submit}>
+        <label htmlFor="who-name" className={labelClass}>Full name</label>
+        <input id="who-name" autoFocus maxLength={120} className={`${adminInput} w-full`} value={name} onChange={(e) => setName(e.target.value)} />
+        <p className="mt-2 text-[12px] text-steel-500">Shown everywhere this person appears, including past activity.</p>
+        {err && <p role="alert" className="mt-2 text-[13px] text-sale">{err}</p>}
+        <div className="flex justify-end gap-2 mt-4">
+          <button type="button" className={btnOutline} onClick={onClose}>Cancel</button>
+          <button type="submit" className={btnPrimary} disabled={busy}>{busy && <Spinner />} Save name</button>
+        </div>
+      </form>
+    </Modal>
   );
 }

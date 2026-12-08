@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Link, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { roleCanAccess } from "../services/adminAuth";
+import { SplashLoader } from "../../components/ui/Loader";
 
 /**
  * Session-level gate for the whole /admin/* shell: signed in AND has SOME admin role. This is a
@@ -15,7 +16,7 @@ export function RequireAdminRole({ children }: { children: ReactNode }) {
   const { session, loading, configured, adminRole, profile } = useAuth();
   const location = useLocation();
 
-  if (loading) return null;
+  if (loading) return <SplashLoader title="Delite Admin" label="Opening the admin panel…" />;
 
   if (!configured || !session) {
     return <Navigate to={`/admin/login?returnTo=${encodeURIComponent(location.pathname + location.search)}`} replace />;
@@ -23,7 +24,7 @@ export function RequireAdminRole({ children }: { children: ReactNode }) {
 
   // profile can briefly be null right after session restores (still loading the profiles row) —
   // wait for it rather than bouncing a genuine admin before their role has loaded.
-  if (profile === null) return null;
+  if (profile === null) return <SplashLoader title="Delite Admin" label="Opening the admin panel…" />;
 
   if (!adminRole) {
     return (

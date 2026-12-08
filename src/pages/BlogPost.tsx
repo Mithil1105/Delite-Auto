@@ -10,6 +10,7 @@ import { usePageMeta } from "../hooks/usePageMeta";
 import { getPostBySlug } from "../services/blog/blogService";
 import { isLive, pickBody, pickText, readingMinutes, type BlogPost as Post } from "../lib/blog";
 import { useLang } from "../i18n/LanguageContext";
+import { PageLoader } from "../components/ui/Loader";
 
 type State = { status: "loading" } | { status: "missing" } | { status: "ready"; post: Post };
 
@@ -37,7 +38,7 @@ export default function BlogPost() {
   const excerpt = post ? pickText(post.excerpt, lang) : "";
   usePageMeta({ title: title ? `${title} — Delite Auto Accessories` : "", description: excerpt, image: post?.coverImage });
 
-  if (state.status === "loading") return <div className="container-page py-20 text-[14px] text-steel-500">…</div>;
+  if (state.status === "loading") return <PageLoader />;
   if (!post) {
     return (
       <div className="container-page py-20 text-center">

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "../../lib/supabaseClient";
+import { Loader } from "../../components/ui/Loader";
 
 interface SavedAddress {
   id: number;
@@ -43,7 +44,7 @@ export default function AccountAddresses() {
 
       {adding && <NewAddressForm onDone={() => { setAdding(false); load(); }} onCancel={() => setAdding(false)} />}
 
-      {addresses === null && <p className="text-[13.5px] text-steel-500">Loading…</p>}
+      {addresses === null && <Loader />}
       {addresses !== null && addresses.length === 0 && !adding && <p className="text-[13.5px] text-steel-500">No saved addresses yet.</p>}
       {addresses !== null && addresses.length > 0 && (
         <div className="grid sm:grid-cols-2 gap-4 mt-2">

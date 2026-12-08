@@ -20,7 +20,7 @@ export function DealerStatusBadge({ status }: { status: DealerStatus }) {
   return <span className={`inline-block text-[11.5px] font-semibold px-2 py-0.5 rounded-full capitalize ${STATUS[status]}`}>{status}</span>;
 }
 
-export function Modal({ title, onClose, children, wide = false }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+export function Modal({ title, onClose, children, wide = false, size }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; size?: "full" }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
@@ -35,7 +35,7 @@ export function Modal({ title, onClose, children, wide = false }: { title: strin
   return (
     <div className="fixed inset-0 z-[70] grid place-items-center p-4" style={ADMIN_ACCENT_STYLE}>
       <div className="absolute inset-0 bg-black/45" onClick={onClose} aria-hidden />
-      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={`relative bg-white rounded-lg shadow-lift w-full ${wide ? "max-w-5xl" : "max-w-lg"} max-h-[90vh] flex flex-col focus:outline-none`}>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={`relative bg-white rounded-lg shadow-lift w-full ${size === "full" ? "max-w-[1400px] max-h-[94vh]" : `${wide ? "max-w-5xl" : "max-w-lg"} max-h-[90vh]`} flex flex-col focus:outline-none`}>
         <div className="flex items-center justify-between px-5 py-4 border-b border-line">
           <h2 className="font-semibold text-[15px]">{title}</h2>
           <button type="button" onClick={onClose} aria-label="Close" className="p-1 -mr-1 text-steel-500 hover:text-ink"><X className="w-5 h-5" /></button>

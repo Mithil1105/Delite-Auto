@@ -10,6 +10,7 @@ import { Reveal, staggerDelay } from "../components/motion/Reveal";
 import { Chip, ChipGroup, FilterCard, FilterGroup, ListingToolbar, Segmented, SortSelect, ViewToggle } from "../components/listing/ListingKit";
 import { bandContains, buildPriceBands } from "../lib/listing/priceBands";
 import { useLang } from "../i18n/LanguageContext";
+import { PageLoader } from "../components/ui/Loader";
 
 const PAGE_SIZE = 60; // catalog-products' maximum
 const MAX_PAGES = 5;
@@ -170,7 +171,7 @@ function CarModelPageInner({ slug }: { slug?: string }) {
           </div>
         </div>
 
-        {status === "loading" && <p className="py-16 text-center text-[14px] text-steel-500">{t("shop.loadingCatalog")}</p>}
+        {status === "loading" && <PageLoader label={t("shop.loadingCatalog")} />}
 
         {status === "error" && (
           <div className="py-16 flex flex-col items-center text-center">

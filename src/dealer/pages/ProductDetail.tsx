@@ -4,9 +4,10 @@ import { ArrowLeft, Check, ChevronLeft, ChevronRight, Minus, Plus } from "lucide
 import { dealerApi, type CatalogProduct, type CatalogVariant, type ProductMediaItem } from "../lib/dealerApi";
 import { templateIdFromSlug } from "../lib/slug";
 import { ApiError } from "../lib/transport";
-import { useMe } from "../DealerShell";
-import { btnPrimary, EmptyState, ErrorState, inputClass, money, ProductThumb, Skeleton, Spinner, useApi } from "../ui";
+import { useDealerCart } from "../cart/cartActions";
+import { btnPrimary, EmptyState, ErrorState, inputClass, money, PageLoading, ProductThumb, useApi } from "../ui";
 import { ProductCard, REASONS, taxNote } from "./Catalog";
+import { RequestNow } from "../components/RequestNow";
 
 function priceAtQty(variant: CatalogVariant, qty: number): number | null {
   let price = variant.pricePaise;
@@ -22,7 +23,7 @@ export function ProductDetail() {
   return (
     <div className="max-w-6xl">
       <Breadcrumbs product={data?.product} />
-      {loading && <Skeleton className="h-96" />}
+      {loading && <PageLoading />}
       {error && (
         error.code === "NOT_FOUND" ? (
           <EmptyState title="Product not found" action={<Link to="/catalog" className={btnPrimary}>Back to catalogue</Link>}>
@@ -106,7 +107,7 @@ function Gallery({ media, name }: { media: ProductMediaItem[]; name: string }) {
   const active = usable[activeIndex];
 
   return (
-    <div className="min-w-0">
+    <div className="min-w-0" data-pdp-gallery>
       <div className="relative w-full aspect-square rounded-lg border border-line bg-white overflow-hidden">
         <img
           key={active.id}
@@ -161,7 +162,7 @@ function Gallery({ media, name }: { media: ProductMediaItem[]; name: string }) {
  * variant, a quantity stepper and Add to cart — no "Buy Now" and no public ratings, which don't
  * exist in the dealer engine. */
 function DetailPanel({ product }: { product: CatalogProduct }) {
-  const { setCartLines } = useMe();
+  const addToCart = useDealerCart();
   const navigate = useNavigate();
   const variants = product.variants;
 
@@ -174,28 +175,19 @@ function DetailPanel({ product }: { product: CatalogProduct }) {
   const [qty, setQty] = useState(selected?.minQty ?? 1);
   useEffect(() => {
     setQty(selected?.minQty ?? 1);
-  }, [variantId]);
-  const [busy, setBusy] = useState(false);
+  }, [variantId, selected?.minQty, selected?.qtyMultiple]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const step = selected?.qtyMultiple ?? 1;
   const unit = selected ? priceAtQty(selected, qty) : null;
 
-  const add = async () => {
-    if (!selected) return;
-    setBusy(true);
-    setMsg(null);
-    try {
-      const { quote } = await dealerApi.cart();
-      const existing = quote.lines.find((l) => l.variantId === selected.variantId)?.quantity ?? 0;
-      const res = await dealerApi.setItem(selected.variantId, existing + qty);
-      setCartLines(res.quote.lines.length);
-      setMsg({ ok: true, text: `Added — ${existing + qty} in your cart` });
-    } catch (err) {
-      setMsg({ ok: false, text: err instanceof ApiError ? err.message : "Couldn't add to cart" });
-    } finally {
-      setBusy(false);
-    }
+  const add = () => {
+    if (!selected || !addToCart) return;
+    setMsg({ ok: true, text: "Added to your cart" });
+    addToCart(product, selected, qty).then(
+      (total) => setMsg({ ok: true, text: `Added — ${total} in your cart` }),
+      (err) => setMsg({ ok: false, text: err instanceof ApiError ? err.message : "Couldn't add to cart" })
+    );
   };
 
   return (
@@ -259,14 +251,16 @@ function DetailPanel({ product }: { product: CatalogProduct }) {
       )}
 
       {selected?.orderable && (
-        <div className="mt-5 pt-5 border-t border-line flex flex-wrap items-center gap-3">
-          <div className="inline-flex items-center border border-line rounded-md" role="group" aria-label="Quantity">
-            <button type="button" className="w-9 h-10 grid place-items-center disabled:opacity-40" aria-label="Decrease quantity" disabled={qty - step < selected.minQty} onClick={() => setQty((q) => q - step)}><Minus className="w-4 h-4" /></button>
-            <span className="w-14 text-center text-[14px] font-medium tabular-nums" aria-live="polite">{qty}</span>
-            <button type="button" className="w-9 h-10 grid place-items-center" aria-label="Increase quantity" onClick={() => setQty((q) => q + step)}><Plus className="w-4 h-4" /></button>
+        // The website's product-page buttons: a pill stepper, then two full-width buttons.
+        <div className="mt-5 pt-5 border-t border-line flex flex-col gap-3">
+          <div className="flex h-9 w-fit items-center overflow-hidden rounded-full border border-line bg-white" role="group" aria-label="Quantity">
+            <button type="button" className="grid h-full w-9 place-items-center transition-colors hover:bg-steel-50 active:bg-steel-100 disabled:opacity-40" aria-label="Decrease quantity" disabled={qty - step < selected.minQty} onClick={() => setQty((q) => q - step)}><Minus className="w-3 h-3" /></button>
+            <span className="min-w-8 px-1 text-center font-mono text-[13px]" aria-live="polite">{qty}</span>
+            <button type="button" className="grid h-full w-9 place-items-center transition-colors hover:bg-steel-50 active:bg-steel-100" aria-label="Increase quantity" onClick={() => setQty((q) => q + step)}><Plus className="w-3 h-3" /></button>
           </div>
-          <button type="button" onClick={add} disabled={busy} className={btnPrimary}>{busy ? <Spinner /> : null} Add to cart</button>
-          {msg?.ok && <button type="button" onClick={() => navigate("/cart")} className="text-[13px] underline inline-flex items-center gap-1"><Check className="w-4 h-4" aria-hidden /> View cart</button>}
+          <button type="button" onClick={add} className="btn-pill-dark w-full !py-3.5">Add to Cart</button>
+          <RequestNow key={`${product.templateId}-${selected.variantId}`} product={product} variant={selected} quantity={qty} />
+          {msg?.ok && <button type="button" onClick={() => navigate("/cart")} className="self-start text-[13px] underline inline-flex items-center gap-1"><Check className="w-4 h-4" aria-hidden /> View cart</button>}
         </div>
       )}
       {selected?.orderable && (selected.minQty > 1 || step > 1) && (
@@ -275,6 +269,13 @@ function DetailPanel({ product }: { product: CatalogProduct }) {
 
       {variants.length === 1 && !variants[0].orderable && (
         <p className="mt-5 pt-5 border-t border-line text-[12.5px] text-amber-700">{REASONS[variants[0].unavailableReason ?? "unavailable"]}</p>
+      )}
+
+      {/* An enquiry is still possible when the product can't be added to the cart. */}
+      {!selected?.orderable && (
+        <div className="mt-3">
+          <RequestNow key={product.templateId} product={product} variant={selected} quantity={qty} />
+        </div>
       )}
 
       {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-2 text-[12.5px] ${msg.ok ? "text-emerald-700" : "text-sale"}`}>{msg.text}</p>}

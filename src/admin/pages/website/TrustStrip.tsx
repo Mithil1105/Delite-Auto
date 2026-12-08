@@ -8,6 +8,7 @@ import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
 import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { TRUST_STRIP_SECTION_KEY, TrustStrip, type TrustStripContent, type TrustStripIcon, type TrustStripItem } from "../../../components/product/TrustStrip";
+import { PageLoader } from "../../../components/ui/Loader";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -86,7 +87,7 @@ export default function TrustStripEditor() {
     logActivity("cms.page_published", "cms_page", "site-chrome", { via: "trust-strip-editor" });
   };
 
-  if (!section) return <div className="p-10 text-[13.5px] text-steel-500">Loading…</div>;
+  if (!section) return <PageLoader />;
 
   return (
     <div className="p-6 lg:p-10 max-w-3xl">

@@ -15,6 +15,7 @@ import { SeoHead } from "../components/SeoHead";
 import clsx from "clsx";
 import { track } from "../lib/analytics/client";
 import { Reveal, staggerDelay } from "../components/motion/Reveal";
+import { PageLoader } from "../components/ui/Loader";
 const MAX_PRICE = 70000;
 const PAGE_SIZE = 9;
 
@@ -447,9 +448,7 @@ export default function Shop() {
     return (
       <div className="bg-white">
         <SeoHead routeKey="shop" />
-        <div className="container-page py-24 flex flex-col items-center text-center text-steel-500 text-[14px]">
-          {t("shop.loadingCatalog")}
-        </div>
+        <PageLoader label={t("shop.loadingCatalog")} />
       </div>
     );
   }

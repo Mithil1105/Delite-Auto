@@ -22,6 +22,7 @@ import { recordProductView } from "../lib/recommendations/history";
 import { useLang } from "../i18n/LanguageContext";
 import clsx from "clsx";
 import { Reveal } from "../components/motion/Reveal";
+import { PageLoader } from "../components/ui/Loader";
 type Tab = "description" | "reviews" | "returns" | "delivery";
 type LoadState = "loading" | "not-found" | "error" | "ready";
 
@@ -123,9 +124,7 @@ export default function ProductDetail() {
   if (state === "loading") {
     return (
       <div className="bg-white">
-        <div className="container-page py-24 flex flex-col items-center text-center text-steel-500 text-[14px]">
-          {t("shop.loadingCatalog")}
-        </div>
+        <PageLoader label={t("shop.loadingCatalog")} />
       </div>
     );
   }

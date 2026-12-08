@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabaseClient";
 import { useCaptcha } from "../components/auth/useCaptcha";
+import { PasswordInput } from "../components/ui/PasswordInput";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -114,7 +115,7 @@ export default function AdminLogin() {
               </div>
               <div>
                 <label htmlFor="admin-login-password" className={labelClass}>Password</label>
-                <input id="admin-login-password" required type="password" autoComplete="current-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
+                <PasswordInput id="admin-login-password" required autoComplete="current-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
               </div>
               {error && <p className="text-[13px] text-sale">{error}</p>}
               {captcha.widget}

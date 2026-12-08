@@ -4,6 +4,7 @@ import { catalogService } from "../../services/catalog/catalogService";
 import type { Category } from "../../data/types";
 import type { CategorySelection } from "../../hooks/useMerchandisingCms";
 import { AdminMediaPicker, mediaPublicUrl } from "./AdminMediaPicker";
+import { Loader } from "../../components/ui/Loader";
 
 /**
  * Reusable real-Odoo category selector for the Homepage Categories merchandising editor. Lists
@@ -68,7 +69,7 @@ export function AdminCategoryPicker({
           />
         </div>
         <div className="border border-line divide-y divide-line max-h-[420px] overflow-y-auto">
-          {allCategories === null && <div className="p-4 text-[12.5px] text-steel-500">Loading…</div>}
+          {allCategories === null && <Loader />}
           {allCategories !== null && results.length === 0 && <div className="p-4 text-[12.5px] text-steel-500">No categories found.</div>}
           {results.map((c) => (
             <div key={c.odooId} className="flex items-center gap-2.5 p-2.5">

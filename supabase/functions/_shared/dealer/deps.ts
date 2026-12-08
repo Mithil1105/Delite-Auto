@@ -10,9 +10,9 @@ import { sendEmail } from "../email/index.ts";
 import { DealerError } from "./errors.ts";
 import { OdooDealerPort } from "./odooPort.ts";
 import { isAllowedOrigin } from "./origins.ts";
-import { TEMP_PASSWORD_MARKER } from "./tempPassword.ts";
 import { SupabaseDealerRepo } from "./supabaseRepo.ts";
 import type { AuthPort, EngineDeps, NotifierPort, OdooPort, RealtimePort } from "./ports.ts";
+import type { SupportRequestRow } from "./types.ts";
 import type { DealerRow, OrderItemRow, OrderRow } from "./types.ts";
 
 const PORTAL_URL = (): string => (Deno.env.get("DEALER_PORTAL_URL") ?? "https://dealers.deliteauto.com").replace(/\/$/, "");
@@ -36,24 +36,6 @@ class UnconfiguredOdoo implements OdooPort {
   confirmOrder = async () => this.fail();
   cancelOrder = async () => this.fail();
   getDelivery = async () => null;
-}
-
-/** 16 random characters (crypto, no look-alikes), guaranteed to contain a letter and a digit. */
-function generateTemporaryPassword(): string {
-  const letters = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
-  const digits = "23456789";
-  const all = letters + digits;
-  const bytes = crypto.getRandomValues(new Uint32Array(16));
-  const chars = Array.from(bytes, (b) => all[b % all.length]);
-  chars[0] = letters[bytes[0] % letters.length];
-  chars[1] = digits[bytes[1] % digits.length];
-  return chars.join("");
-}
-
-// The 72h expiry and forced change are recorded only once the dealer website that understands them is
-// live (set DEALER_TEMP_PASSWORD_ENFORCE=true). The older screen cannot clear the marker.
-function temporaryMarker(): Record<string, string> {
-  return Deno.env.get("DEALER_TEMP_PASSWORD_ENFORCE") === "true" ? { [TEMP_PASSWORD_MARKER]: new Date().toISOString() } : {};
 }
 
 class SupabaseInviteAuth implements AuthPort {
@@ -84,14 +66,14 @@ class SupabaseInviteAuth implements AuthPort {
     throw new DealerError("VALIDATION", "Couldn't send the invite — check the owner email address and try again");
   }
 
-  async createTemporaryLogin(email: string, meta: { dealerCode: string; displayName: string }) {
-    const password = generateTemporaryPassword();
-    const created = await this.db.auth.admin.createUser({ email, password, email_confirm: true, user_metadata: { full_name: meta.displayName, dealer_code: meta.dealerCode, must_change_password: true }, app_metadata: temporaryMarker() });
-    if (!created.error && created.data.user) return { authUserId: created.data.user.id, password };
-    // Never overwrite the password of an account that already exists (it could be a real storefront customer).
-    if (/already|registered|exists/i.test(created.error?.message ?? "")) throw new DealerError("CONFLICT", "An account with this email already exists. Use the email invite or a password-reset link instead.");
-    console.error("[dealer-auth] temporary login failed:", created.error?.message);
-    throw new DealerError("VALIDATION", "Couldn't create the temporary login - check the email address and try again");
+  async createMobileLogin(email: string, meta: { dealerCode: string; displayName: string; mobile: string }) {
+    // No password: the user sets their own through a one-time link.
+    const created = await this.db.auth.admin.createUser({ email, email_confirm: true, user_metadata: { full_name: meta.displayName, dealer_code: meta.dealerCode, mobile: meta.mobile } });
+    if (!created.error && created.data.user) return { authUserId: created.data.user.id };
+    // Never take over an account that already exists.
+    if (/already|registered|exists/i.test(created.error?.message ?? "")) throw new DealerError("CONFLICT", "This mobile number already has an account. Contact support to free it.");
+    console.error("[dealer-auth] mobile login failed:", created.error?.message);
+    throw new DealerError("VALIDATION", "Couldn't add this user - please try again");
   }
 
   async sendPasswordReset(email: string, portalSlug?: string | null) {
@@ -99,6 +81,43 @@ class SupabaseInviteAuth implements AuthPort {
     if (error) {
       console.error("[dealer-auth] reset failed:", error.message);
       throw new DealerError("VALIDATION", "Couldn't send the reset email — please try again shortly");
+    }
+  }
+
+  async createAccessLink(authUserId: string, portalSlug?: string | null) {
+    // A one-use token, without Supabase emailing it. The link carries only the token hash, which the
+    // portal exchanges in the browser, so a chat app previewing the link cannot use it up.
+    const found = await this.db.auth.admin.getUserById(authUserId);
+    const email = found.data.user?.email;
+    if (found.error || !email) {
+      console.error("[dealer-auth] WhatsApp setup link user lookup failed:", found.error?.message ?? "missing email");
+      throw new DealerError("VALIDATION", "Couldn't create an access link for this user");
+    }
+    const redirectTo = `${portalUrlFor(portalSlug)}/reset-password`;
+    const generated = await this.db.auth.admin.generateLink({ type: "recovery", email, options: { redirectTo } });
+    const tokenHash = generated.data.properties?.hashed_token;
+    if (generated.error || !tokenHash) {
+      console.error("[dealer-auth] WhatsApp setup token generation failed:", generated.error?.message ?? "missing hashed token");
+      throw new DealerError("VALIDATION", "Couldn't create an access link for this user — please try again");
+    }
+    return { tokenHash, url: `${redirectTo}?type=recovery&token_hash=${encodeURIComponent(tokenHash)}` };
+  }
+
+  async updateDealerIdentity(authUserId: string, email: string, mobile: string | null) {
+    const found = await this.db.auth.admin.getUserById(authUserId);
+    if (found.error || !found.data.user) {
+      console.error("[dealer-auth] dealer identity lookup failed:", found.error?.message ?? "missing user");
+      throw new DealerError("NOT_FOUND", "Dealer login account could not be found");
+    }
+    const { error } = await this.db.auth.admin.updateUserById(authUserId, {
+      email,
+      email_confirm: true,
+      user_metadata: { ...found.data.user.user_metadata, mobile },
+    });
+    if (error) {
+      if (/already|registered|exists|duplicate/i.test(error.message)) throw new DealerError("CONFLICT", "That email is already used by another account");
+      console.error("[dealer-auth] dealer identity update failed:", error.message);
+      throw new DealerError("VALIDATION", "Couldn't update this user's sign-in details");
     }
   }
 
@@ -118,6 +137,74 @@ function esc(s: string): string {
 }
 
 class ResendNotifier implements NotifierPort {
+  whatsappConfigured(purpose: "invite" | "reset"): boolean {
+    return !!Deno.env.get("WHATSAPP_ACCESS_TOKEN")
+      && !!Deno.env.get("WHATSAPP_PHONE_NUMBER_ID")
+      && !!Deno.env.get(purpose === "invite" ? "WHATSAPP_DEALER_INVITE_TEMPLATE" : "WHATSAPP_DEALER_RESET_TEMPLATE")
+      && !!Deno.env.get("WHATSAPP_TEMPLATE_LANGUAGE")
+      && !!Deno.env.get("WHATSAPP_GRAPH_API_VERSION");
+  }
+
+  async sendWhatsAppAccess({ phone, contactName, dealerName, purpose, tokenHash }: { phone: string; contactName: string; dealerName: string; purpose: "invite" | "reset"; tokenHash: string }) {
+    const token = Deno.env.get("WHATSAPP_ACCESS_TOKEN");
+    const phoneNumberId = Deno.env.get("WHATSAPP_PHONE_NUMBER_ID");
+    const version = Deno.env.get("WHATSAPP_GRAPH_API_VERSION");
+    const language = Deno.env.get("WHATSAPP_TEMPLATE_LANGUAGE");
+    const template = Deno.env.get(purpose === "invite" ? "WHATSAPP_DEALER_INVITE_TEMPLATE" : "WHATSAPP_DEALER_RESET_TEMPLATE");
+    if (!token || !phoneNumberId || !version || !language || !template) {
+      throw new DealerError("VALIDATION", "WhatsApp Business sending is not configured yet");
+    }
+    if (!/^v\d+\.\d+$/.test(version)) throw new DealerError("VALIDATION", "WhatsApp Graph API version is not configured correctly");
+    const response = await fetch(`https://graph.facebook.com/${version}/${encodeURIComponent(phoneNumberId)}/messages`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        messaging_product: "whatsapp",
+        recipient_type: "individual",
+        to: phone.replace(/\D/g, ""),
+        type: "template",
+        template: {
+          name: template,
+          language: { code: language },
+          components: [
+            { type: "body", parameters: [{ type: "text", text: contactName }, { type: "text", text: dealerName }] },
+            { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: tokenHash }] },
+          ],
+        },
+      }),
+    });
+    if (!response.ok) {
+      // Do not log the response body: providers may echo request details, including the CTA token.
+      console.error("[dealer-whatsapp] template send failed with status", response.status);
+      throw new DealerError("VALIDATION", "WhatsApp could not accept this message. Check the number and approved template configuration.");
+    }
+  }
+
+  async supportRequested({ dealer, request }: { dealer: DealerRow; request: SupportRequestRow }) {
+    // This dealer's own Delite contact, otherwise the shared inbox.
+    const to = dealer.support_email ?? Deno.env.get("CONTACT_NOTIFICATION_EMAIL");
+    if (!to) return;
+    await sendEmail({
+      idempotencyKey: `dealer-support-${request.id}`,
+      emailType: "dealer_support_requested",
+      to,
+      subject: `[${request.priority.toUpperCase()}] Dealer support SUP-${request.request_number}: ${request.subject}`,
+      html: `<p><strong>${esc(dealer.display_name)}</strong> (${esc(dealer.dealer_code)}) raised a ${esc(request.priority)} priority ${esc(request.category)} request.</p><p><strong>${esc(request.subject)}</strong></p><p style="white-space:pre-line">${esc(request.description)}</p><p>Order: ${esc(request.order_number ?? "-")}<br>Reply to: ${esc(request.contact)}</p>`,
+    });
+  }
+
+  async supportAnswered({ dealer, request }: { dealer: DealerRow; request: SupportRequestRow }) {
+    // Mobile-only users have no inbox; the account's contact email gets it instead.
+    const to = request.contact.includes("@") ? request.contact : dealer.contact_email;
+    await sendEmail({
+      idempotencyKey: `dealer-support-${request.id}-${request.updated_at}`,
+      emailType: "dealer_support_answered",
+      to,
+      subject: `Support request SUP-${request.request_number} ${request.status === "resolved" ? "resolved" : "updated"} — Delite Auto`,
+      html: `<p>Hello,</p><p>Your request <strong>${esc(request.subject)}</strong> is now <strong>${esc(request.status.replace("_", " "))}</strong>.</p>${request.reply ? `<p style="white-space:pre-line">${esc(request.reply)}</p>` : ""}`,
+    });
+  }
+
   async orderPlaced(args: { dealer: DealerRow; order: OrderRow; items: OrderItemRow[] }) {
     const { dealer, order, items } = args;
     const inr = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
@@ -199,6 +286,7 @@ export function corsHeaders(req: Request): Record<string, string> {
   const headers: Record<string, string> = {
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Max-Age": "7200",
     Vary: "Origin",
   };
   // Explicit allow-list — never `*` (dealer responses carry contract pricing).

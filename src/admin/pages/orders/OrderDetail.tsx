@@ -5,6 +5,7 @@ import { supabase } from "../../../lib/supabaseClient";
 import { formatINR } from "../../../lib/format";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { Panel, KeyValue, Badge } from "../../analytics/ui";
+import { Loader } from "../../../components/ui/Loader";
 
 interface OrderRow {
   id: string;
@@ -117,7 +118,7 @@ export default function OrderDetail() {
     return (
       <div className="p-6 lg:p-10">
         <button type="button" onClick={() => navigate("/admin/orders")} className="text-[12.5px] font-semibold text-brand-700 hover:underline mb-4">← Back to Orders</button>
-        <p className="text-[13.5px] text-steel-500">Loading…</p>
+        <Loader />
       </div>
     );
   }

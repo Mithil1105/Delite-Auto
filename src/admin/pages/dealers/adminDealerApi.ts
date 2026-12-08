@@ -1,4 +1,5 @@
 import { callApi } from "../../../dealer/lib/transport";
+import type { SupportRequest, SupportStatus } from "../../../dealer/lib/support";
 import type { Address, CatalogPage, OrderItem, DeliveryInfo, OrderMilestone, OrderTimelineEvent } from "../../../dealer/lib/dealerApi";
 
 export type { DeliveryInfo, OrderMilestone, OrderTimelineEvent };
@@ -8,7 +9,6 @@ export { MANUAL_TRACKING_MILESTONES, MILESTONE_LABELS } from "../../../dealer/li
 
 export type DealerStatus = "draft" | "invited" | "active" | "suspended" | "archived";
 export type TaxBasis = "exclusive" | "inclusive";
-export type PortalMode = "off" | "pilot" | "on";
 
 export interface PendingOrderSummary {
   id: string;
@@ -22,7 +22,6 @@ export interface DealerListRow {
   displayName: string;
   legalName: string;
   status: DealerStatus;
-  isPilot: boolean;
   logoPath: string | null;
   accentColor: string | null;
   ownerEmail: string;
@@ -54,7 +53,6 @@ export interface DealerRecord {
   flat_shipping_paise: number;
   payment_terms: string | null;
   credit_limit_paise: number | null;
-  is_pilot: boolean;
   portal_slug: string | null;
   support_name?: string | null;
   support_email?: string | null;
@@ -69,7 +67,6 @@ export interface Terms {
   flatShippingPaise: number;
   paymentTerms: string | null;
   creditLimitPaise: number | null;
-  isPilot: boolean;
 }
 
 export interface BrandingRecord {
@@ -90,7 +87,10 @@ export interface ReadinessIssue {
 
 export interface DealerUserView {
   id: string;
-  email: string;
+  name?: string | null;
+  /** Null for someone who signs in with a mobile number only. */
+  email: string | null;
+  phone?: string | null;
   role: "owner" | "buyer";
   status: "invited" | "active" | "disabled";
   invitedAt: string;
@@ -169,6 +169,8 @@ export interface ImportRow {
   newPricePaise: number | null;
   taxBasis: TaxBasis | null;
   tierQty: number;
+  /** Optional: an older deployed function does not send it. */
+  changes?: string[];
   action: "create" | "update" | "unchanged" | "error";
 }
 
@@ -194,16 +196,33 @@ export interface AdminOrderRow {
   tracking: { carrier: string | null; ref: string | null; url: string | null; milestone: OrderMilestone | null; eta: string | null; note: string | null; updatedAt: string | null } | null;
 }
 
+export type AdminSupportRequest = SupportRequest & { dealerId: string; dealerName: string };
+
 export interface AuditEntry {
   id: number;
   at: string;
   actorType: string;
   actorId: string | null;
+  actorName?: string;
   event: string;
   entity: string | null;
   entityId: string | null;
   oldValue: unknown;
   newValue: unknown;
+}
+
+/** Names for the ids an activity page mentions. */
+export interface ActivityLookups {
+  people: Record<string, string>;
+  products: Record<string, string>;
+  orders: Record<string, string>;
+  dealers: Record<string, string>;
+  /** Variant id -> product id, for pictures. */
+  templates?: Record<string, number>;
+  /** What each order placed on this page contained, by order id. */
+  orderItems?: Record<string, { variantId: number; templateId: number; name: string; quantity: number }[]>;
+  /** This dealer's logins by account id. */
+  accounts?: Record<string, { userId: string; login: string | null; named: boolean }>;
 }
 
 export interface ReconcileReport {
@@ -232,21 +251,24 @@ export const adminDealers = {
   setStatus: (id: string, status: DealerStatus) => a<{ dealer: DealerRecord }>("dealers.setStatus", { id, status }),
   bulkSuspend: (ids: string[]) => a<{ suspended: number; skipped: string[] }>("dealers.bulkSuspend", { ids, confirm: true }),
   invite: (id: string) => a<{ dealer: DealerRecord; existingAccount: boolean }>("dealers.invite", { id }),
-  createTemporaryLogin: (id: string) => a<{ dealer: DealerRecord; email: string; temporaryPassword: string; mustChangeAtFirstSignIn: boolean }>("dealers.createTemporaryLogin", { id }),
-  addUser: (id: string, email: string) => a<{ user: { id: string } }>("dealers.addUser", { id, email }),
+  setUserName: (id: string, userId: string, name: string) => a<{ name: string }>("dealers.setUserName", { id, userId, name }),
+  addUser: (id: string, who: { name: string; email: string; phone: string }) => a<{ user: { id: string } }>("dealers.addUser", { id, ...who }),
+  editUser: (id: string, userId: string, who: { email: string; phone: string }) => a<{ user: { id: string; email: string | null; phone: string | null; status: string }; sessionsRevoked: boolean }>("dealers.editUser", { id, userId, ...who }),
   setUserStatus: (id: string, userId: string, status: "active" | "disabled") => a<{ user: { id: string; status: string } }>("dealers.setUserStatus", { id, userId, status }),
   sendReset: (id: string, userId: string) => a<{ sent: boolean }>("dealers.sendReset", { id, userId }),
+  whatsappAccessLink: (id: string, userId: string, purpose: "invite" | "reset") => a<{ sent: boolean; phone: string; purpose: "invite" | "reset"; message?: string }>("dealers.whatsappDraft", { id, userId, purpose }),
   revokeSessions: (id: string) => a<{ revoked: number }>("dealers.revokeSessions", { id }),
   saveOffer: (p: { dealerId: string; title: string; body?: string; startsAt?: string; endsAt?: string }) => a<{ offer: OfferView }>("offers.save", p),
   deleteOffer: (dealerId: string, offerId: string) => a<{ ok: boolean }>("offers.delete", { dealerId, offerId }),
 
   searchMaster: (p: { dealerId: string; q?: string; page?: number; unassignedOnly?: boolean }) => a<{ items: MasterProduct[]; total: number; totalPages: number; page: number }>("catalog.searchMaster", p),
-  catalog: (p: { dealerId: string; filter?: string; q?: string; page?: number; pageSize?: number }) => a<{ rows: GridRow[]; total: number; totalPages: number; page: number }>("catalog.get", p),
+  catalog: (p: { dealerId: string; filter?: string; q?: string; page?: number; pageSize?: number; live?: boolean }) => a<{ rows: GridRow[]; total: number; totalPages: number; page: number }>("catalog.get", p),
   assign: (dealerId: string, variantIds: number[]) => a<{ assigned: number }>("catalog.assign", { dealerId, variantIds }),
   unassign: (dealerId: string, variantIds: number[]) => a<{ removed: number }>("catalog.unassign", { dealerId, variantIds }),
   updateAccess: (p: Record<string, unknown>) => a<{ ok: boolean }>("catalog.updateAccess", p),
 
   saveDraft: (p: { dealerId: string; variantId: number; pricePaise: number; taxBasis: TaxBasis; startsAt?: string | null; endsAt?: string | null; note?: string | null; minQuantity?: number }) => a<unknown>("prices.saveDraft", p),
+  saveDrafts: (dealerId: string, items: { variantId: number; pricePaise: number; taxBasis: TaxBasis; startsAt: string | null; endsAt: string | null }[]) => a<{ drafted: number }>("prices.saveDrafts", { dealerId, items }),
   discardDraft: (dealerId: string, variantIds: number[]) => a<{ discarded: number }>("prices.discardDraft", { dealerId, variantIds }),
   removeTier: (dealerId: string, ruleId: string) => a<{ ok: boolean }>("prices.removeTier", { dealerId, ruleId }),
   applyToVariants: (dealerId: string, variantId: number, minQuantity?: number) => a<{ drafted: number }>("prices.applyToVariants", { dealerId, variantId, minQuantity }),
@@ -256,11 +278,11 @@ export const adminDealers = {
   bulkAdjust: (dealerId: string, variantIds: number[], percent: number) => a<{ drafted: number; skipped: number[] }>("prices.bulkAdjust", { dealerId, variantIds, percent, confirm: true }),
   copyFrom: (dealerId: string, fromDealerId: string, withPrices: boolean) => a<{ assigned: number; drafted: number }>("prices.copyFrom", { dealerId, fromDealerId, withPrices }),
   importPreview: (dealerId: string, csv: string) => a<{ fatal: string | null; rows: ImportRow[]; summary: { total: number; ok: number; errors: number } }>("prices.importPreview", { dealerId, csv }),
-  importCommit: (dealerId: string, csv: string, skipInvalid: boolean) => a<{ drafted: number; assigned: number; skipped: number }>("prices.importCommit", { dealerId, csv, skipInvalid }),
-  previewCatalog: (dealerId: string, q?: string) => a<{ preview: true; dealer: { displayName: string }; branding: BrandingRecord | null; catalog: CatalogPage }>("preview.catalog", { dealerId, q }),
+  importCommit: (dealerId: string, csv: string, skipInvalid: boolean) => a<{ drafted: number; assigned: number; skipped: number; updated?: number }>("prices.importCommit", { dealerId, csv, skipInvalid }),
+  previewCatalog: (dealerId: string, p: { q?: string; page?: number; pageSize?: number } = {}) => a<{ preview: true; dealer: { displayName: string }; branding: BrandingRecord | null; catalog: CatalogPage }>("preview.catalog", { dealerId, ...p }),
 
   orders: (p: { dealerId?: string; status?: string; page?: number; pageSize?: number }) => a<{ rows: AdminOrderRow[]; total: number; page: number; pageSize: number }>("orders.list", p),
-  order: (id: string) => a<{ order: AdminOrderRow; items: OrderItem[]; deliveries: DeliveryInfo[]; milestone: OrderMilestone; timeline: OrderTimelineEvent[] }>("orders.get", { id }),
+  order: (id: string, live = true) => a<{ order: AdminOrderRow; items: OrderItem[]; deliveries: DeliveryInfo[]; milestone: OrderMilestone; timeline: OrderTimelineEvent[] }>("orders.get", live ? { id } : { id, live }),
   retrySync: (id: string) => a<{ synced: boolean }>("orders.retrySync", { id }),
   acceptOrder: (id: string) => a<{ order: AdminOrderRow }>("orders.accept", { id }),
   rejectOrder: (id: string, reason: string) => a<{ order: AdminOrderRow }>("orders.reject", { id, reason }),
@@ -268,12 +290,13 @@ export const adminDealers = {
     a<{ order: AdminOrderRow; milestone: OrderMilestone }>("orders.trackingUpdate", { id, ...p }),
   reconcile: () => a<ReconcileReport>("orders.reconcile"),
   pendingCount: () => a<{ count: number }>("orders.pendingCount"),
+  supportRequests: (p: { status?: string; page?: number }) => a<{ rows: AdminSupportRequest[]; total: number; page: number; pageSize: number }>("support.list", p),
+  updateSupportRequest: (id: string, p: { status: SupportStatus; reply: string | null }) => a<{ request: SupportRequest }>("support.update", { id, ...p }),
+  openSupportCount: () => a<{ count: number }>("support.openCount"),
   audit: (dealerId: string, p: { page?: number; category?: string; search?: string; from?: string; to?: string } = {}) =>
-    a<{ rows: AuditEntry[]; total: number; page: number; pageSize: number }>("audit.list", { dealerId, page: p.page ?? 1, category: p.category, search: p.search, from: p.from, to: p.to }),
+    a<{ rows: AuditEntry[]; total: number; page: number; pageSize: number; lookups?: ActivityLookups }>("audit.list", { dealerId, page: p.page ?? 1, category: p.category, search: p.search, from: p.from, to: p.to }),
 
   securitySummary: () => a<{ sinceHours: number; denied: number; crossTenant: number; alert: boolean }>("security.summary"),
-  portalMode: () => a<{ mode: PortalMode }>("portal.getMode"),
-  setPortalMode: (mode: PortalMode) => a<{ mode: PortalMode }>("portal.setMode", { mode }),
   managers: () => a<{ managers: ManagerView[] }>("roles.listManagers"),
   setGrant: (userId: string, dealerIds: string[] | null, canManagePricing: boolean) => a<unknown>("roles.setGrant", { userId, dealerIds, canManagePricing }),
 };

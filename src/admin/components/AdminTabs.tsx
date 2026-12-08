@@ -28,7 +28,17 @@ export function AdminTabs() {
   useEffect(() => {
     if (showPendingBadge) loadPendingCount();
   }, [showPendingBadge, loadPendingCount]);
-  useAdminPendingOrdersRealtime(showPendingBadge, loadPendingCount);
+  const [supportCount, setSupportCount] = useState(0);
+  const loadSupportCount = useCallback(() => {
+    adminDealers.openSupportCount().then((res) => setSupportCount(res.count)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (showPendingBadge) loadSupportCount();
+  }, [showPendingBadge, loadSupportCount, pathname]);
+  useAdminPendingOrdersRealtime(showPendingBadge, () => {
+    loadPendingCount();
+    loadSupportCount();
+  });
 
   if (!match?.item.tabs || tabs.length < 2) return null;
 
@@ -48,6 +58,11 @@ export function AdminTabs() {
                 )}
               >
                 {tab.label}
+                {tab.label === "Support requests" && supportCount > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[10.5px] leading-[18px] text-center font-semibold bg-sale text-white" aria-label={`${supportCount} new support request${supportCount === 1 ? "" : "s"}`}>
+                    {supportCount}
+                  </span>
+                )}
                 {tab.label === "Dealer orders" && pendingCount > 0 && (
                   <span
                     className="min-w-[18px] h-[18px] px-1 rounded-full text-[10.5px] leading-[18px] text-center font-semibold bg-sale text-white"

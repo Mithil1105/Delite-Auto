@@ -3,6 +3,7 @@ import { Download } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { Badge } from "../../analytics/ui";
+import { Loader } from "../../../components/ui/Loader";
 
 type StatusFilter = "all" | "sent" | "failed" | "queued";
 
@@ -164,7 +165,7 @@ export default function EmailDelivery() {
           </thead>
           <tbody>
             {rows === null && (
-              <tr><td colSpan={8} className="p-6 text-center text-steel-500">Loading…</td></tr>
+              <tr><td colSpan={8} className="p-6 text-center text-steel-500"><Loader /></td></tr>
             )}
             {rows?.length === 0 && (
               <tr><td colSpan={8} className="p-6 text-center text-steel-500">No matching emails.</td></tr>

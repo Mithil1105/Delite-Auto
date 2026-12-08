@@ -1,4 +1,6 @@
-import { lazy, Suspense } from "react";
+import { Suspense, useEffect } from "react";
+import { lazyPage } from "./lib/progress";
+import { PageLoader, TopProgressBar } from "./components/ui/Loader";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { CartProvider } from "./context/CartContext";
@@ -7,41 +9,41 @@ import { LanguageProvider } from "./i18n/LanguageContext";
 import { RouteTracker } from "./lib/analytics/RouteTracker";
 import { RequireAuth } from "./components/RequireAuth";
 import Home from "./pages/Home";
-import Shop from "./pages/Shop";
-import ProductDetail from "./pages/ProductDetail";
-import About from "./pages/About";
-import Brands from "./pages/Brands";
-import CarModels from "./pages/CarModels";
-import CarModelPage from "./pages/CarModelPage";
-import Deals from "./pages/Deals";
-import Contact from "./pages/Contact";
-import Faq from "./pages/Faq";
-import Blog from "./pages/Blog";
-import BlogPost from "./pages/BlogPost";
-import Cart from "./pages/Cart";
-import CheckoutRedirect from "./pages/CheckoutRedirect";
+const Shop = lazyPage(() => import("./pages/Shop"));
+const ProductDetail = lazyPage(() => import("./pages/ProductDetail"));
+const About = lazyPage(() => import("./pages/About"));
+const Brands = lazyPage(() => import("./pages/Brands"));
+const CarModels = lazyPage(() => import("./pages/CarModels"));
+const CarModelPage = lazyPage(() => import("./pages/CarModelPage"));
+const Deals = lazyPage(() => import("./pages/Deals"));
+const Contact = lazyPage(() => import("./pages/Contact"));
+const Faq = lazyPage(() => import("./pages/Faq"));
+const Blog = lazyPage(() => import("./pages/Blog"));
+const BlogPost = lazyPage(() => import("./pages/BlogPost"));
+const Cart = lazyPage(() => import("./pages/Cart"));
+const CheckoutRedirect = lazyPage(() => import("./pages/CheckoutRedirect"));
 // LEGACY/FALLBACK — no longer routed; see Documentations MD/odoo-native-checkout.md. Kept
 // importable (not deleted) in case the Odoo-native handoff needs to be rolled back.
 // import Checkout from "./pages/Checkout";
-import OrderConfirmation from "./pages/OrderConfirmation";
-import Login from "./pages/Login";
-import Signup from "./pages/Signup";
-import ForgotPassword from "./pages/ForgotPassword";
-import ResetPassword from "./pages/ResetPassword";
-import AdminLogin from "./pages/AdminLogin";
-import Terms from "./pages/Terms";
-import RefundPolicy from "./pages/RefundPolicy";
-import ShippingPolicy from "./pages/policies/ShippingPolicy";
-import ReturnsPolicy from "./pages/policies/ReturnsPolicy";
-import PrivacyPolicy from "./pages/policies/PrivacyPolicy";
-import AccountLayout from "./pages/account/AccountLayout";
-import AccountOverview from "./pages/account/AccountOverview";
-import AccountOrders from "./pages/account/AccountOrders";
-import AccountOrderDetail from "./pages/account/AccountOrderDetail";
-import AccountReturns from "./pages/account/AccountReturns";
-import AccountAddresses from "./pages/account/AccountAddresses";
-import AccountProfile from "./pages/account/AccountProfile";
-import NotFound from "./pages/NotFound";
+const OrderConfirmation = lazyPage(() => import("./pages/OrderConfirmation"));
+const Login = lazyPage(() => import("./pages/Login"));
+const Signup = lazyPage(() => import("./pages/Signup"));
+const ForgotPassword = lazyPage(() => import("./pages/ForgotPassword"));
+const ResetPassword = lazyPage(() => import("./pages/ResetPassword"));
+const AdminLogin = lazyPage(() => import("./pages/AdminLogin"));
+const Terms = lazyPage(() => import("./pages/Terms"));
+const RefundPolicy = lazyPage(() => import("./pages/RefundPolicy"));
+const ShippingPolicy = lazyPage(() => import("./pages/policies/ShippingPolicy"));
+const ReturnsPolicy = lazyPage(() => import("./pages/policies/ReturnsPolicy"));
+const PrivacyPolicy = lazyPage(() => import("./pages/policies/PrivacyPolicy"));
+const AccountLayout = lazyPage(() => import("./pages/account/AccountLayout"));
+const AccountOverview = lazyPage(() => import("./pages/account/AccountOverview"));
+const AccountOrders = lazyPage(() => import("./pages/account/AccountOrders"));
+const AccountOrderDetail = lazyPage(() => import("./pages/account/AccountOrderDetail"));
+const AccountReturns = lazyPage(() => import("./pages/account/AccountReturns"));
+const AccountAddresses = lazyPage(() => import("./pages/account/AccountAddresses"));
+const AccountProfile = lazyPage(() => import("./pages/account/AccountProfile"));
+const NotFound = lazyPage(() => import("./pages/NotFound"));
 
 import { AdminToastProvider } from "./admin/components/AdminToastProvider";
 import { RequireAdminRole, RoleRoute } from "./admin/components/RequireAdminRole";
@@ -51,63 +53,76 @@ import { RequireAdminRole, RoleRoute } from "./admin/components/RequireAdminRole
 // entire admin panel (editors, product browser, payments ledger, analytics shell wiring, etc.)
 // even though well over 99% of visits never touch /admin. Matches the pattern already established
 // for the Analytics* pages below, just applied consistently to the rest of /admin.
-const AdminLayout = lazy(() => import("./admin/layouts/AdminLayout").then((m) => ({ default: m.AdminLayout })));
-const Overview = lazy(() => import("./admin/pages/Overview"));
-const Homepage = lazy(() => import("./admin/pages/website/Homepage"));
-const HomeSectionEditor = lazy(() => import("./admin/pages/website/HomeSectionEditor"));
-const HeroEditor = lazy(() => import("./admin/pages/website/Hero"));
-const AnnouncementEditor = lazy(() => import("./admin/pages/website/Announcement"));
-const TrustStripEditor = lazy(() => import("./admin/pages/website/TrustStrip"));
-const BlogList = lazy(() => import("./admin/pages/website/BlogList"));
-const BlogEditor = lazy(() => import("./admin/pages/website/BlogEditor"));
-const PromotionsEditor = lazy(() => import("./admin/pages/website/Promotions"));
-const DealsAdmin = lazy(() => import("./admin/pages/website/Deals"));
-const NavigationEditor = lazy(() => import("./admin/pages/website/Navigation"));
-const FooterEditor = lazy(() => import("./admin/pages/website/Footer"));
-const SeoEditor = lazy(() => import("./admin/pages/website/Seo"));
-const MediaLibrary = lazy(() => import("./admin/pages/media/MediaLibrary"));
-const ProductBrowser = lazy(() => import("./admin/pages/products/ProductBrowser"));
-const AdminOrders = lazy(() => import("./admin/pages/orders/Orders"));
-const OrderDetail = lazy(() => import("./admin/pages/orders/OrderDetail"));
-const Payments = lazy(() => import("./admin/pages/payments/Payments"));
-const Integrations = lazy(() => import("./admin/pages/system/Integrations"));
-const EmailDelivery = lazy(() => import("./admin/pages/system/EmailDelivery"));
-const AdminReviews = lazy(() => import("./admin/pages/reviews/Reviews"));
-const ActivityLog = lazy(() => import("./admin/pages/settings/ActivityLog"));
-const AppearanceSettings = lazy(() => import("./admin/pages/settings/Appearance"));
-const AdminUsers = lazy(() => import("./admin/pages/settings/AdminUsers"));
-const Security = lazy(() => import("./admin/pages/settings/Security"));
-const AdminContact = lazy(() => import("./admin/pages/contact/Contact"));
-const FeaturedProducts = lazy(() => import("./admin/pages/merchandising/Featured"));
-const TrendingProducts = lazy(() => import("./admin/pages/merchandising/Trending"));
-const NewArrivalsProducts = lazy(() => import("./admin/pages/merchandising/NewArrivals"));
-const HomepageCategories = lazy(() => import("./admin/pages/merchandising/Categories"));
+const AdminLayout = lazyPage(() => import("./admin/layouts/AdminLayout").then((m) => ({ default: m.AdminLayout })));
+const Overview = lazyPage(() => import("./admin/pages/Overview"));
+const Homepage = lazyPage(() => import("./admin/pages/website/Homepage"));
+const HomeSectionEditor = lazyPage(() => import("./admin/pages/website/HomeSectionEditor"));
+const HeroEditor = lazyPage(() => import("./admin/pages/website/Hero"));
+const AnnouncementEditor = lazyPage(() => import("./admin/pages/website/Announcement"));
+const TrustStripEditor = lazyPage(() => import("./admin/pages/website/TrustStrip"));
+const BlogList = lazyPage(() => import("./admin/pages/website/BlogList"));
+const BlogEditor = lazyPage(() => import("./admin/pages/website/BlogEditor"));
+const PromotionsEditor = lazyPage(() => import("./admin/pages/website/Promotions"));
+const DealsAdmin = lazyPage(() => import("./admin/pages/website/Deals"));
+const NavigationEditor = lazyPage(() => import("./admin/pages/website/Navigation"));
+const FooterEditor = lazyPage(() => import("./admin/pages/website/Footer"));
+const SeoEditor = lazyPage(() => import("./admin/pages/website/Seo"));
+const MediaLibrary = lazyPage(() => import("./admin/pages/media/MediaLibrary"));
+const ProductBrowser = lazyPage(() => import("./admin/pages/products/ProductBrowser"));
+const AdminOrders = lazyPage(() => import("./admin/pages/orders/Orders"));
+const OrderDetail = lazyPage(() => import("./admin/pages/orders/OrderDetail"));
+const Payments = lazyPage(() => import("./admin/pages/payments/Payments"));
+const Integrations = lazyPage(() => import("./admin/pages/system/Integrations"));
+const EmailDelivery = lazyPage(() => import("./admin/pages/system/EmailDelivery"));
+const AdminReviews = lazyPage(() => import("./admin/pages/reviews/Reviews"));
+const ActivityLog = lazyPage(() => import("./admin/pages/settings/ActivityLog"));
+const AppearanceSettings = lazyPage(() => import("./admin/pages/settings/Appearance"));
+const AdminUsers = lazyPage(() => import("./admin/pages/settings/AdminUsers"));
+const Security = lazyPage(() => import("./admin/pages/settings/Security"));
+const AdminContact = lazyPage(() => import("./admin/pages/contact/Contact"));
+const FeaturedProducts = lazyPage(() => import("./admin/pages/merchandising/Featured"));
+const TrendingProducts = lazyPage(() => import("./admin/pages/merchandising/Trending"));
+const NewArrivalsProducts = lazyPage(() => import("./admin/pages/merchandising/NewArrivals"));
+const HomepageCategories = lazyPage(() => import("./admin/pages/merchandising/Categories"));
 // Dealer (B2B) admin — see Documentations MD/dealer-portal.md.
-const DealersList = lazy(() => import("./admin/pages/dealers/DealersList"));
-const DealerDetail = lazy(() => import("./admin/pages/dealers/DealerDetail"));
-const DealerNew = lazy(() => import("./admin/pages/dealers/DealerDetail").then((m) => ({ default: m.DealerNew })));
-const DealerCatalog = lazy(() => import("./admin/pages/dealers/DealerCatalog"));
-const DealerOverview = lazy(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerOverview })));
-const DealerBranding = lazy(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerBranding })));
-const DealerAccess = lazy(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerAccess })));
-const DealerOrdersTab = lazy(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerOrdersTab })));
-const DealerActivity = lazy(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerActivity })));
-const AllDealerOrders = lazy(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.AllDealerOrders })));
+const DealersList = lazyPage(() => import("./admin/pages/dealers/DealersList"));
+const DealerDetail = lazyPage(() => import("./admin/pages/dealers/DealerDetail"));
+const DealerNew = lazyPage(() => import("./admin/pages/dealers/DealerDetail").then((m) => ({ default: m.DealerNew })));
+const DealerCatalog = lazyPage(() => import("./admin/pages/dealers/DealerCatalog"));
+const DealerOverview = lazyPage(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerOverview })));
+const DealerBranding = lazyPage(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerBranding })));
+const DealerAccess = lazyPage(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerAccess })));
+const DealerOrdersTab = lazyPage(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerOrdersTab })));
+const DealerActivity = lazyPage(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerActivity })));
+const AllDealerOrders = lazyPage(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.AllDealerOrders })));
+const DealerSupportRequests = lazyPage(() => import("./admin/pages/dealers/SupportRequests").then((m) => ({ default: m.SupportRequests })));
 // Analytics pages (and their charting library) load only when an admin opens them, so none of it
 // ships in the storefront bundle.
-const AnalyticsShell = lazy(() => import("./admin/analytics/AnalyticsShell").then((m) => ({ default: m.AnalyticsShell })));
-const AnalyticsOverview = lazy(() => import("./admin/analytics/pages/Overview"));
-const AnalyticsTraffic = lazy(() => import("./admin/analytics/pages/Traffic"));
-const AnalyticsPages = lazy(() => import("./admin/analytics/pages/Pages"));
-const AnalyticsProducts = lazy(() => import("./admin/analytics/pages/Products"));
-const AnalyticsCarts = lazy(() => import("./admin/analytics/pages/Carts"));
-const AnalyticsConversion = lazy(() => import("./admin/analytics/pages/Conversion"));
-const AnalyticsSearch = lazy(() => import("./admin/analytics/pages/Search"));
-const AnalyticsRecommendations = lazy(() => import("./admin/analytics/pages/Recommendations"));
-const AnalyticsGeography = lazy(() => import("./admin/analytics/pages/Geography"));
-const AnalyticsAcquisition = lazy(() => import("./admin/analytics/pages/Acquisition"));
+const AnalyticsShell = lazyPage(() => import("./admin/analytics/AnalyticsShell").then((m) => ({ default: m.AnalyticsShell })));
+const AnalyticsOverview = lazyPage(() => import("./admin/analytics/pages/Overview"));
+const AnalyticsTraffic = lazyPage(() => import("./admin/analytics/pages/Traffic"));
+const AnalyticsPages = lazyPage(() => import("./admin/analytics/pages/Pages"));
+const AnalyticsProducts = lazyPage(() => import("./admin/analytics/pages/Products"));
+const AnalyticsCarts = lazyPage(() => import("./admin/analytics/pages/Carts"));
+const AnalyticsConversion = lazyPage(() => import("./admin/analytics/pages/Conversion"));
+const AnalyticsSearch = lazyPage(() => import("./admin/analytics/pages/Search"));
+const AnalyticsRecommendations = lazyPage(() => import("./admin/analytics/pages/Recommendations"));
+const AnalyticsGeography = lazyPage(() => import("./admin/analytics/pages/Geography"));
+const AnalyticsAcquisition = lazyPage(() => import("./admin/analytics/pages/Acquisition"));
+
+// Fetch the code for the most-visited next pages once the first page is idle, so the click is instant.
+function preloadLikelyPages() {
+  void import("./pages/Shop");
+  void import("./pages/ProductDetail");
+  void import("./pages/Cart");
+}
 
 export default function App() {
+  useEffect(() => {
+    const timer = window.setTimeout(preloadLikelyPages, 2500);
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
     <LanguageProvider>
       <AuthProvider>
@@ -115,7 +130,8 @@ export default function App() {
           <AdminToastProvider>
             <BrowserRouter>
               <RouteTracker />
-              <Suspense fallback={<div className="p-10 text-[13.5px] text-steel-500" role="status">Loading…</div>}>
+              <TopProgressBar />
+              <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="admin/login" element={<AdminLogin />} />
                 <Route
@@ -184,6 +200,7 @@ export default function App() {
                     <Route path="activity" element={<DealerActivity />} />
                   </Route>
                   <Route path="dealer-orders" element={<RoleRoute path="/admin/dealer-orders"><AllDealerOrders /></RoleRoute>} />
+                  <Route path="dealer-support" element={<RoleRoute path="/admin/dealer-support"><DealerSupportRequests /></RoleRoute>} />
 
                   <Route path="reviews" element={<RoleRoute path="/admin/reviews"><AdminReviews /></RoleRoute>} />
                   <Route path="contact" element={<RoleRoute path="/admin/contact"><AdminContact /></RoleRoute>} />

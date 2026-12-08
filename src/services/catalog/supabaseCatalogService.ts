@@ -1,6 +1,7 @@
 import type { CatalogService, PagedProductQuery, PagedProductResult, ProductListQuery } from "./types";
 import type { Category, Product, ProductDetail, ProductMedia, ProductVariant, ProductVideo, Vehicle } from "../../data/types";
 import { videosFirst } from "../../lib/media/videosFirst";
+import { cached } from "../../lib/swrCache";
 
 /**
  * Real Odoo catalog data via Supabase Edge Functions (`supabase/functions/catalog-*`) — the
@@ -100,10 +101,29 @@ async function callFunction<T>(path: string, params?: Record<string, string | nu
       if (value !== undefined) url.searchParams.set(key, String(value));
     }
   }
-  const res = await fetch(url.toString(), { headers: { Authorization: `Bearer ${SUPABASE_KEY}` } });
-  if (!res.ok) throw new Error(`Catalog request failed: ${res.status} ${url.pathname}`);
-  return (await res.json()) as T;
+  return cached(
+    `catalog:${path}?${url.searchParams.toString()}`,
+    async () => {
+      const res = await fetch(url.toString(), { headers: { Authorization: `Bearer ${SUPABASE_KEY}` } });
+      if (!res.ok) throw new Error(`Catalog request failed: ${res.status} ${url.pathname}`);
+      return (await res.json()) as T;
+    },
+    CACHE_AGE[path] ?? CACHE_AGE["catalog-products"]
+  );
 }
+
+/** One page of the raw catalogue (variants included), for the admin's dealer product picker. */
+export function fetchCatalogPage(page: number) {
+  return callFunction<CatalogListResponseDto>("catalog-products", { page, pageSize: 60, sort: "name" });
+}
+
+const MINUTE = 60_000;
+// Stock and price shown from cache are display only; checkout is priced and checked by the server.
+const CACHE_AGE: Record<string, { freshMs: number; maxAgeMs: number }> = {
+  "catalog-products": { freshMs: 2 * MINUTE, maxAgeMs: 30 * MINUTE },
+  "catalog-product-detail": { freshMs: MINUTE / 2, maxAgeMs: 10 * MINUTE },
+  "catalog-categories": { freshMs: 10 * MINUTE, maxAgeMs: 24 * 60 * MINUTE },
+};
 
 function slugify(value: string): string {
   return value

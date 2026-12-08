@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../../lib/supabaseClient";
 import { useActivityLog } from "../../hooks/useActivityLog";
+import { Loader } from "../../../components/ui/Loader";
 
 type Status = "new" | "in_progress" | "resolved" | "archived";
 
@@ -81,7 +82,7 @@ export default function AdminContact() {
           </thead>
           <tbody>
             {rows === null && (
-              <tr><td colSpan={5} className="p-6 text-center text-steel-500">Loading…</td></tr>
+              <tr><td colSpan={5} className="p-6 text-center text-steel-500"><Loader /></td></tr>
             )}
             {rows?.length === 0 && (
               <tr><td colSpan={5} className="p-6 text-center text-steel-500">No enquiries.</td></tr>

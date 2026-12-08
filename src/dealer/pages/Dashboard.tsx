@@ -1,33 +1,53 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, ClipboardList, Gift, Package, ShoppingCart } from "lucide-react";
-import { site } from "../../data/site";
+import { useDefaultSupportContact } from "../lib/supportContact";
 import { brandingImageUrl } from "../lib/media";
 import { dealerApi } from "../lib/dealerApi";
 import { productPath } from "../lib/slug";
 import { useMe } from "../DealerShell";
-import { btnPrimary, EmptyState, formatDateTime, money, OrderStatusBadge, ProductThumb, Skeleton, useApi } from "../ui";
+import { useWebsiteHero, WebsiteCover } from "../WebsiteCover";
+import { btnPrimary, EmptyState, formatDateTime, money, OrderStatusBadge, PageLoading, ProductThumb, useApi } from "../ui";
 
 export default function Dashboard() {
   const { me, extraLoading, cartLines } = useMe();
+  const general = useDefaultSupportContact();
   const cover = brandingImageUrl(me.branding?.coverPath);
   const accent = me.branding?.accentColor ?? "#10148F";
   const insights = useApi(() => dealerApi.insights(90), []);
+  const websiteHero = useWebsiteHero();
 
   return (
     <div className="space-y-8 max-w-6xl">
-      <section
-        className="relative overflow-hidden rounded-xl text-white p-7 sm:p-10 min-h-[200px] flex flex-col justify-end"
-        style={{ background: cover ? `linear-gradient(90deg, rgba(10,14,20,.78), rgba(10,14,20,.25)), url(${cover}) center/cover` : `linear-gradient(120deg, ${accent}, #0f1214)` }}
-      >
-        <h1 className="font-display uppercase text-[28px] sm:text-[38px] tracking-tightish leading-tight">Welcome back, {me.dealer.displayName}</h1>
-        {me.branding?.tagline && <p className="text-white/80 text-[14px] mt-1">{me.branding.tagline}</p>}
-        {me.branding?.welcomeText && <p className="text-white/70 text-[13px] mt-2 max-w-[60ch]">{me.branding.welcomeText}</p>}
-        <div className="mt-5">
-          <Link to="/catalog" className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-white text-ink font-semibold text-[14px] hover:bg-steel-50">
-            Browse your catalogue <ArrowRight className="w-4 h-4" aria-hidden />
-          </Link>
-        </div>
-      </section>
+      {cover ? (
+        <section
+          className="relative overflow-hidden rounded-xl text-white p-7 sm:p-10 min-h-[200px] flex flex-col justify-end"
+          style={{ background: `linear-gradient(90deg, rgba(10,14,20,.78), rgba(10,14,20,.25)), url(${cover}) center/cover` }}
+        >
+          <h1 className="font-display uppercase text-[28px] sm:text-[38px] tracking-tightish leading-tight">Welcome back, {me.dealer.displayName}</h1>
+          {me.branding?.tagline && <p className="text-white/80 text-[14px] mt-1">{me.branding.tagline}</p>}
+          {me.branding?.welcomeText && <p className="text-white/70 text-[13px] mt-2 max-w-[60ch]">{me.branding.welcomeText}</p>}
+          <div className="mt-5">
+            <Link to="/catalog" className="inline-flex items-center gap-2 h-11 px-6 rounded-full bg-white text-ink font-semibold text-[14px] hover:bg-steel-50">
+              Browse your catalogue <ArrowRight className="w-4 h-4" aria-hidden />
+            </Link>
+          </div>
+        </section>
+      ) : (
+        // No cover of their own: the website's banner, with the welcome underneath so nothing covers its artwork.
+        <section aria-label="Welcome" className="card-surface rounded-xl overflow-hidden">
+          <WebsiteCover src={websiteHero.src} custom={websiteHero.custom} />
+          <div className="flex flex-wrap items-center justify-between gap-4 p-5 sm:p-6">
+            <div className="min-w-0">
+              <h1 className="font-display uppercase text-[22px] sm:text-[30px] tracking-tightish leading-tight">Welcome back, {me.dealer.displayName}</h1>
+              {me.branding?.tagline && <p className="text-steel-700 text-[14px] mt-1">{me.branding.tagline}</p>}
+              {me.branding?.welcomeText && <p className="text-steel-500 text-[13px] mt-1 max-w-[60ch]">{me.branding.welcomeText}</p>}
+            </div>
+            <Link to="/catalog" className="inline-flex items-center justify-center gap-2 h-11 px-6 w-full sm:w-auto rounded-full text-white font-semibold text-[14px] hover:brightness-110" style={{ background: accent }}>
+              Browse your catalogue <ArrowRight className="w-4 h-4" aria-hidden />
+            </Link>
+          </div>
+        </section>
+      )}
 
 
       {me.offers.length > 0 && (
@@ -49,26 +69,28 @@ export default function Dashboard() {
         </section>
       )}
 
-      <section aria-label="Spend insights">
-        <h2 className="font-semibold text-[16px] mb-3">Your last 90 days</h2>
-        {insights.loading && <Skeleton className="h-24" />}
-        {insights.data && (insights.data.orders === 0 ? (
-          <p className="text-[13.5px] text-steel-500">No orders in this period yet.</p>
-        ) : (
-          <div className="grid lg:grid-cols-3 gap-4">
-            <div className="card-surface rounded-lg p-5">
-              <div className="text-[12px] uppercase tracking-wide text-steel-500">Spend</div>
-              <div className="price text-[22px] font-semibold">{money(insights.data.spendPaise)}</div>
-              <div className="text-[12.5px] text-steel-500">{insights.data.orders} order{insights.data.orders === 1 ? "" : "s"} · avg {money(insights.data.averageOrderPaise)}</div>
-              <ul className="mt-3 space-y-1 text-[12.5px]">{insights.data.monthly.map((m) => <li key={m.month} className="flex justify-between"><span className="text-steel-500">{m.month}</span><span className="price">{money(m.spendPaise)}</span></li>)}</ul>
+      {(insights.data || !extraLoading) && (
+        <section aria-label="Spend insights">
+          <h2 className="font-semibold text-[16px] mb-3">Your last 90 days</h2>
+          {insights.loading && <PageLoading />}
+          {insights.data && (insights.data.orders === 0 ? (
+            <p className="text-[13.5px] text-steel-500">No orders in this period yet.</p>
+          ) : (
+            <div className="grid lg:grid-cols-3 gap-4">
+              <div className="card-surface rounded-lg p-5">
+                <div className="text-[12px] uppercase tracking-wide text-steel-500">Spend</div>
+                <div className="price text-[22px] font-semibold">{money(insights.data.spendPaise)}</div>
+                <div className="text-[12.5px] text-steel-500">{insights.data.orders} order{insights.data.orders === 1 ? "" : "s"} · avg {money(insights.data.averageOrderPaise)}</div>
+                <ul className="mt-3 space-y-1 text-[12.5px]">{insights.data.monthly.map((m) => <li key={m.month} className="flex justify-between"><span className="text-steel-500">{m.month}</span><span className="price">{money(m.spendPaise)}</span></li>)}</ul>
+              </div>
+              <div className="card-surface rounded-lg p-5 lg:col-span-2">
+                <div className="text-[12px] uppercase tracking-wide text-steel-500 mb-2">Top products</div>
+                <ol className="space-y-2 text-[13.5px]">{insights.data.topProducts.map((p) => <li key={p.name} className="flex justify-between gap-3"><span className="truncate">{p.name} <span className="text-steel-500">× {p.qty}</span></span><span className="price shrink-0">{money(p.spendPaise)}</span></li>)}</ol>
+              </div>
             </div>
-            <div className="card-surface rounded-lg p-5 lg:col-span-2">
-              <div className="text-[12px] uppercase tracking-wide text-steel-500 mb-2">Top products</div>
-              <ol className="space-y-2 text-[13.5px]">{insights.data.topProducts.map((p) => <li key={p.name} className="flex justify-between gap-3"><span className="truncate">{p.name} <span className="text-steel-500">× {p.qty}</span></span><span className="price shrink-0">{money(p.spendPaise)}</span></li>)}</ol>
-            </div>
-          </div>
-        ))}
-      </section>
+          ))}
+        </section>
+      )}
 
       <section aria-label="Summary" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {[
@@ -86,60 +108,63 @@ export default function Dashboard() {
         ))}
       </section>
 
-      <section>
-        <div className="flex items-baseline justify-between mb-3">
-          <h2 className="font-semibold text-[16px]">Your exclusive catalogue</h2>
-          <Link to="/catalog" className="text-[13px] font-semibold underline">View all</Link>
-        </div>
-        {extraLoading ? (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-44" />)}</div>
-        ) : me.featured.length === 0 ? (
-          <EmptyState title="No products assigned yet">Delite hasn't opened any products for your account yet. Contact your representative.</EmptyState>
-        ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {me.featured.map((p) => (
-              <Link key={p.templateId} to={productPath(p)} className="card-surface rounded-lg p-4 flex flex-col gap-3 hover:shadow-lift transition-shadow">
-                <ProductThumb url={p.imageUrl} name={p.name} className="w-full h-28" />
-                <div className="text-[13.5px] font-medium leading-snug line-clamp-2">{p.name}</div>
-                <div className="price font-semibold mt-auto">{p.fromPricePaise !== null ? `${p.variants.length > 1 ? "From " : ""}${money(p.fromPricePaise)}` : <span className="text-steel-500 font-normal text-[12.5px]">Price on request</span>}</div>
-              </Link>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <div className="grid lg:grid-cols-3 gap-6">
-        <section className="lg:col-span-2">
-          <h2 className="font-semibold text-[16px] mb-3">Recent orders</h2>
-          {extraLoading ? (
-            <div className="space-y-2">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-16" />)}</div>
-          ) : me.recentOrders.length === 0 ? (
-            <EmptyState title="No orders yet" action={<Link to="/catalog" className={btnPrimary}>Start an order</Link>}>Your orders and their status will appear here.</EmptyState>
-          ) : (
-            <div className="card-surface rounded-lg divide-y divide-line">
-              {me.recentOrders.map((o) => (
-                <Link key={o.id} to={`/orders/${o.id}`} className="flex items-center justify-between gap-3 p-4 hover:bg-steel-50/60">
-                  <div>
-                    <div className="font-semibold text-[14px]">{o.orderNumber}</div>
-                    <div className="text-[12px] text-steel-500">{formatDateTime(o.createdAt)}</div>
-                  </div>
-                  <OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} />
-                  <div className="price font-semibold">{money(o.totalPaise)}</div>
-                </Link>
-              ))}
+      {extraLoading ? (
+        // One animation at a time: the banner shows its own while the website picture loads.
+        !cover && !websiteHero.src ? null : <PageLoading />
+      ) : (
+        <>
+          <section>
+            <div className="flex items-baseline justify-between mb-3">
+              <h2 className="font-semibold text-[16px]">Your exclusive catalogue</h2>
+              <Link to="/catalog" className="text-[13px] font-semibold underline">View all</Link>
             </div>
-          )}
-        </section>
-        <section>
-          <h2 className="font-semibold text-[16px] mb-3">Need help?</h2>
-          <div className="card-surface rounded-lg p-5 text-[13.5px] space-y-2">
-            <p className="text-steel-500">{me.support?.name ? `Your Delite contact, ${me.support.name}:` : "Your dedicated Delite dealer team:"}</p>
-            <p><a href={`mailto:${me.support?.email ?? site.email}`} className="underline">{me.support?.email ?? site.email}</a></p>
-            <p><a href={`tel:${(me.support?.phone ?? site.phone).replace(/\s/g, "")}`} className="underline">{me.support?.phone ?? site.phone}</a></p>
-            <Link to="/support" className="inline-block mt-2 font-semibold underline">Support details</Link>
+            {me.featured.length === 0 ? (
+              <EmptyState title="No products assigned yet">Delite hasn't opened any products for your account yet. Contact your representative.</EmptyState>
+            ) : (
+              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                {me.featured.map((p) => (
+                  <Link key={p.templateId} to={productPath(p)} className="card-surface rounded-lg p-4 flex flex-col gap-3 hover:shadow-lift transition-shadow">
+                    <ProductThumb url={p.imageUrl} name={p.name} className="w-full h-28" />
+                    <div className="text-[13.5px] font-medium leading-snug line-clamp-2">{p.name}</div>
+                    <div className="price font-semibold mt-auto">{p.fromPricePaise !== null ? `${p.variants.length > 1 ? "From " : ""}${money(p.fromPricePaise)}` : <span className="text-steel-500 font-normal text-[12.5px]">Price on request</span>}</div>
+                  </Link>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <div className="grid lg:grid-cols-3 gap-6">
+            <section className="lg:col-span-2">
+              <h2 className="font-semibold text-[16px] mb-3">Recent orders</h2>
+              {me.recentOrders.length === 0 ? (
+                <EmptyState title="No orders yet" action={<Link to="/catalog" className={btnPrimary}>Start an order</Link>}>Your orders and their status will appear here.</EmptyState>
+              ) : (
+                <div className="card-surface rounded-lg divide-y divide-line">
+                  {me.recentOrders.map((o) => (
+                    <Link key={o.id} to={`/orders/${o.id}`} className="flex items-center justify-between gap-3 p-4 hover:bg-steel-50/60">
+                      <div>
+                        <div className="font-semibold text-[14px]">{o.orderNumber}</div>
+                        <div className="text-[12px] text-steel-500">{formatDateTime(o.createdAt)}</div>
+                      </div>
+                      <OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} />
+                      <div className="price font-semibold">{money(o.totalPaise)}</div>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </section>
+            <section>
+              <h2 className="font-semibold text-[16px] mb-3">Need help?</h2>
+              <div className="card-surface rounded-lg p-5 text-[13.5px] space-y-2">
+                <p className="text-steel-500">Your Delite contact, {me.support?.name ?? general.name}:</p>
+                <p><a href={`mailto:${me.support?.email ?? general.email}`} className="underline">{me.support?.email ?? general.email}</a></p>
+                <p><a href={`tel:${(me.support?.phone ?? general.phone).replace(/\s/g, "")}`} className="underline">{me.support?.phone ?? general.phone}</a></p>
+                <Link to="/support" className="inline-block mt-2 font-semibold underline">Support details</Link>
+              </div>
+            </section>
           </div>
-        </section>
-      </div>
+        </>
+      )}
     </div>
   );
 }

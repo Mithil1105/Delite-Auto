@@ -3,6 +3,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { passwordProblem } from "../lib/passwordPolicy";
 import { useLang } from "../i18n/LanguageContext";
+import { PageLoader } from "../components/ui/Loader";
+import { PasswordInput } from "../components/ui/PasswordInput";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -52,7 +54,7 @@ export default function ResetPassword() {
     }, 2000);
   };
 
-  if (loading) return null;
+  if (loading) return <PageLoader />;
 
   return (
     <div className="container-page py-16 max-w-md mx-auto">
@@ -68,11 +70,11 @@ export default function ResetPassword() {
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <div>
             <label htmlFor="reset-new-password" className={labelClass}>{t("auth.newPassword")}</label>
-            <input id="reset-new-password" required minLength={10} type="password" autoComplete="new-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordInput id="reset-new-password" required minLength={10} autoComplete="new-password" className={inputClass} value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
           <div>
             <label htmlFor="reset-confirm-password" className={labelClass}>{t("auth.confirmPassword")}</label>
-            <input id="reset-confirm-password" required minLength={10} type="password" autoComplete="new-password" className={inputClass} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
+            <PasswordInput id="reset-confirm-password" required minLength={10} autoComplete="new-password" className={inputClass} value={confirm} onChange={(e) => setConfirm(e.target.value)} />
           </div>
           {error && <p className="text-[13px] text-sale">{error}</p>}
           <button type="submit" disabled={submitting} className="btn-primary justify-center disabled:opacity-50 disabled:pointer-events-none">

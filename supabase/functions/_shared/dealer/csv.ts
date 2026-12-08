@@ -37,6 +37,9 @@ export function parseCsv(text: string): string[][] {
 export interface PriceCsvRow {
   line: number;
   sku: string;
+  /** The product's number as the price grid shows it (#317). When given it identifies the row, SKU or not. */
+  variantId: number | null;
+  visible: boolean | null;
   /** Price in rupees as typed; converted to paise by the caller after validation. */
   priceRupees: number | null;
   taxBasis: "exclusive" | "inclusive" | null;
@@ -52,7 +55,35 @@ export interface PriceCsvRow {
 
 export const PRICE_CSV_MAX_ROWS = 2000;
 
+/** Dealers and admins are in India: a bare date means midnight IST, the same instant the price grid saves. */
+const IST_OFFSET_MS = 330 * 60_000;
+
+/** The calendar day (yyyy-mm-dd) a stored time falls on in India, or "" for none. */
+export function istDay(iso: string | null | undefined): string {
+  return iso ? new Date(Date.parse(iso) + IST_OFFSET_MS).toISOString().slice(0, 10) : "";
+}
+
+/** yyyy-mm-dd or dd-mm-yyyy (day first, as written in India); other full timestamps are taken as they are. */
+function parseDate(value: string): string | null {
+  const ymd = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/.exec(value);
+  const dmy = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(value);
+  if (ymd || dmy) {
+    const [y, m, d] = ymd ? [+ymd[1], +ymd[2], +ymd[3]] : [+dmy![3], +dmy![2], +dmy![1]];
+    const utc = new Date(Date.UTC(y, m - 1, d));
+    if (utc.getUTCMonth() !== m - 1 || utc.getUTCDate() !== d) return null; // e.g. 31-02-2027
+    return new Date(utc.getTime() - IST_OFFSET_MS).toISOString();
+  }
+  const parsed = Date.parse(value);
+  return Number.isNaN(parsed) ? null : new Date(parsed).toISOString();
+}
+
 const HEADER_ALIASES: Record<string, string> = {
+  id: "id",
+  "variant id": "id",
+  visible: "visible",
+  from: "start",
+  until: "end",
+  "dealer price (₹)": "price",
   sku: "sku",
   "internal reference": "sku",
   code: "sku",
@@ -86,7 +117,7 @@ export function parsePriceCsv(text: string): { rows: PriceCsvRow[]; fatal: strin
   if (grid.length - 1 > PRICE_CSV_MAX_ROWS) return { rows: [], fatal: `At most ${PRICE_CSV_MAX_ROWS} rows per import` };
 
   const columns = grid[0].map((h) => HEADER_ALIASES[h.trim().toLowerCase()] ?? null);
-  if (!columns.includes("sku")) return { rows: [], fatal: 'Missing a "sku" column' };
+  if (!columns.includes("sku") && !columns.includes("id")) return { rows: [], fatal: 'Missing a "sku" or "ID" column' };
   if (!columns.includes("price")) return { rows: [], fatal: 'Missing a "price" column' };
 
   const rows: PriceCsvRow[] = grid.slice(1).map((cells, idx) => {
@@ -96,19 +127,25 @@ export function parsePriceCsv(text: string): { rows: PriceCsvRow[]; fatal: strin
     };
     const errors: string[] = [];
     const sku = get("sku");
-    if (!sku) errors.push("SKU is empty");
+    const idRaw = get("id").replace(/^#/, "");
+    const variantId = /^\d{1,12}$/.test(idRaw) && Number(idRaw) > 0 ? Number(idRaw) : null;
+    if (idRaw && variantId === null) errors.push(`ID "${get("id")}" is not a product number`);
+    else if (!sku && variantId === null) errors.push("SKU is empty");
 
     const priceRaw = get("price").replace(/[₹,\s]/g, "");
     let priceRupees: number | null = null;
-    if (!priceRaw) errors.push("Price is empty");
+    // A template row for a product that has no price yet may stay empty.
+    if (!priceRaw) {
+      if (variantId === null) errors.push("Price is empty");
+    }
     else if (!/^\d+(\.\d{1,2})?$/.test(priceRaw) || Number(priceRaw) <= 0) errors.push(`Price "${get("price")}" is not a positive amount with up to 2 decimals`);
     else priceRupees = Number(priceRaw);
 
     const taxRaw = get("tax").toLowerCase();
     let taxBasis: PriceCsvRow["taxBasis"] = null;
     if (taxRaw) {
-      if (taxRaw === "exclusive" || taxRaw === "excl" || taxRaw === "ex") taxBasis = "exclusive";
-      else if (taxRaw === "inclusive" || taxRaw === "incl" || taxRaw === "inc") taxBasis = "inclusive";
+      if (["exclusive", "excl", "ex", "excl. tax", "excl tax"].includes(taxRaw)) taxBasis = "exclusive";
+      else if (["inclusive", "incl", "inc", "incl. tax", "incl tax"].includes(taxRaw)) taxBasis = "inclusive";
       else errors.push(`Tax basis "${get("tax")}" must be exclusive or inclusive`);
     }
 
@@ -124,13 +161,16 @@ export function parsePriceCsv(text: string): { rows: PriceCsvRow[]; fatal: strin
     const dateOrNull = (name: string, label: string): string | null => {
       const v = get(name);
       if (!v) return null;
-      const parsed = Date.parse(v);
-      if (Number.isNaN(parsed)) {
-        errors.push(`${label} "${v}" is not a valid date`);
-        return null;
-      }
-      return new Date(parsed).toISOString();
+      const parsed = parseDate(v);
+      if (parsed === null) errors.push(`${label} "${v}" is not a valid date`);
+      return parsed;
     };
+
+    const visibleRaw = get("visible").toLowerCase();
+    let visible: boolean | null = null;
+    if (["yes", "y", "true", "1"].includes(visibleRaw)) visible = true;
+    else if (["no", "n", "false", "0"].includes(visibleRaw)) visible = false;
+    else if (visibleRaw) errors.push(`Visible "${get("visible")}" must be Yes or No`);
 
     const startsAt = dateOrNull("start", "Start date");
     const endsAt = dateOrNull("end", "End date");
@@ -139,6 +179,8 @@ export function parsePriceCsv(text: string): { rows: PriceCsvRow[]; fatal: strin
     return {
       line: idx + 2,
       sku,
+      variantId,
+      visible,
       priceRupees,
       taxBasis,
       minQty: intOrNull("moq", "Minimum quantity"),

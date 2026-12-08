@@ -1,6 +1,6 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { ChevronDown, Headset, LockKeyhole, Tags } from "lucide-react";
+import { ChevronDown, Headset, LockKeyhole, Mail, Smartphone, Tags } from "lucide-react";
 import { useCaptcha } from "../../components/auth/useCaptcha";
 import { site } from "../../data/site";
 import { passwordProblem } from "../../lib/passwordPolicy";
@@ -8,6 +8,8 @@ import { useDealerAuth } from "../DealerAuth";
 import { brandingImageUrl } from "../lib/media";
 import { usePortalBrand } from "../lib/portalBrand";
 import { btnPrimary, inputClass, labelClass, Spinner } from "../ui";
+import { PasswordInput } from "../../components/ui/PasswordInput";
+import { SplashLoader } from "../../components/ui/Loader";
 
 const DEFAULT_ACCENT = { "--dealer-accent": "#10148F" } as CSSProperties;
 /** Generic Delite imagery that is already public on the storefront (spec §5.1) — never private data. */
@@ -42,9 +44,10 @@ function PublicFrame({ children }: { children: ReactNode }) {
   const b = usePortalBrand();
   const brand = b.status === "ready" ? b.brand : null;
   const logo = brandingImageUrl(brand?.logoPath);
+  const { signedIn } = useDealerAuth();
   // A dealer address that does not exist (or is not live) shows the same safe 404 as any unknown page.
   if (b.status === "missing") return <NotFoundBody />;
-  if (b.status === "loading") return <div className="min-h-screen grid place-items-center bg-paper text-steel-500 text-[13px]" role="status">Loading…</div>;
+  if (b.status === "loading") return <SplashLoader />;
   return (
     <div className="min-h-screen bg-paper text-ink flex flex-col" style={brand ? ({ "--dealer-accent": brand.accentColor } as CSSProperties) : DEFAULT_ACCENT}>
       <header className="bg-white border-b border-line">
@@ -63,7 +66,7 @@ function PublicFrame({ children }: { children: ReactNode }) {
             <Link to={{ pathname: "/", hash: "#benefits" }} className="hidden sm:inline text-steel-700 hover:text-ink">Benefits</Link>
             <Link to={{ pathname: "/", hash: "#faq" }} className="hidden sm:inline text-steel-700 hover:text-ink">FAQ</Link>
             <Link to="/support-public" className="hidden sm:inline text-steel-700 hover:text-ink">Contact</Link>
-            <Link to="/login" className={btnPrimary}>Dealer Login</Link>
+            <Link to={signedIn ? "/dashboard" : "/login"} className={btnPrimary}>{signedIn ? "My dashboard" : "Dealer Login"}</Link>
           </nav>
         </div>
       </header>
@@ -83,15 +86,16 @@ function PublicFrame({ children }: { children: ReactNode }) {
 }
 
 const FAQ: { q: string; a: string }[] = [
-  { q: "How do I get access?", a: "The portal is invitation-only. Your Delite representative sets up your account and emails you a single-use link to choose your password. There is no public sign-up." },
+  { q: "How do I get access?", a: "The portal is invitation-only. Your Delite representative sets up your account and sends you a single-use link by email or WhatsApp to choose your password. There is no public sign-up." },
   { q: "Why can't I see every Delite product?", a: "Your catalogue contains only the products Delite has opened up to your business, each at the price agreed with you. Anything not assigned to your account simply isn't visible." },
   { q: "Are the prices final?", a: "Yes. Your agreed price is applied automatically and re-checked every time you add to your cart and when you place an order. If a price changes while items are in your cart, you'll see the old and new price and confirm before ordering." },
   { q: "How do I pay?", a: "Placing an order sends Delite a purchase request at your agreed prices. Our team confirms it and arranges payment and delivery under the terms on your account — you are not charged online." },
-  { q: "Can my team use the portal?", a: "Yes. The account owner can add buyers who can order but cannot change account settings. Delite can also add team members for you." },
-  { q: "I forgot my password or my link expired.", a: "Use “Forgot your password?” on the sign-in page for a fresh single-use link, or ask your Delite contact to resend your invitation." },
+  { q: "Can my team use the portal?", a: "Yes. Everyone on your account has the same access. To add or remove a person, contact Delite." },
+  { q: "I forgot my password or my link expired.", a: "If you sign in with email, use “Forgot your password?” on the sign-in page. If you sign in with a mobile number, or your invitation link expired, ask your Delite contact to send you a new link." },
 ];
 
 export function Landing() {
+  const { signedIn } = useDealerAuth();
   const b = usePortalBrand();
   const brand = b.status === "ready" ? b.brand : null;
   const hero = brandingImageUrl(brand?.coverPath) ?? HERO_IMAGE;
@@ -109,7 +113,7 @@ export function Landing() {
           <p className="font-mono text-[11px] uppercase tracking-widish text-gold mb-4">{brand ? "Exclusive partner portal · powered by Delite Auto" : "Exclusive partner portal"}</p>
           <h1 className="font-display uppercase text-[34px] sm:text-[52px] leading-[1.05] tracking-tightish mb-5">{brand ? `Welcome, ${brand.displayName}` : "A better way to buy, built for our partners."}</h1>
           <p className="text-[16px] text-white/80 max-w-[52ch] mb-8">{brand ? (brand.welcomeText ?? brand.tagline ?? "Your private catalogue, your agreed prices, one seamless ordering experience.") : "Exclusive product access. Agreed pricing. One seamless ordering experience."}</p>
-          <Link to="/login" className={`inline-flex items-center h-12 px-8 rounded-full font-semibold transition-colors ${brand ? "text-white hover:opacity-90" : "bg-gold text-ink hover:bg-gold-600"}`} style={brand ? { background: brand.accentColor } : undefined}>Dealer Login</Link>
+          <Link to={signedIn ? "/dashboard" : "/login"} className={`inline-flex items-center h-12 px-8 rounded-full font-semibold transition-colors ${brand ? "text-white hover:opacity-90" : "bg-gold text-ink hover:bg-gold-600"}`} style={brand ? { background: brand.accentColor } : undefined}>{signedIn ? "My dashboard" : "Dealer Login"}</Link>
         </div>
       </section>
       <section id="benefits" className="container-page py-14">
@@ -163,6 +167,8 @@ export function Login() {
   const [params] = useSearchParams();
   const returnTo = safeReturnTo(params.get("returnTo"));
   const expired = params.get("expired") === "1";
+  const [method, setMethod] = useState<"mobile" | "email">("mobile");
+  const [mobile, setMobile] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [trap, setTrap] = useState(""); // honeypot: invisible to people, tempting to bots
@@ -187,7 +193,8 @@ export function Login() {
     if (locked) return;
     setError(null);
     setBusy(true);
-    const res = trap ? { error: "Invalid email or password" } : await signIn(email, password, captcha.token);
+    const login = method === "mobile" ? mobile : email;
+    const res = trap ? { error: "Invalid email or password" } : await signIn(login, password, captcha.token);
     captcha.reset();
     setBusy(false);
     if (res.error) {
@@ -210,25 +217,56 @@ export function Login() {
         <p className="text-[13.5px] text-steel-500 mb-6">Use the credentials from your Delite invitation. There is no public sign-up.</p>
         {expired && <p role="status" className="mb-4 text-[13px] rounded-md border border-amber-300 bg-amber-50 px-3 py-2">Your session has ended. Please sign in again.</p>}
         <form onSubmit={submit} className="card-surface rounded-lg p-6 space-y-4" noValidate>
-          <div>
-            <label htmlFor="email" className={labelClass}>Email</label>
-            <input id="email" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
-          </div>
+          <fieldset>
+            <legend className="mb-2 text-[14px] font-semibold">Sign in with</legend>
+            <div className="grid grid-cols-2 gap-3">
+              {([["mobile", "Mobile number", Smartphone], ["email", "Email", Mail]] as const).map(([key, text, Icon]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={method === key}
+                  onClick={() => {
+                    setMethod(key);
+                    setError(null);
+                  }}
+                  className={`flex h-11 items-center justify-center gap-2 rounded-md border text-[14px] font-semibold transition-colors ${method === key ? "border-[var(--dealer-accent)] bg-[var(--dealer-accent)] text-white" : "border-line bg-white text-ink hover:border-[var(--dealer-accent)]"}`}
+                >
+                  <Icon className="h-4 w-4" aria-hidden />
+                  {text}
+                </button>
+              ))}
+            </div>
+          </fieldset>
+          {method === "mobile" ? (
+            <div>
+              <label htmlFor="mobile" className={labelClass}>Mobile number</label>
+              <input id="mobile" type="tel" inputMode="tel" autoComplete="username" placeholder="98765 43210" required value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputClass} />
+            </div>
+          ) : (
+            <div>
+              <label htmlFor="email" className={labelClass}>Email</label>
+              <input id="email" type="email" autoComplete="username" autoCapitalize="none" placeholder="you@business.com" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+            </div>
+          )}
           <div>
             <label htmlFor="password" className={labelClass}>Password</label>
-            <input id="password" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
+            <PasswordInput id="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />
           </div>
           <div aria-hidden className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
             <label htmlFor="website">Leave this field empty</label>
             <input id="website" name="website" tabIndex={-1} autoComplete="off" value={trap} onChange={(e) => setTrap(e.target.value)} />
           </div>
           {error && !locked && <p role="alert" className="text-[13px] text-sale">{error}</p>}
-          {locked && <p role="alert" className="text-[13px] text-sale">Too many attempts. Please wait {Math.ceil((throttle.until - now) / 1000)} seconds, or use “Forgot your password?”.</p>}
+          {locked && <p role="alert" className="text-[13px] text-sale">Too many attempts. Please wait {Math.ceil((throttle.until - now) / 1000)} seconds.</p>}
           {captcha.widget}
-          <button type="submit" disabled={busy || locked || !email || !password || !captcha.ready} className={`${btnPrimary} w-full`}>
+          <button type="submit" disabled={busy || locked || !(method === "mobile" ? mobile : email) || !password || !captcha.ready} className={`${btnPrimary} w-full !h-11`}>
             {busy && <Spinner />} Sign in
           </button>
-          <p className="text-center text-[13px]"><Link to="/forgot-password" className="underline text-steel-700">Forgot your password?</Link></p>
+          {method === "email" ? (
+            <p className="text-center text-[13px]"><Link to="/forgot-password" className="underline text-steel-700">Forgot your password?</Link></p>
+          ) : (
+            <p className="text-center text-[13px] text-steel-500">Forgot your password? Ask Delite to send you a reset link on WhatsApp.</p>
+          )}
         </form>
       </div>
     </PublicFrame>
@@ -314,12 +352,12 @@ export function SetPassword({ mode }: { mode: "invite" | "reset" | "change" }) {
           <form onSubmit={submit} className="card-surface rounded-lg p-6 mt-6 space-y-4">
             <div>
               <label htmlFor="np" className={labelClass}>New password</label>
-              <input id="np" type="password" autoComplete="new-password" required value={pw} onChange={(e) => setPw(e.target.value)} className={inputClass} aria-describedby="np-help" />
+              <PasswordInput id="np" autoComplete="new-password" required value={pw} onChange={(e) => setPw(e.target.value)} className={inputClass} aria-describedby="np-help" />
               <p id="np-help" className="text-[12px] text-steel-500 mt-1">At least 10 characters, with a letter and a number.</p>
             </div>
             <div>
               <label htmlFor="np2" className={labelClass}>Confirm password</label>
-              <input id="np2" type="password" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
+              <PasswordInput id="np2" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
             </div>
             {error && <p role="alert" className="text-[13px] text-sale">{error}</p>}
             <button type="submit" disabled={busy} className={`${btnPrimary} w-full`}>{busy && <Spinner />} Save password</button>

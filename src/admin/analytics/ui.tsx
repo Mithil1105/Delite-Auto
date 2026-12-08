@@ -1,3 +1,4 @@
+import { Loader } from "../../components/ui/Loader";
 import { useEffect, useRef, type ReactNode } from "react";
 import { ArrowDownRight, ArrowUpRight, BarChart3, Info, Minus, TriangleAlert, X } from "lucide-react";
 import clsx from "clsx";
@@ -90,12 +91,11 @@ export function EmptyState({ title = "No analytics collected yet", body = "Data 
   );
 }
 
+/** One spinner only. `rows` reserves roughly the report's height so the panel doesn't jump. */
 export function LoadingBlock({ rows = 3 }: { rows?: number }) {
   return (
-    <div className="space-y-2.5 py-2" role="status" aria-label="Loading">
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="h-4 bg-steel-50 animate-pulse" style={{ width: `${88 - i * 12}%` }} />
-      ))}
+    <div className="grid place-items-center" style={{ minHeight: rows * 28 }}>
+      <Loader className="py-2" />
     </div>
   );
 }

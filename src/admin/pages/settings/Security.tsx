@@ -3,6 +3,7 @@ import { ShieldCheck, ShieldOff } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { useAuth } from "../../../context/AuthContext";
+import { Loader } from "../../../components/ui/Loader";
 
 interface Factor {
   id: string;
@@ -109,7 +110,7 @@ export default function Security() {
       </div>
 
       {factors === null ? (
-        <p className="text-steel-500 text-[13px]">Loading…</p>
+        <Loader />
       ) : verifiedFactor ? (
         <div className="card-surface p-5 flex items-start gap-3">
           <ShieldCheck className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />

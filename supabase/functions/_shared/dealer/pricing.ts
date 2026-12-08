@@ -151,7 +151,7 @@ export interface ReadinessIssue {
  * must have a valid, currently-effective price before a dealer can be invited). */
 export function checkReadiness(args: { ownerEmail: string | null; access: AccessRow[]; rules: PriceRuleRow[]; now: Date }): ReadinessIssue[] {
   const issues: ReadinessIssue[] = [];
-  if (!args.ownerEmail) issues.push({ code: "no_owner_email", message: "Owner email is required to send an invite" });
+  if (!args.ownerEmail) issues.push({ code: "no_owner_email", message: "A sign-in email is required to send an invite" });
   const sellable = args.access.filter((a) => a.is_visible);
   if (sellable.length === 0) issues.push({ code: "no_products", message: "Assign at least one product" });
   const missing = sellable.filter((a) => a.is_orderable && !resolveActiveRule(args.rules, a.odoo_variant_id, args.now, a.minimum_quantity)).map((a) => a.odoo_variant_id);

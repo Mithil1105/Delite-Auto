@@ -3,6 +3,7 @@ import { UserPlus } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
 import { useAuth, type AdminRole } from "../../../context/AuthContext";
 import { useAdminToast } from "../../components/AdminToastProvider";
+import { Loader } from "../../../components/ui/Loader";
 
 const ROLES: AdminRole[] = ["owner", "admin", "content", "merchandising", "support", "analytics", "dealer_manager"];
 
@@ -140,7 +141,7 @@ export default function AdminUsers() {
           </thead>
           <tbody>
             {rows === null && (
-              <tr><td colSpan={8} className="p-6 text-center text-steel-500">Loading…</td></tr>
+              <tr><td colSpan={8} className="p-6 text-center text-steel-500"><Loader /></td></tr>
             )}
             {rows?.length === 0 && (
               <tr><td colSpan={8} className="p-6 text-center text-steel-500">No admin accounts yet.</td></tr>

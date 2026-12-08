@@ -9,6 +9,7 @@ import { useProductReviews } from "../../hooks/useProductReviews";
 import { ReviewCard, ReviewsDialog, type StarFilter } from "./ReviewsDialog";
 import { Dialog } from "../ui/Dialog";
 import { useLang } from "../../i18n/LanguageContext";
+import { Loader } from "../ui/Loader";
 
 const ALLOWED_PHOTO_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 const MAX_PHOTO_SIZE_BYTES = 8 * 1024 * 1024;
@@ -26,36 +27,6 @@ function averageTone(avg: number): { text: string; star: string } {
   if (avg >= 3) return { text: "text-lime-700", star: "fill-lime-600 text-lime-600" };
   if (avg >= 2) return { text: "text-orange-600", star: "fill-orange-500 text-orange-500" };
   return { text: "text-red-600", star: "fill-red-500 text-red-500" };
-}
-
-/** Same-size placeholder shown while the reviews load, so the section doesn't jump when they arrive. */
-function ReviewsSkeleton() {
-  const bar = "rounded-full bg-steel-100";
-  return (
-    <div className="animate-pulse motion-reduce:animate-none" role="status" aria-label="Loading reviews">
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-8">
-        <div className="shrink-0">
-          <div className="h-12 w-28 rounded-lg bg-steel-100" />
-          <div className="mt-3 h-4 w-20 rounded bg-steel-100" />
-        </div>
-        <div className="hidden w-px self-stretch bg-line sm:block" aria-hidden />
-        <div className="flex w-full max-w-md flex-col gap-3.5">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i} className={`h-2.5 ${bar}`} style={{ width: `${90 - i * 12}%` }} />
-          ))}
-        </div>
-      </div>
-      <div className="mt-6 flex flex-col gap-6">
-        {[0, 1].map((i) => (
-          <div key={i} className="flex flex-col gap-2">
-            <div className="h-4 w-40 rounded bg-steel-100" />
-            <div className="h-4 w-56 rounded bg-steel-100" />
-            <div className="h-4 w-full max-w-xl rounded bg-steel-100" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 /** Rating distribution: one coloured bar per star level; clicking a bar opens all reviews filtered to it. */
@@ -156,7 +127,7 @@ export function ReviewsSection({ odooTemplateId }: { odooTemplateId?: number }) 
   };
 
   // Until the first answer arrives, show the placeholder instead of just the "Write a review" button.
-  if (loading && reviews.length === 0) return <div className="max-w-2xl"><ReviewsSkeleton /></div>;
+  if (loading && reviews.length === 0) return <div className="max-w-2xl"><Loader label="Loading reviews…" /></div>;
 
   return (
     <div className="flex flex-col gap-8 max-w-2xl">

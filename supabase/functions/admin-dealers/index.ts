@@ -23,6 +23,7 @@ Deno.serve(withRateLimit({ name: "admin-dealers", limit: 600, windowSeconds: 60 
     rateLimit(`admin:${auth.user.id}`, 300);
 
     const { action, payload } = await readJsonBody(req);
+    if (action === "dealers.whatsappDraft") rateLimit(`admin-whatsapp:${auth.user.id}`, 20, 60_000);
     const engine = createDealerEngine(buildDeps(auth.db));
     const result = await engine.callAdmin({ id: auth.user.id, role: auth.adminRole, requestId }, action, payload);
     return jsonResponse(req, result, 200, requestId);

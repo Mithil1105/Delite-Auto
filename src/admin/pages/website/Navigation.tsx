@@ -9,6 +9,7 @@ import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
 import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { Header } from "../../../components/Header";
+import { PageLoader } from "../../../components/ui/Loader";
 
 export interface NavItem {
   label: string;
@@ -94,7 +95,7 @@ export default function Navigation() {
     logActivity("cms.page_published", "cms_page", "site-chrome", { via: "navigation-editor" });
   };
 
-  if (!section) return <div className="p-10 text-[13.5px] text-steel-500">Loading…</div>;
+  if (!section) return <PageLoader />;
 
   return (
     <div className="p-6 lg:p-10 max-w-2xl">

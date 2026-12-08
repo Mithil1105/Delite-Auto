@@ -14,6 +14,8 @@ import { adminClient, buildDeps, corsHeaders, errorResponse, jsonResponse, rateL
 import { DealerError } from "../_shared/dealer/errors.ts";
 import { createDealerEngine } from "../_shared/dealer/engine.ts";
 import { withRateLimit } from "../_shared/limit/index.ts";
+import { clientIp } from "../_shared/limit/core.ts";
+import { isMobileLoginEmail, mobileLoginEmail, normalizeMobile } from "../_shared/dealer/mobile.ts";
 
 /** `iat` of the (already verified by getUser) access token — used to refuse tokens issued before a revoke. */
 function tokenIssuedAt(authHeader: string): number | undefined {
@@ -29,7 +31,7 @@ function tokenIssuedAt(authHeader: string): number | undefined {
 async function replaceTemporaryPassword(db: SupabaseClient, user: User, jwt: string, state: TempPasswordState, password: unknown): Promise<void> {
   if (state === "none") throw new DealerError("VALIDATION", "This account has no temporary password");
   // After expiry only an emailed reset link may set the password, not the old temporary one.
-  if (state === "expired" && signedInWithPassword(jwt)) throw new DealerError("FORBIDDEN", "Your temporary password has expired. Use “Forgot your password?” to set a new one.");
+  if (state === "expired" && signedInWithPassword(jwt)) throw new DealerError("FORBIDDEN", isMobileLoginEmail(user.email ?? "") ? "Your temporary password has expired. Please ask Delite for a new one." : "Your temporary password has expired. Use “Forgot your password?” to set a new one.");
   if (typeof password !== "string") throw new DealerError("VALIDATION", "Enter a new password");
   const weak = passwordProblem(password);
   if (weak) throw new DealerError("VALIDATION", weak);
@@ -46,6 +48,28 @@ async function replaceTemporaryPassword(db: SupabaseClient, user: User, jwt: str
     console.error("[dealer-auth] password change failed:", error.message);
     throw new DealerError("VALIDATION", "Couldn't save that password — try a different one");
   }
+}
+
+/** Password guessing guard, counted in the database so it holds across function instances. */
+async function limitMobileSignIn(db: SupabaseClient, key: string, limit: number): Promise<void> {
+  const { data, error } = await db.rpc("rate_limit_hit", { p_key: key, p_limit: limit, p_window_seconds: 900 });
+  if (error) rateLimit(key, limit, 900_000);
+  else if (typeof data === "number" && data > 0) throw new DealerError("RATE_LIMITED", "Too many attempts. Please wait a few minutes and try again.");
+}
+
+async function mobileSignIn(req: Request, db: SupabaseClient, emailForMobile: (phone: string) => Promise<string | null>, payload: unknown) {
+  const { phone, password, captchaToken } = (payload ?? {}) as { phone?: unknown; password?: unknown; captchaToken?: unknown };
+  const refused = () => new DealerError("FORBIDDEN", "Invalid mobile number or password");
+  if (typeof phone !== "string" || typeof password !== "string" || !password || password.length > 72) throw refused();
+  await limitMobileSignIn(db, `mobile-signin-ip:${clientIp(req)}`, 20);
+  await limitMobileSignIn(db, `mobile-signin:${normalizeMobile(phone) ?? "invalid"}`, 10);
+  const email = await emailForMobile(phone);
+  // The public key, so captcha and Auth's own protections apply as for an email sign-in. An unknown
+  // number still makes the attempt, so it takes as long as a wrong password.
+  const auth = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } }).auth;
+  const { data, error } = await auth.signInWithPassword({ email: email ?? mobileLoginEmail("+0"), password, options: { captchaToken: typeof captchaToken === "string" ? captchaToken : undefined } });
+  if (!email || error || !data.session) throw refused();
+  return { accessToken: data.session.access_token, refreshToken: data.session.refresh_token };
 }
 
 Deno.serve(withRateLimit({ name: "dealer-portal", limit: 300, windowSeconds: 60 }, async (req: Request) => {
@@ -69,6 +93,10 @@ Deno.serve(withRateLimit({ name: "dealer-portal", limit: 300, windowSeconds: 60 
       return jsonResponse(req, { brand }, 200, requestId);
     }
 
+    if (action === "public.mobileSignIn") {
+      return jsonResponse(req, await mobileSignIn(req, db, (phone) => engine.emailForMobile(phone), payload), 200, requestId);
+    }
+
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) throw new DealerError("UNAUTHENTICATED", "Please sign in");
     const { data, error } = await db.auth.getUser(authHeader.replace(/^Bearer\s+/i, ""));
@@ -84,7 +112,7 @@ Deno.serve(withRateLimit({ name: "dealer-portal", limit: 300, windowSeconds: 60 
       await replaceTemporaryPassword(db, data.user, jwt, temp, (payload as { password?: unknown } | null)?.password);
       return jsonResponse(req, { ok: true }, 200, requestId);
     }
-    if (temp === "expired") throw new DealerError("FORBIDDEN", "Your temporary password has expired. Use “Forgot your password?” to set a new one.");
+    if (temp === "expired") throw new DealerError("FORBIDDEN", isMobileLoginEmail(data.user.email ?? "") ? "Your temporary password has expired. Please ask Delite for a new one." : "Your temporary password has expired. Use “Forgot your password?” to set a new one.");
     if (temp === "must_change") throw new DealerError("FORBIDDEN", "Choose your own password before continuing.");
 
     const session = await engine.resolveSession(data.user.id, requestId, tokenIssuedAt(authHeader));

@@ -10,6 +10,7 @@ import { useLang } from "../i18n/LanguageContext";
 import { SeoHead } from "../components/SeoHead";
 import { Reveal, staggerDelay } from "../components/motion/Reveal";
 import { BrandLogo } from "../components/brands/BrandLogo";
+import { Loader } from "../components/ui/Loader";
 
 // Real Odoo data via Supabase — the "Brand" product.attribute (id 9) exists but is unused; real
 // brands are verified brand-named product.public.category entries instead. See
@@ -50,7 +51,7 @@ export default function Brands() {
 
       {IS_REAL_CATALOG ? (
         realBrands === null ? (
-          <p className="text-steel-500 text-[14px]">{t("shop.loadingCatalog")}</p>
+          <Loader label={t("shop.loadingCatalog")} />
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-5">
             {realBrands.map((b, i) => {

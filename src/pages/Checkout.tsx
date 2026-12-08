@@ -7,6 +7,7 @@ import { formatINR } from "../lib/format";
 import { analyticsIdentityForOrder, rotateAnalyticsCart, track } from "../lib/analytics/client";
 import { useLang } from "../i18n/LanguageContext";
 import { POLICY_VERSION, POLICY_LINKS } from "../lib/policy";
+import { Loader } from "../components/ui/Loader";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -514,7 +515,7 @@ export default function Checkout() {
         <div className="card-surface p-6 h-fit">
           <h2 className="font-display uppercase text-lg mb-5">{t("cart.orderSummary")}</h2>
 
-          {quoteLoading && !quote && <p className="text-[13.5px] text-steel-500 py-4">Loading pricing…</p>}
+          {quoteLoading && !quote && <Loader label="Loading pricing…" />}
 
           {quoteError && !quote && (
             <div className="text-[13px] text-sale py-2">

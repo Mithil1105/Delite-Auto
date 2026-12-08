@@ -1,3 +1,4 @@
+import { filterWords } from "../../../lib/search";
 import { uploadMedia } from "../../../lib/uploadMedia";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Upload, Copy, Trash2, ImageOff, Search } from "lucide-react";
@@ -6,6 +7,7 @@ import { supabase } from "../../../lib/supabaseClient";
 import { useAuth } from "../../../context/AuthContext";
 import { useActivityLog } from "../../hooks/useActivityLog";
 import { useAdminToast } from "../../components/AdminToastProvider";
+import { Loader } from "../../../components/ui/Loader";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 const MAX_SIZE_BYTES = 8 * 1024 * 1024; // 8MB
@@ -63,7 +65,7 @@ export default function MediaLibrary() {
       if (!supabase) return;
       if (append) setLoadingMore(true);
       let query = supabase.from("cms_media").select("id, storage_path, filename, mime_type, size_bytes, created_at");
-      if (debouncedSearch) query = query.ilike("filename", `%${debouncedSearch}%`);
+      for (const word of filterWords(debouncedSearch)) query = query.ilike("filename", `%${word}%`);
       if (filter === "images") query = query.ilike("mime_type", "image/%");
       if (filter === "recent") query = query.gte("created_at", new Date(Date.now() - RECENT_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString());
       query
@@ -220,7 +222,7 @@ export default function MediaLibrary() {
         />
       </div>
 
-      {items === null && <p className="text-[13.5px] text-steel-500">Loading…</p>}
+      {items === null && <Loader />}
       {items !== null && items.length === 0 && (
         <div className="flex flex-col items-center text-center py-10 text-steel-500">
           <ImageOff className="w-6 h-6 mb-2" />

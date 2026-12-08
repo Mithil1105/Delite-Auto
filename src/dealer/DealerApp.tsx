@@ -1,22 +1,23 @@
-import { lazy, Suspense } from "react";
+import { Suspense } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 import { DealerAuthProvider } from "./DealerAuth";
 import { DealerShell } from "./DealerShell";
 import { dealerBasename } from "./lib/media";
 import { PortalBrandProvider } from "./lib/portalBrand";
 import { DealerNotFound, ForgotPassword, Landing, Login, PublicContact, SetPassword } from "./pages/public";
-import { PageSkeleton } from "./ui";
+import { lazyPage } from "../lib/progress";
+import { SplashLoader, TopProgressBar } from "../components/ui/Loader";
 
-const Dashboard = lazy(() => import("./pages/Dashboard"));
-const Catalog = lazy(() => import("./pages/Catalog").then((m) => ({ default: m.Catalog })));
-const ProductDetail = lazy(() => import("./pages/ProductDetail").then((m) => ({ default: m.ProductDetail })));
-const Cart = lazy(() => import("./pages/Cart").then((m) => ({ default: m.Cart })));
-const Checkout = lazy(() => import("./pages/Cart").then((m) => ({ default: m.Checkout })));
-const Orders = lazy(() => import("./pages/Orders").then((m) => ({ default: m.Orders })));
-const OrderDetail = lazy(() => import("./pages/Orders").then((m) => ({ default: m.OrderDetail })));
-const OrderPrint = lazy(() => import("./pages/OrderPrint"));
-const Account = lazy(() => import("./pages/Account").then((m) => ({ default: m.Account })));
-const Support = lazy(() => import("./pages/Account").then((m) => ({ default: m.Support })));
+const Dashboard = lazyPage(() => import("./pages/Dashboard"));
+const Catalog = lazyPage(() => import("./pages/Catalog").then((m) => ({ default: m.Catalog })));
+const ProductDetail = lazyPage(() => import("./pages/ProductDetail").then((m) => ({ default: m.ProductDetail })));
+const Cart = lazyPage(() => import("./pages/Cart").then((m) => ({ default: m.Cart })));
+const Checkout = lazyPage(() => import("./pages/Cart").then((m) => ({ default: m.Checkout })));
+const Orders = lazyPage(() => import("./pages/Orders").then((m) => ({ default: m.Orders })));
+const OrderDetail = lazyPage(() => import("./pages/Orders").then((m) => ({ default: m.OrderDetail })));
+const OrderPrint = lazyPage(() => import("./pages/OrderPrint"));
+const Account = lazyPage(() => import("./pages/Account").then((m) => ({ default: m.Account })));
+const Support = lazyPage(() => import("./pages/Support").then((m) => ({ default: m.Support })));
 
 /**
  * The dealer portal SPA — a separate entry (dealer.html) from the B2C storefront, so none of its code
@@ -28,7 +29,8 @@ export default function DealerApp() {
     <BrowserRouter basename={dealerBasename() || "/"}>
       <PortalBrandProvider>
       <DealerAuthProvider>
-        <Suspense fallback={<div className="p-8"><PageSkeleton /></div>}>
+        <TopProgressBar />
+        <Suspense fallback={<SplashLoader label="Opening your dealer portal…" />}>
           <Routes>
             <Route index element={<Landing />} />
             <Route path="login" element={<Login />} />

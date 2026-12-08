@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../context/AuthContext";
+import { Loader } from "../../components/ui/Loader";
 
 interface ReturnRequestRow {
   id: string;
@@ -56,7 +57,7 @@ export default function AccountReturns() {
       <h1 className="text-2xl font-semibold mb-2">Returns & Exchanges</h1>
       <p className="text-[13px] text-steel-500 mb-6">Start a request from an eligible item on your Order Detail page.</p>
 
-      {requests === null && <p className="text-[13.5px] text-steel-500">Loading…</p>}
+      {requests === null && <Loader />}
       {requests !== null && requests.length === 0 && <p className="text-[13.5px] text-steel-500">No return or exchange requests yet.</p>}
       {requests !== null && requests.length > 0 && (
         <div className="card-surface divide-y divide-line">

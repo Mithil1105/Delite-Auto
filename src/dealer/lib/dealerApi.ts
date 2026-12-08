@@ -1,4 +1,5 @@
 import { callApi } from "./transport";
+import type { SupportCategory, SupportPriority, SupportRequest } from "./support";
 
 // Response shapes of the `dealer-portal` function (see supabase/functions/_shared/dealer/engine.ts).
 // Prices are integer paise everywhere; the UI only ever formats them.
@@ -94,6 +95,8 @@ export interface OrderItem {
   subtotalPaise: number;
   taxPaise: number;
   totalPaise: number;
+  imageUrl: string | null;
+  media: { id: string; url: string; alt: string }[];
 }
 
 export type LineIssue = "out_of_stock" | "not_assigned" | "hidden" | "not_orderable" | "no_price" | "unavailable" | "below_min" | "bad_multiple" | "tax_unsupported";
@@ -143,7 +146,8 @@ export interface Quote {
 
 export interface Me {
   dealer: { id: string; code: string; displayName: string; legalName: string; status: string };
-  user: { email: string; role: "owner" | "buyer" };
+  /** `name` is null until one is saved; an older deployed function does not send it. */
+  user: { email: string; name?: string | null; orderSoundsEnabled?: boolean };
   branding: { logoPath: string | null; coverPath: string | null; accentColor: string; tagline: string | null; welcomeText: string | null } | null;
   terms: { purchaseMethod: "request_order" | "po_required"; paymentTerms: string | null; shippingLabel: string };
   /** Optional: an older deployed function does not send it. */
@@ -186,8 +190,9 @@ export interface Insights {
 
 export interface TeamUser {
   id: string;
-  email: string;
-  role: "owner" | "buyer";
+  name?: string | null;
+  email: string | null;
+  phone?: string | null;
   status: "invited" | "active" | "disabled";
   lastLoginAt: string | null;
   isYou: boolean;
@@ -216,6 +221,8 @@ export interface OrderTimelineEvent {
   at: string;
   event: string;
   by: string;
+  /** Person's name; sent to admins only. */
+  byName?: string;
   newValue: unknown;
 }
 
@@ -228,22 +235,44 @@ export interface NotificationItem {
   unread: boolean;
 }
 
+type CartListener = (quote: Quote | null) => void;
+const cartListeners = new Set<CartListener>();
+/** Hears every cart answer from the server, so the cart drawer, header badge and cart pages never disagree. `null`: an order emptied it. */
+export function onCartQuote(listener: CartListener): () => void {
+  cartListeners.add(listener);
+  return () => {
+    cartListeners.delete(listener);
+  };
+}
+function cartCall(action: string, payload?: Record<string, unknown>) {
+  return callApi<{ quote: Quote }>("dealer-portal", action, payload).then((res) => {
+    cartListeners.forEach((listener) => listener(res.quote));
+    return res;
+  });
+}
+
 export const dealerApi = {
+  supportRequests: () => callApi<{ requests: SupportRequest[] }>("dealer-portal", "support.list"),
+  createSupportRequest: (p: { category: SupportCategory; priority: SupportPriority; subject: string; description: string; orderNumber?: string }) => callApi<{ request: SupportRequest }>("dealer-portal", "support.create", p),
   me: () => callApi<Me>("dealer-portal", "me"),
   meEssential: () => callApi<MeEssential>("dealer-portal", "me.essential"),
   meExtra: () => callApi<MeExtra>("dealer-portal", "me.extra"),
-  catalog: (p: { q?: string; page?: number; pageSize?: number; categoryId?: number }) => callApi<CatalogPage>("dealer-portal", "catalog.list", p),
-  categories: () => callApi<{ categories: { id: number; name: string; count: number }[] }>("dealer-portal", "catalog.categories"),
+  catalog: (p: { q?: string; page?: number; pageSize?: number; categoryId?: number; companyId?: number }) => callApi<CatalogPage>("dealer-portal", "catalog.list", p),
+  categories: (companyId?: number) => callApi<{ categories: { id: number; name: string; count: number; company?: boolean }[] }>("dealer-portal", "catalog.categories", companyId ? { companyId } : {}),
   product: (templateId: number) => callApi<{ product: CatalogProduct; related: CatalogProduct[] }>("dealer-portal", "catalog.get", { templateId }),
-  cart: () => callApi<{ quote: Quote }>("dealer-portal", "cart.get"),
-  setItem: (variantId: number, quantity: number) => callApi<{ quote: Quote }>("dealer-portal", "cart.setItem", { variantId, quantity }),
-  acknowledge: () => callApi<{ quote: Quote }>("dealer-portal", "cart.acknowledge"),
-  removeInvalid: () => callApi<{ quote: Quote }>("dealer-portal", "cart.removeInvalid"),
-  clearCart: () => callApi<{ quote: Quote }>("dealer-portal", "cart.clear"),
+  cart: () => cartCall("cart.get"),
+  setItem: (variantId: number, quantity: number) => cartCall("cart.setItem", { variantId, quantity }),
+  acknowledge: () => cartCall("cart.acknowledge"),
+  removeInvalid: () => cartCall("cart.removeInvalid"),
+  clearCart: () => cartCall("cart.clear"),
   placeOrder: (p: { idempotencyKey: string; acceptedFingerprint: string; shippingAddress: Address; poReference?: string; notes?: string }) =>
-    callApi<{ order: OrderSummary; items: OrderItem[]; replayed: boolean; odooSynced: boolean }>("dealer-portal", "orders.place", p),
+    callApi<{ order: OrderSummary; items: OrderItem[]; replayed: boolean; odooSynced: boolean }>("dealer-portal", "orders.place", p).then((res) => {
+      cartListeners.forEach((listener) => listener(null));
+      return res;
+    }),
   orders: (p: { page?: number; pageSize?: number; status?: string }) => callApi<{ rows: OrderSummary[]; total: number; page: number; totalPages: number }>("dealer-portal", "orders.list", p),
-  order: (id: string) =>
+  /** `live: false` skips Odoo, for a quick first look (see useOrderDetail). */
+  order: (id: string, live = true) =>
     callApi<{
       order: OrderSummary;
       items: OrderItem[];
@@ -251,14 +280,14 @@ export const dealerApi = {
       milestone: OrderMilestone;
       timeline: OrderTimelineEvent[];
       dealer: { legalName: string; displayName: string; gstin: string | null; billingAddress: Address; paymentTerms: string | null };
-    }>("dealer-portal", "orders.get", { id }),
+    }>("dealer-portal", "orders.get", live ? { id } : { id, live }),
   reorder: (id: string) => callApi<{ added: string[]; skipped: { name: string; reason: string }[] }>("dealer-portal", "orders.reorder", { id }),
   insights: (days = 90) => callApi<Insights>("dealer-portal", "insights", { days }),
-  team: () => callApi<{ canManage: boolean; users: TeamUser[] }>("dealer-portal", "team.list"),
-  inviteTeamUser: (email: string) => callApi<{ user: { id: string } }>("dealer-portal", "team.invite", { email }),
-  setTeamUserStatus: (userId: string, status: "active" | "disabled") => callApi<{ user: { id: string; status: string } }>("dealer-portal", "team.setStatus", { userId, status }),
-  account: () => callApi<{ dealer: AccountInfo; role: "owner" | "buyer" }>("dealer-portal", "account.get"),
-  updateAccount: (p: { contactName?: string | null; contactPhone?: string | null; shippingAddress?: Address }) => callApi<{ dealer: AccountInfo; role: "owner" | "buyer" }>("dealer-portal", "account.update", p),
+  team: () => callApi<{ users: TeamUser[] }>("dealer-portal", "team.list"),
+  account: () => callApi<{ dealer: AccountInfo }>("dealer-portal", "account.get"),
+  setMyName: (name: string) => callApi<{ name: string }>("dealer-portal", "account.setName", { name }),
+  updateAccount: (p: { contactName?: string | null; contactPhone?: string | null; shippingAddress?: Address }) => callApi<{ dealer: AccountInfo }>("dealer-portal", "account.update", p),
+  updateOrderSounds: (enabled: boolean) => callApi<{ orderSoundsEnabled: boolean }>("dealer-portal", "account.updateOrderSounds", { enabled }),
   notifications: () => callApi<{ seenBefore: string | null; items: NotificationItem[] }>("dealer-portal", "notifications.list"),
   markNotificationsSeen: () => callApi<{ ok: boolean }>("dealer-portal", "notifications.markSeen"),
 };

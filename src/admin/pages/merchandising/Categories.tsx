@@ -5,6 +5,7 @@ import { useActivityLog } from "../../hooks/useActivityLog";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { AdminCategoryPicker } from "../../components/AdminCategoryPicker";
 import type { CategorySelection } from "../../../hooks/useMerchandisingCms";
+import { PageLoader } from "../../../components/ui/Loader";
 
 /**
  * Homepage Categories merchandising. Drives the existing `CategoryIconStrip` component (currently
@@ -61,7 +62,7 @@ export default function Categories() {
     logActivity("cms.page_published", "cms_page", "merchandising", { via: "categories-editor" });
   };
 
-  if (!section) return <div className="p-10 text-[13.5px] text-steel-500">Loading…</div>;
+  if (!section) return <PageLoader />;
 
   return (
     <div className="p-6 lg:p-10 max-w-4xl">

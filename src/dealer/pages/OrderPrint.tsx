@@ -2,7 +2,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Printer } from "lucide-react";
 import { site } from "../../data/site";
 import { dealerApi } from "../lib/dealerApi";
-import { btnPrimary, ErrorState, formatDateTime, money, PageSkeleton, useApi } from "../ui";
+import { btnPrimary, ErrorState, formatDateTime, money, PageLoading, useApi } from "../ui";
 
 /**
  * Printable order document (spec Phase 4 "PDFs/quotes"). It is a plain, paper-styled page: the browser's
@@ -12,7 +12,7 @@ import { btnPrimary, ErrorState, formatDateTime, money, PageSkeleton, useApi } f
 export default function OrderPrint() {
   const { id = "" } = useParams();
   const { data, error, loading, reload } = useApi(() => dealerApi.order(id), [id]);
-  if (loading) return <PageSkeleton rows={3} />;
+  if (loading) return <PageLoading />;
   if (error) return <ErrorState error={error} onRetry={reload} />;
   if (!data) return null;
   const { order, items, dealer, timeline } = data;

@@ -27,8 +27,10 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
   // accept/reject decision. Same single definition as the Dealers list's "Order alerts" column.
   const dealersVisible = groups.some((g) => g.items.some((i) => i.label === "Dealers"));
   const [pendingCount, setPendingCount] = useState(0);
+  const [supportCount, setSupportCount] = useState(0);
   const loadPendingCount = useCallback(() => {
     adminDealers.pendingCount().then((res) => setPendingCount(res.count)).catch(() => {});
+    adminDealers.openSupportCount().then((res) => setSupportCount(res.count)).catch(() => {});
   }, []);
   useEffect(() => {
     if (dealersVisible) loadPendingCount();
@@ -47,7 +49,7 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
         )}
       >
         <div className="h-16 flex items-center justify-between gap-2 px-4 border-b border-white/10 shrink-0">
-          <span className={clsx("font-display uppercase text-[15px] tracking-tightish truncate", collapsed && "lg:sr-only")}>Delite Admin</span>
+          <Link to="/" onClick={onCloseMobile} title="Go to the website" className={clsx("font-display uppercase text-[15px] tracking-tightish truncate rounded hover:text-white/80 transition-colors", collapsed && "lg:hidden")}>Delite Admin</Link>
           <button type="button" onClick={onToggleCollapsed} className="hidden lg:grid place-items-center w-9 h-9 -mr-1 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors shrink-0" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
             {collapsed ? <PanelLeft className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
           </button>
@@ -77,12 +79,12 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
                   >
                     <item.icon className="w-4 h-4 shrink-0" />
                     {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
-                    {item.label === "Dealers" && pendingCount > 0 && (
+                    {item.label === "Dealers" && pendingCount + supportCount > 0 && (
                       <span
                         className={clsx("min-w-[20px] h-5 px-1.5 rounded-full text-[11px] leading-5 text-center font-semibold bg-sale text-white shrink-0", collapsed && "absolute left-8 top-1")}
-                        aria-label={`${pendingCount} order${pendingCount === 1 ? "" : "s"} awaiting your decision`}
+                        aria-label={`${pendingCount} order${pendingCount === 1 ? "" : "s"} awaiting your decision, ${supportCount} new support request${supportCount === 1 ? "" : "s"}`}
                       >
-                        {pendingCount}
+                        {pendingCount + supportCount}
                       </span>
                     )}
                   </Link>

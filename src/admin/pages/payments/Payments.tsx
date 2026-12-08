@@ -3,6 +3,7 @@ import { supabase } from "../../../lib/supabaseClient";
 import { formatINR } from "../../../lib/format";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { Panel, Badge, Drawer, KeyValue } from "../../analytics/ui";
+import { Loader } from "../../../components/ui/Loader";
 
 type PaymentStatus = "created" | "pending" | "authorized" | "paid" | "failed" | "expired" | "refunded";
 type SyncState = "not_applicable" | "pending" | "syncing" | "synced" | "failed";
@@ -241,7 +242,7 @@ export default function Payments() {
           </thead>
           <tbody>
             {rows === null && (
-              <tr><td colSpan={9} className="p-6 text-center text-steel-500">Loading…</td></tr>
+              <tr><td colSpan={9} className="p-6 text-center text-steel-500"><Loader /></td></tr>
             )}
             {rows?.length === 0 && (
               <tr><td colSpan={9} className="p-6 text-center text-steel-500">No payment attempts yet.</td></tr>

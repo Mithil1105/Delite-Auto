@@ -14,6 +14,7 @@ import { catalogService } from "../../../services/catalog/catalogService";
 import type { Category } from "../../../data/types";
 import { DEALS_SECTIONS, DEALS_SETTINGS_KEY, dealsSectionDef, type DealsField } from "../../../data/dealsSections";
 import { asIdList } from "../../../lib/deals/helpers";
+import { PageLoader } from "../../../components/ui/Loader";
 
 const MIGRATION_FILE = "supabase/migrations/20261022120000_deals_page_cms.sql";
 const inputClass = "w-full rounded-xl border border-line bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none";
@@ -305,7 +306,7 @@ export default function DealsAdmin() {
     getLastPublication("deals").then((pub) => setLastPublishedAt(pub?.publishedAt ?? null));
   };
 
-  if (rows === null) return <div className="p-10 text-[13.5px] text-steel-500">Loading…</div>;
+  if (rows === null) return <PageLoader />;
 
   if (rows.length === 0) {
     return (

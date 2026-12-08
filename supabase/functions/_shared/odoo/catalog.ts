@@ -8,6 +8,7 @@
 // supabase/functions/odoo-catalog-classify and update the two id lists below; nothing else in
 // this file needs to change.
 
+import { searchWords } from "../search.ts";
 import { odooSearchRead, type OdooConfig } from "./client.ts";
 import { parseVideoUrl, type ProductVideo } from "./video.ts";
 import type {
@@ -118,8 +119,9 @@ export interface CatalogProductQuery {
  */
 export function buildCatalogDomain(query: CatalogProductQuery): unknown[] {
   const domain: unknown[] = [...CATALOG_ELIGIBILITY_DOMAIN];
-  if (query.q) {
-    domain.push("|", ["name", "ilike", query.q], ["default_code", "ilike", query.q]);
+  // Every word must be found (any order, any case) in the name, product SKU or a variant SKU.
+  for (const word of searchWords(query.q)) {
+    domain.push("|", "|", ["name", "ilike", word], ["default_code", "ilike", word], ["product_variant_ids.default_code", "ilike", word]);
   }
   if (query.ids !== undefined) domain.push(["id", "in", query.ids]);
   if (query.categoryId !== undefined) domain.push(["public_categ_ids", "in", [query.categoryId]]);

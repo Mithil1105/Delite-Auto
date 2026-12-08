@@ -10,7 +10,7 @@
 | Owner          | Claude                                  |
 | Status         | **Done — fix applied directly to the production database.** |
 | Created        | 2026-12-07                              |
-| Last updated   | 2026-12-07                              |
+| Last updated   | 2026-12-08 |
 
 ## Summary
 
@@ -124,3 +124,4 @@ None new. Builds directly on `20261207110000_dealer_portal_order_tracking.sql`'s
 |------------|--------|------------------------------------------|
 | 2026-12-07 | Claude | Initial version — diagnosed and fixed the dealer/admin Realtime "permission denied for table dealer_users" authorization bug; applied directly to production with user approval. |
 | 2026-12-07 | Codex  | Updated branch metadata after the feature branch was renamed; no Realtime implementation or production configuration changed in this documentation update. |
+| 2026-12-08 | Claude | Recorded migration 20261207160000 as applied in the Supabase migration ledger (no SQL run). Redeployed all 35 Edge Functions. |

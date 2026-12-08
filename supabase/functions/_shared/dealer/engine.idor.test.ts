@@ -50,18 +50,19 @@ async function world() {
   const { quote } = await call(a.session, "cart.get");
   const { order } = await call(a.session, "orders.place", { idempotencyKey: "key-aaaaaaaaaaaaaaaa", acceptedFingerprint: quote.fingerprint, shippingAddress: ADDRESS });
   await call(a.session, "cart.setItem", { variantId: 1011, quantity: 2 });
+  const support = await call(a.session, "support.create", { category: "order", priority: "high", subject: "Apex order problem", description: "Apex: one box is missing from the order." });
   const aUser = (await repo.listDealerUsers(a.id))[0];
   const rule = (await repo.listRules(a.id))[0];
-  return { a, b, orderId: order.id as string, orderNumber: order.orderNumber as string, aUserId: aUser.id, ruleId: rule.id };
+  return { a, b, orderId: order.id as string, orderNumber: order.orderNumber as string, aUserId: aUser.id, ruleId: rule.id, supportId: support.request.id as string };
 }
 
 const code = (p: Promise<unknown>) => p.then(() => "OK", (e) => (e as { code?: string }).code ?? "THREW");
 
 describe("dealer portal: every action, called by dealer B with dealer A's identifiers", () => {
   /** Actions that take an id of something: calling with A's id must be refused. */
-  const BY_ID = ["catalog.get", "cart.setItem", "orders.get", "orders.reorder", "team.setStatus"];
+  const BY_ID = ["catalog.get", "cart.setItem", "orders.get", "orders.reorder"];
   /** Actions that act only on the session's own dealer: A's ids in the payload are ignored. */
-  const OWN_SCOPE = ["me", "me.essential", "me.extra", "notifications.list", "notifications.markSeen", "catalog.list", "catalog.categories", "cart.get", "cart.acknowledge", "cart.removeInvalid", "cart.clear", "orders.place", "orders.list", "insights", "team.list", "team.invite", "account.get", "account.update"];
+  const OWN_SCOPE = ["me", "me.essential", "me.extra", "notifications.list", "notifications.markSeen", "catalog.list", "catalog.categories", "cart.get", "cart.acknowledge", "cart.removeInvalid", "cart.clear", "orders.place", "orders.list", "insights", "team.list", "account.get", "account.update", "account.setName", "account.updateOrderSounds", "support.list", "support.create"];
 
   it("every dealer action is classified", () => {
     expect([...BY_ID, ...OWN_SCOPE].sort()).toEqual(actionsOf("const dealerActions:", "async function scopeFor").sort());
@@ -74,7 +75,6 @@ describe("dealer portal: every action, called by dealer B with dealer A's identi
       "cart.setItem": { variantId: 1011, quantity: 1 },
       "orders.get": { id: w.orderId },
       "orders.reorder": { id: w.orderId },
-      "team.setStatus": { userId: w.aUserId, status: "disabled" },
     };
     for (const action of BY_ID) expect(await code(call(w.b.session, action, attempts[action])), action).toBe("NOT_FOUND");
   });
@@ -96,19 +96,19 @@ describe("dealer portal: every action, called by dealer B with dealer A's identi
 
 describe("admin portal: a dealer manager granted only dealer B", () => {
   /** Act on one dealer, named by `id` or `dealerId`: must be refused for A. */
-  const BY_DEALER = ["dealers.get", "dealers.update", "dealers.branding", "dealers.setStatus", "dealers.invite", "dealers.createTemporaryLogin", "dealers.addUser", "dealers.setUserStatus", "dealers.sendReset", "dealers.revokeSessions", "offers.list", "offers.save", "offers.delete", "catalog.searchMaster", "catalog.get", "catalog.assign", "catalog.unassign", "catalog.updateAccess", "prices.saveDraft", "prices.discardDraft", "prices.removeTier", "prices.applyToVariants", "prices.publish", "prices.history", "prices.revert", "prices.bulkAdjust", "prices.copyFrom", "prices.importPreview", "prices.importCommit", "preview.catalog", "audit.list"];
+  const BY_DEALER = ["dealers.get", "dealers.update", "dealers.branding", "dealers.setStatus", "dealers.invite", "dealers.addUser", "dealers.setUserStatus", "dealers.setUserName", "dealers.editUser", "dealers.sendReset", "dealers.whatsappDraft", "dealers.revokeSessions", "offers.list", "offers.save", "offers.delete", "catalog.searchMaster", "catalog.get", "catalog.assign", "catalog.unassign", "catalog.updateAccess", "prices.saveDraft", "prices.saveDrafts", "prices.discardDraft", "prices.removeTier", "prices.applyToVariants", "prices.publish", "prices.history", "prices.revert", "prices.bulkAdjust", "prices.copyFrom", "prices.importPreview", "prices.importCommit", "preview.catalog", "audit.list"];
   const BY_ORDER = ["orders.get", "orders.retrySync", "orders.accept", "orders.reject", "orders.trackingUpdate"];
   /** Lists and counts: must be filtered to the granted dealers. */
-  const FILTERED = ["dealers.list", "dealers.bulkSuspend", "orders.list", "orders.reconcile", "orders.pendingCount", "security.summary"];
+  const FILTERED = ["dealers.list", "dealers.bulkSuspend", "orders.list", "orders.reconcile", "orders.pendingCount", "security.summary", "support.list", "support.openCount"];
+  /** Acts on a support request by its own id. */
+  const BY_REQUEST = ["support.update"];
   /** Not available to a dealer manager at all. */
-  const NOT_ALLOWED = ["dealers.create", "portal.setMode", "roles.listManagers", "roles.setGrant"];
-  /** Portal-wide, holds no dealer data. */
-  const GLOBAL = ["portal.getMode"];
+  const NOT_ALLOWED = ["dealers.create", "roles.listManagers", "roles.setGrant"];
 
   const grant = (bId: string) => repo.upsertAdminGrant({ auth_user_id: MANAGER.id, dealer_ids: [bId], can_manage_pricing: true, granted_by: OWNER.id });
 
   it("every admin action is classified", () => {
-    expect([...BY_DEALER, ...BY_ORDER, ...FILTERED, ...NOT_ALLOWED, ...GLOBAL].sort()).toEqual(actionsOf("const admin: Record", "async function saveDraft").sort());
+    expect([...BY_DEALER, ...BY_ORDER, ...BY_REQUEST, ...FILTERED, ...NOT_ALLOWED].sort()).toEqual(actionsOf("const admin: Record", "async function saveDraft").sort());
   });
 
   it("is refused on every action that names dealer A or A's order", async () => {
@@ -122,6 +122,7 @@ describe("admin portal: a dealer manager granted only dealer B", () => {
     // Copying FROM an unseen dealer into the manager's own one is just as closed.
     expect(await code(admin("prices.copyFrom", { dealerId: w.b.id, fromDealerId: w.a.id }, MANAGER))).toBe("NOT_FOUND");
     for (const action of BY_ORDER) expect(await code(admin(action, { id: w.orderId, reason: "x" }, MANAGER)), action).toBe("NOT_FOUND");
+    for (const action of BY_REQUEST) expect(await code(admin(action, { id: w.supportId, status: "resolved" }, MANAGER)), action).toBe("NOT_FOUND");
     for (const action of NOT_ALLOWED) expect(await code(admin(action, { id: w.a.id }, MANAGER)), action).toBe("FORBIDDEN");
   });
 
@@ -142,6 +143,9 @@ describe("admin portal: a dealer manager granted only dealer B", () => {
     expect((await admin("orders.list", {}, MANAGER)).total).toBe(0);
     expect((await admin("orders.reconcile", {}, MANAGER)).checked).toBe(0);
     expect((await admin("orders.pendingCount", {}, MANAGER)).count).toBe(0);
+    expect((await admin("support.list", {}, MANAGER)).total).toBe(0);
+    expect((await admin("support.openCount", {}, MANAGER)).count).toBe(0);
+    expect((await admin("support.openCount")).count).toBe(1);
     expect(await admin("security.summary", {}, MANAGER)).toMatchObject({ denied: 0, crossTenant: 1 });
     expect(await admin("security.summary")).toMatchObject({ denied: 1, crossTenant: 1 });
     await admin("dealers.bulkSuspend", { ids: [w.a.id] }, MANAGER).catch(() => undefined);

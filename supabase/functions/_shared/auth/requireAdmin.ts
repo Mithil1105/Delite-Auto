@@ -54,14 +54,17 @@ export async function requireAdmin(req: Request, allowedRoles: AdminRole[]): Pro
   if (userError || !userData.user) return json({ error: "Invalid or expired session — please sign in again" }, 401);
   const user = userData.user;
 
-  const { data: profile } = await db.from("profiles").select("admin_role").eq("id", user.id).maybeSingle();
+  // Two independent lookups, run together to save a database round trip on every admin request.
+  const [{ data: profile }, { data: mfaRequired, error: policyError }] = await Promise.all([
+    db.from("profiles").select("admin_role").eq("id", user.id).maybeSingle(),
+    db.rpc("admin_mfa_required"),
+  ]);
   const adminRole = (profile?.admin_role as AdminRole | null | undefined) ?? null;
   if (!adminRole || !allowedRoles.includes(adminRole)) return json({ error: "Forbidden" }, 403);
 
   const aal = decodeJwtAal(jwt);
 
   // Fails closed: if the policy can't be read, no admin action runs.
-  const { data: mfaRequired, error: policyError } = await db.rpc("admin_mfa_required");
   if (policyError) {
     console.error("[require-admin] MFA policy lookup failed:", policyError.message);
     return json({ error: "Couldn't verify the security policy — please try again" }, 503);

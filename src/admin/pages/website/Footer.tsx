@@ -9,6 +9,7 @@ import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
 import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { Footer as RealFooter } from "../../../components/Footer";
+import { PageLoader } from "../../../components/ui/Loader";
 
 interface FooterLink {
   label: string;
@@ -106,7 +107,7 @@ export default function Footer() {
     logActivity("cms.page_published", "cms_page", "site-chrome", { via: "footer-editor" });
   };
 
-  if (!section) return <div className="p-10 text-[13.5px] text-steel-500">Loading…</div>;
+  if (!section) return <PageLoader />;
 
   return (
     <div className="p-6 lg:p-10 max-w-3xl">

@@ -5,6 +5,7 @@ import { catalogService } from "../../../services/catalog/catalogService";
 import { supabase } from "../../../lib/supabaseClient";
 import type { Product } from "../../../data/types";
 import { formatINR } from "../../../lib/format";
+import { Loader } from "../../../components/ui/Loader";
 
 const PAGE_SIZE = 20;
 
@@ -80,7 +81,6 @@ export default function ProductBrowser() {
 
       {/* A refined search/page keeps the previous results visible (dimmed) with a thin top bar,
           instead of blanking the whole table on every keystroke-settle or page change. */}
-      {loading && result && <div className="h-0.5 bg-ink/70 animate-pulse mb-px" aria-hidden />}
       <div className={`border border-line overflow-x-auto transition-opacity ${loading && result ? "opacity-60" : ""}`}>
         <table className="w-full text-[13px]">
           <thead>
@@ -98,7 +98,7 @@ export default function ProductBrowser() {
           <tbody>
             {loading && !result && (
               <tr>
-                <td colSpan={8} className="p-6 text-center text-steel-500">Loading…</td>
+                <td colSpan={8} className="p-6 text-center text-steel-500"><Loader /></td>
               </tr>
             )}
             {!loading && result?.items.length === 0 && (

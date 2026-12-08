@@ -9,7 +9,6 @@
 import { odooFieldsGet, odooSearchRead, type OdooConfig } from "./client.ts";
 import {
   getCategoryNameMap,
-  isCategoryNameMapWarm,
   normalizeProduct,
   normalizeVariant,
   splitFitmentAndAttributes,
@@ -177,10 +176,6 @@ export async function fetchTemplateIdsWithVideo(config: OdooConfig, templateIds:
   return withVideo;
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 export interface NormalizeTemplatesOptions {
   /** Detail responses pass true to fetch real product.image gallery rows; list responses pass false to stay lightweight. */
   includeGallery: boolean;
@@ -204,24 +199,15 @@ export async function normalizeTemplates(
   // load (see Documentations MD/odoo-supabase-edge-functions.md and odoo-schema's own history of
   // the same issue). Each call here is already batched across the whole page/product, so this is
   // a handful of sequential round trips, not N+1.
-  //
-  // The guard sleep only exists to space out REAL Odoo round trips. getCategoryNameMap has its
-  // own 5-minute in-isolate cache (see catalog.ts) — on a cache hit there's no Odoo call to space
-  // out, so skip the sleep (perf pass: saves 150ms on every warm-isolate request, which is most
-  // of them in steady traffic).
-  const categoryCacheWasWarm = isCategoryNameMapWarm();
+  // No fixed pauses between them: the client waits and retries if Odoo answers 429.
   const categoryNameById = await getCategoryNameMap(config);
-  if (!categoryCacheWasWarm) await sleep(150);
   const variantsByTemplate = await fetchVariantsByTemplateId(config, allVariantIds);
-  await sleep(150);
   const attrValuesByTemplate = await fetchTemplateAttributeValuesByTemplateId(config, templateIds);
   let galleryByTemplate = new Map<number, OdooProductImageRecord[]>();
   let templatesWithVideo: Set<number> | undefined;
   if (options.includeGallery) {
-    await sleep(150);
     galleryByTemplate = await fetchGalleryImagesByTemplateId(config, templateIds);
   } else {
-    await sleep(150);
     templatesWithVideo = await fetchTemplateIdsWithVideo(config, templateIds);
   }
 

@@ -6,6 +6,9 @@
 // — the SAME engine runs against these and against Postgres+Odoo. TEST-ONLY: never imported by the Edge
 // Functions or the browser bundle.
 
+import { matchesSearch } from "../search.ts";
+import { SUPPORT_PRIORITIES, type SupportRequestRow, type SupportStatus } from "./types.ts";
+import type { NewSupportRequest } from "./ports.ts";
 import { DealerError } from "./errors.ts";
 import { windowsOverlap, type PublishPlan } from "./pricing.ts";
 import type {
@@ -40,7 +43,6 @@ import type {
   OrderRow,
   OfferRow,
   OrderStatus,
-  PortalMode,
   PriceRuleRow,
   PriceStatus,
 } from "./types.ts";
@@ -62,14 +64,14 @@ export interface MemoryState {
   orderSeq: number;
   auditSeq: number;
   offers: OfferRow[];
+  support: SupportRequestRow[];
   grants: AdminGrantRow[];
   /** Admin accounts known to the test harness (id, name, role) for the grants screen. */
   admins: { id: string; fullName: string | null; role: string }[];
-  portalMode: PortalMode;
 }
 
 export function emptyState(): MemoryState {
-  return { dealers: [], users: [], branding: [], access: [], rules: [], cart: [], orders: [], orderItems: [], audit: [], orderSeq: 1000, auditSeq: 0, offers: [], grants: [], admins: [], portalMode: "on" };
+  return { dealers: [], users: [], branding: [], access: [], rules: [], cart: [], orders: [], orderItems: [], audit: [], orderSeq: 1000, auditSeq: 0, offers: [], grants: [], admins: [], support: [] };
 }
 
 export class MemoryRepo implements DealerRepo {
@@ -120,6 +122,12 @@ export class MemoryRepo implements DealerRepo {
     this.state.dealers[idx] = { ...this.state.dealers[idx], ...patch, updated_at: next };
     return this.state.dealers[idx];
   }
+  async activateDealer(id: string) {
+    return this.state.dealers.some((d) => d.id === id && d.status === "invited") ? this.updateDealer(id, { status: "active" }) : null;
+  }
+  async activateDealerUser(id: string, at: string) {
+    return this.state.users.some((u) => u.id === id && u.status === "invited") ? this.updateDealerUser(id, { status: "active", last_login_at: at }) : null;
+  }
   async dealerStats(ids: string[]) {
     const out = new Map<string, DealerStats>();
     for (const id of ids) {
@@ -130,7 +138,7 @@ export class MemoryRepo implements DealerRepo {
         assignedCount: this.state.access.filter((a) => a.dealer_id === id).length,
         lastOrderAt: orders[0]?.created_at ?? null,
         lastLoginAt: users.map((u) => u.last_login_at).filter((x): x is string => !!x).sort().pop() ?? null,
-        ownerEmail: users[0]?.email ?? null,
+        ownerEmail: users.find((u) => u.role === "owner")?.email ?? null,
         pendingOrder: pending ? { id: pending.id, orderNumber: pending.order_number, status: pending.status } : null,
       });
     }
@@ -162,6 +170,12 @@ export class MemoryRepo implements DealerRepo {
   }
   async getDealerUserByAuthId(authUserId: string) {
     return this.state.users.find((u) => u.auth_user_id === authUserId) ?? null;
+  }
+  async getDealerUserByPhone(phone: string) {
+    return this.state.users.find((u) => u.phone === phone) ?? null;
+  }
+  async getDealerUserByEmail(email: string) {
+    return this.state.users.find((u) => u.email.toLowerCase() === email.toLowerCase()) ?? null;
   }
   async insertDealerUser(row: Omit<DealerUserRow, "id">) {
     if (this.state.users.some((u) => u.auth_user_id === row.auth_user_id)) throw new DealerError("CONFLICT", "That user already belongs to a dealer");
@@ -321,6 +335,28 @@ export class MemoryRepo implements DealerRepo {
     return out;
   }
 
+  async insertSupportRequest(row: NewSupportRequest) {
+    const request: SupportRequestRow = { ...row, id: uuid(), request_number: this.state.support.length + 1, status: "open", reply: null, created_at: this.ts(), updated_at: this.ts() };
+    this.state.support.push(request);
+    return { ...request };
+  }
+  async getSupportRequest(id: string) {
+    const r = this.state.support.find((x) => x.id === id);
+    return r ? { ...r } : null;
+  }
+  async updateSupportRequest(id: string, patch: Partial<Pick<SupportRequestRow, "status" | "reply">>) {
+    const r = this.state.support.find((x) => x.id === id)!;
+    Object.assign(r, patch, { updated_at: this.ts() });
+    return { ...r };
+  }
+  async listSupportRequests(f: { dealerId?: string; onlyIds?: string[]; status?: SupportStatus | "unresolved"; byPriority?: boolean; offset: number; limit: number }) {
+    const rank = (r: SupportRequestRow) => SUPPORT_PRIORITIES.indexOf(r.priority);
+    const all = this.state.support
+      .filter((r) => (!f.dealerId || r.dealer_id === f.dealerId) && (!f.onlyIds || f.onlyIds.includes(r.dealer_id)) && (!f.status || (f.status === "unresolved" ? r.status !== "resolved" : r.status === f.status)))
+      .sort((a, b) => (f.byPriority ? rank(b) - rank(a) : 0) || b.request_number - a.request_number);
+    return { rows: all.slice(f.offset, f.offset + f.limit).map((r) => ({ ...r })), total: all.length };
+  }
+
   async listOffers(dealerId: string) {
     return this.state.offers.filter((o) => o.dealer_id === dealerId).sort((a, b) => b.created_at.localeCompare(a.created_at));
   }
@@ -333,13 +369,6 @@ export class MemoryRepo implements DealerRepo {
     this.state.offers = this.state.offers.filter((o) => !(o.dealer_id === dealerId && o.id === id));
   }
 
-  async getPortalMode() {
-    return this.state.portalMode;
-  }
-  async setPortalMode(mode: PortalMode) {
-    this.state.portalMode = mode;
-  }
-
   async getAdminGrant(userId: string) {
     return this.state.grants.find((g) => g.auth_user_id === userId) ?? null;
   }
@@ -349,6 +378,11 @@ export class MemoryRepo implements DealerRepo {
     if (idx >= 0) this.state.grants[idx] = next;
     else this.state.grants.push(next);
     return next;
+  }
+  async accountNames(ids: string[]) {
+    const out: Record<string, string> = {};
+    for (const a of this.state.admins) if (ids.includes(a.id) && a.fullName) out[a.id] = a.fullName;
+    return out;
   }
   async listAdminsByRole(role: string) {
     return this.state.admins.filter((a) => a.role === role).map((a) => ({ id: a.id, fullName: a.fullName }));
@@ -364,6 +398,8 @@ interface FakeProduct {
   name: string;
   sku: string;
   category: string;
+  /** A real Odoo brand category (e.g. 25 = 4N). */
+  company?: { id: number; name: string };
   publicPrice: number;
   published: boolean;
   variants: { variantId: number; sku: string; attrs: { attribute: string; value: string }[] }[];
@@ -429,8 +465,7 @@ export class FakeOdoo implements OdooPort {
   }
   async searchProducts(q: { text?: string; templateIds?: number[]; excludeTemplateIds?: number[]; offset: number; limit: number; detail?: boolean }) {
     this.guard();
-    const text = (q.text ?? "").toLowerCase();
-    const all = this.products.filter((p) => p.published && (!q.templateIds || q.templateIds.includes(p.templateId)) && !(q.excludeTemplateIds ?? []).includes(p.templateId) && (!text || p.name.toLowerCase().includes(text) || p.sku.toLowerCase().includes(text) || p.variants.some((v) => v.sku.toLowerCase().includes(text))));
+    const all = this.products.filter((p) => p.published && (!q.templateIds || q.templateIds.includes(p.templateId)) && !(q.excludeTemplateIds ?? []).includes(p.templateId) && matchesSearch([p.name, p.sku, ...p.variants.map((v) => v.sku)], q.text));
     const items: OdooProductSummary[] = all.slice(q.offset, q.offset + q.limit).map((p) => ({
       templateId: p.templateId,
       name: p.name,
@@ -445,11 +480,11 @@ export class FakeOdoo implements OdooPort {
   }
   async templateCategories(templateIds: number[]) {
     this.guard();
-    const out = new Map<number, { id: number; name: string }[]>();
+    const out = new Map<number, { id: number; name: string; company?: boolean }[]>();
     const ids = new Map<string, number>();
     for (const p of this.products) {
       if (!ids.has(p.category)) ids.set(p.category, 100 + ids.size);
-      if (templateIds.includes(p.templateId)) out.set(p.templateId, [{ id: ids.get(p.category)!, name: p.category }]);
+      if (templateIds.includes(p.templateId)) out.set(p.templateId, [{ id: ids.get(p.category)!, name: p.category }, ...(p.company ? [{ ...p.company, company: true }] : [])]);
     }
     return out;
   }
@@ -523,13 +558,28 @@ export class FakeAuth implements AuthPort {
     this.invites.push({ email: key, at: new Date().toISOString(), portalSlug: meta?.portalSlug ?? null });
     return { authUserId: this.users.get(key)!, existing };
   }
-  temporaryLogins: string[] = [];
-  async createTemporaryLogin(email: string) {
+  whatsappLinks: string[] = [];
+  async createAccessLink(authUserId: string) {
+    this.whatsappLinks.push(authUserId);
+    const tokenHash = `one-time-${this.whatsappLinks.length}`;
+    return { tokenHash, url: `https://portal.example.test/reset-password?type=recovery&token_hash=${tokenHash}` };
+  }
+  async updateDealerIdentity(authUserId: string, email: string) {
+    const prior = [...this.users.entries()].find(([, id]) => id === authUserId);
+    if (!prior) throw new DealerError("NOT_FOUND", "Dealer login account could not be found");
     const key = email.toLowerCase();
-    if (this.users.has(key)) throw new DealerError("CONFLICT", "An account with this email already exists. Use the email invite or a password-reset link instead.");
+    const conflict = this.users.get(key);
+    if (conflict && conflict !== authUserId) throw new DealerError("CONFLICT", "That email is already used by another account");
+    this.users.delete(prior[0]);
+    this.users.set(key, authUserId);
+  }
+  mobileLogins: string[] = [];
+  async createMobileLogin(email: string) {
+    const key = email.toLowerCase();
+    if (this.users.has(key)) throw new DealerError("CONFLICT", "This mobile number already has an account. Contact support to free it.");
     this.users.set(key, uuid());
-    this.temporaryLogins.push(key);
-    return { authUserId: this.users.get(key)!, password: `Tmp${this.temporaryLogins.length}-test-password` };
+    this.mobileLogins.push(key);
+    return { authUserId: this.users.get(key)! };
   }
   async sendPasswordReset(email: string) {
     this.resets.push(email.toLowerCase());
@@ -540,6 +590,20 @@ export class FakeAuth implements AuthPort {
 }
 
 export class RecordingNotifier implements NotifierPort {
+  whatsapp: { phone: string; contactName: string; dealerName: string; purpose: "invite" | "reset" }[] = [];
+  whatsappConnected = true;
+  whatsappConfigured(_purpose: "invite" | "reset") { return this.whatsappConnected; }
+  async sendWhatsAppAccess(args: { phone: string; contactName: string; dealerName: string; purpose: "invite" | "reset"; tokenHash: string }) {
+    const { tokenHash: _tokenHash, ...safeArgs } = args;
+    this.whatsapp.push(safeArgs);
+  }
+  support: { event: "requested" | "answered"; subject: string }[] = [];
+  async supportRequested(args: { request: SupportRequestRow }) {
+    this.support.push({ event: "requested", subject: args.request.subject });
+  }
+  async supportAnswered(args: { request: SupportRequestRow }) {
+    this.support.push({ event: "answered", subject: args.request.subject });
+  }
   sent: { orderNumber: string; dealer: string }[] = [];
   decisions: { orderNumber: string; dealer: string; decision: "accepted" | "rejected"; reason?: string | null }[] = [];
   async orderPlaced(args: { dealer: DealerRow; order: OrderRow }) {
