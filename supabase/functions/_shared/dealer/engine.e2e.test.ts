@@ -68,6 +68,17 @@ describe("Phase 1 — admin: dealer lifecycle, catalogue, pricing, invite", () =
     expect(list.rows[0]).toMatchObject({ status: "draft", assignedCount: 0 });
   });
 
+  it("dealer search is case-insensitive, matches only what the list shows, and needs every word", async () => {
+    await createDealer("Jay", "jack@one.test");
+    await admin("dealers.create", { displayName: "PR", legalName: "Jay", contactEmail: "pr@two.test", contactPhone: "9988776655" });
+    await createDealer("Apex Motors", "jay.sales@three.test");
+    const names = async (search: string) => (await admin("dealers.list", { search, sortBy: "name" })).rows.map((r: { displayName: string }) => r.displayName);
+    expect(await names("jAY")).toEqual(["Apex Motors", "Jay"]); // "PR" has only a hidden legal name "Jay"
+    expect(await names("  motors APEX ")).toEqual(["Apex Motors"]);
+    expect(await names("pr@TWO")).toEqual(["PR"]);
+    expect(await names("apex two")).toEqual([]);
+  });
+
   it("blocks the invite until every assigned product has a published price (Ready-to-activate)", async () => {
     const d = await createDealer("Apex Motors", "owner@apex.test");
     const e1 = await expectCode(admin("dealers.invite", { id: d.id }), "NOT_READY");

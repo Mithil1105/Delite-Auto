@@ -39,7 +39,10 @@ export default function DealersList() {
     const t = setTimeout(() => setDebounced(search), 250);
     return () => clearTimeout(t);
   }, [search]);
-  useEffect(() => setPage(1), [debounced, status, awaitingOrder, sortBy, sortDir]);
+  useEffect(() => {
+    setPage(1);
+    setNotice(null); // a notice from an earlier action must not look like it belongs to these results
+  }, [debounced, status, awaitingOrder, sortBy, sortDir]);
 
   const { data, error, loading, reload } = useApi(() => adminDealers.list({ search: debounced || undefined, status: status || undefined, awaitingOrder: awaitingOrder || undefined, page, pageSize: 25, sortBy, sortDir }), [debounced, status, awaitingOrder, page, sortBy, sortDir]);
   useAdminPendingOrdersRealtime(true, reload);

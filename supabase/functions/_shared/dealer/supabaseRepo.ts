@@ -52,8 +52,13 @@ export class SupabaseDealerRepo implements DealerRepo {
     let q = this.db.from("dealers").select("*", { count: "exact" }).order(column, { ascending }).order("created_at", { ascending: false }).range(f.offset, f.offset + f.limit - 1);
     if (f.onlyIds) q = q.in("id", f.onlyIds.length ? f.onlyIds : ["00000000-0000-0000-0000-000000000000"]);
     if (f.status) q = q.eq("status", f.status);
-    const term = f.search ? safeSearch(f.search) : "";
-    if (term) q = q.or(`display_name.ilike.%${term}%,legal_name.ilike.%${term}%,dealer_code.ilike.%${term}%,contact_email.ilike.%${term}%`);
+    // Only fields the list shows (name, code, email). Every typed word must match one of them.
+    for (const word of safeSearch(f.search ?? "").split(/\s+/).filter(Boolean).slice(0, 5)) {
+      const like = `%${word.replace(/_/g, "\\_")}%`;
+      const logins = check(await this.db.from("dealer_users").select("dealer_id").ilike("email", like).limit(100), "listDealers.logins") as { dealer_id: string }[];
+      const byLogin = logins.length ? `,id.in.(${[...new Set(logins.map((u) => u.dealer_id))].join(",")})` : "";
+      q = q.or(`display_name.ilike.${like},dealer_code.ilike.${like},contact_email.ilike.${like}${byLogin}`);
+    }
     const res = await q;
     if (res.error) check(res as never, "listDealers");
     return { rows: (res.data ?? []) as DealerRow[], total: res.count ?? 0 };
@@ -285,13 +290,14 @@ export class SupabaseDealerRepo implements DealerRepo {
     check(await this.db.from("dealer_offers").delete().eq("dealer_id", dealerId).eq("id", id), "deleteOffer");
   }
 
+  // Via RPC: private.app_config is not exposed to the REST API. A failed read throws rather than
+  // defaulting, so "off" can never be silently read as "pilot".
   async getPortalMode(): Promise<PortalMode> {
-    const res = await this.db.schema("private").from("app_config").select("value").eq("key", "dealer_portal_mode").maybeSingle();
-    const v = (res.data as { value?: string } | null)?.value;
+    const v = check(await this.db.rpc("dealer_portal_mode"), "getPortalMode") as string | null;
     return v === "off" || v === "on" ? v : "pilot";
   }
   async setPortalMode(mode: PortalMode) {
-    check(await this.db.schema("private").from("app_config").upsert({ key: "dealer_portal_mode", value: mode, updated_at: new Date().toISOString() }, { onConflict: "key" }), "setPortalMode");
+    check(await this.db.rpc("set_dealer_portal_mode", { new_mode: mode }), "setPortalMode");
   }
 
   async getAdminGrant(userId: string) {

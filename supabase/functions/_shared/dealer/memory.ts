@@ -84,12 +84,16 @@ export class MemoryRepo implements DealerRepo {
   }
 
   async listDealers(f: { search?: string; status?: DealerStatus; offset: number; limit: number; sortBy?: "name" | "status" | "code" | "created" | "updated"; sortDir?: "asc" | "desc"; onlyIds?: string[] }) {
-    const q = (f.search ?? "").toLowerCase();
+    const words = (f.search ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+    const matches = (d: DealerRow) => {
+      const fields = [d.display_name, d.dealer_code, d.contact_email, ...this.state.users.filter((u) => u.dealer_id === d.id).map((u) => u.email)].map((v) => v.toLowerCase());
+      return words.every((w) => fields.some((v) => v.includes(w)));
+    };
     const key: Record<string, (d: DealerRow) => string> = { name: (d) => d.display_name.toLowerCase(), status: (d) => d.status, code: (d) => d.dealer_code, created: (d) => d.created_at, updated: (d) => d.updated_at };
     const pick = key[f.sortBy ?? "created"] ?? key.created;
     const sign = (f.sortDir ?? (f.sortBy ? "asc" : "desc")) === "asc" ? 1 : -1;
     const all = this.state.dealers
-      .filter((d) => (!f.onlyIds || f.onlyIds.includes(d.id)) && (!f.status || d.status === f.status) && (!q || d.display_name.toLowerCase().includes(q) || d.legal_name.toLowerCase().includes(q) || d.dealer_code.toLowerCase().includes(q) || d.contact_email.toLowerCase().includes(q)))
+      .filter((d) => (!f.onlyIds || f.onlyIds.includes(d.id)) && (!f.status || d.status === f.status) && matches(d))
       .sort((a, b) => sign * pick(a).localeCompare(pick(b)));
     return { rows: all.slice(f.offset, f.offset + f.limit), total: all.length };
   }

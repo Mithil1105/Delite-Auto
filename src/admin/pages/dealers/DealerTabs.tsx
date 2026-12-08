@@ -354,7 +354,7 @@ export function DealerBranding() {
 // Orders (per dealer and global)
 // -------------------------------------------------------------------------------------------------
 
-export function OrdersPanel({ dealerId, showDealer, onTotalChange }: { dealerId?: string; showDealer: boolean; onTotalChange?: (total: number) => void }) {
+export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showDealer: boolean }) {
   const [status, setStatus] = useState("");
   const [dealerFilter, setDealerFilter] = useState("");
   const [page, setPage] = useState(1);
@@ -369,31 +369,30 @@ export function OrdersPanel({ dealerId, showDealer, onTotalChange }: { dealerId?
   );
   useAdminPendingOrdersRealtime(true, reload);
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  useEffect(() => {
-    if (data) onTotalChange?.(data.total);
-  }, [data, onTotalChange]);
-
   return (
     <div>
-      <div className="flex items-center gap-3 mb-4">
-        <label className="sr-only" htmlFor="ord-status">Status</label>
-        <select id="ord-status" className={adminInput} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
-          <option value="">All statuses</option>
-          <option value="pending_sync">Received (Odoo sync pending)</option>
-          <option value="quotation">Quotation in Odoo</option>
-          <option value="confirmed">Confirmed</option>
-          <option value="completed">Completed</option>
-          <option value="cancelled">Cancelled</option>
-        </select>
-        {showDealer && (
-          <>
-            <label className="sr-only" htmlFor="ord-dealer">Dealer</label>
-            <select id="ord-dealer" className={adminInput} value={dealerFilter} onChange={(e) => { setDealerFilter(e.target.value); setPage(1); }}>
-              <option value="">All dealers</option>
-              {dealerOpts?.rows.map((d) => <option key={d.id} value={d.id}>{d.displayName} ({d.dealerCode})</option>)}
-            </select>
-          </>
-        )}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="sr-only" htmlFor="ord-status">Status</label>
+          <select id="ord-status" className={adminInput} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
+            <option value="">All statuses</option>
+            <option value="pending_sync">Received (Odoo sync pending)</option>
+            <option value="quotation">Quotation in Odoo</option>
+            <option value="confirmed">Confirmed</option>
+            <option value="completed">Completed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          {showDealer && (
+            <>
+              <label className="sr-only" htmlFor="ord-dealer">Dealer</label>
+              <select id="ord-dealer" className={adminInput} value={dealerFilter} onChange={(e) => { setDealerFilter(e.target.value); setPage(1); }}>
+                <option value="">All dealers</option>
+                {dealerOpts?.rows.map((d) => <option key={d.id} value={d.id}>{d.displayName} ({d.dealerCode})</option>)}
+              </select>
+            </>
+          )}
+        </div>
+        {data && <span className="text-[13px] text-steel-500 whitespace-nowrap" role="status" aria-live="polite">{data.total} order{data.total === 1 ? "" : "s"}</span>}
       </div>
       {loading && <PageSkeleton rows={3} />}
       {error && <ErrorState error={error} onRetry={reload} />}
@@ -424,10 +423,11 @@ export function OrdersPanel({ dealerId, showDealer, onTotalChange }: { dealerId?
               </tbody>
             </table>
           </div>
-          <div className="flex items-center justify-between mt-4 text-[13px]">
-            <span className="text-steel-500">{data.total} order{data.total === 1 ? "" : "s"}{totalPages > 1 ? ` · page ${page} of ${totalPages}` : ""}</span>
-            {totalPages > 1 && <div className="flex gap-2"><button type="button" className={btnOutline} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button><button type="button" className={btnOutline} disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</button></div>}
-          </div>
+          {totalPages > 1 && <div className="flex items-center justify-end gap-2 mt-4 text-[13px]">
+            <span className="text-steel-500 mr-1">Page {page} of {totalPages}</span>
+            <button type="button" className={btnOutline} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button>
+            <button type="button" className={btnOutline} disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</button>
+          </div>}
         </>
       )}
       {openId && <OrderModal id={openId} onClose={() => setOpenId(null)} onChanged={reload} />}
@@ -692,20 +692,12 @@ function ReconcilePanel() {
 }
 
 export function AllDealerOrders() {
-  const [total, setTotal] = useState<number | null>(null);
   return (
     <div className="p-6 lg:p-10 max-w-7xl">
-      <div className="flex items-center gap-2 mb-1">
-        <h2 className="font-display uppercase text-[15px]">Dealer orders</h2>
-        {total !== null && (
-          <span className="min-w-[20px] h-5 px-1.5 rounded-full text-[11px] leading-5 text-center font-semibold bg-steel-100 text-steel-700" aria-label={`${total} order${total === 1 ? "" : "s"} in total`}>
-            {total}
-          </span>
-        )}
-      </div>
+      <h2 className="font-display uppercase text-[15px] mb-1">Dealer orders</h2>
       <p className="text-[12.5px] text-steel-500 mb-5">Every order placed through the dealer portal. Prices are the contract-price snapshot taken at order time.</p>
       <ReconcilePanel />
-      <OrdersPanel showDealer onTotalChange={setTotal} />
+      <OrdersPanel showDealer />
     </div>
   );
 }
