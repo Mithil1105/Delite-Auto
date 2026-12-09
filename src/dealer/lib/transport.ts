@@ -88,7 +88,15 @@ export async function callApi<T>(fn: DealerFunction, action: string, payload: Re
       if (sessionError && status !== undefined && status >= 400 && status < 500) await supabase.auth.signOut({ scope: "local" });
       throw new ApiError("UNAUTHENTICATED", parsed?.error?.message ?? "Your sign-in has expired — please sign in again.");
     }
-    throw new ApiError(parsed?.error?.code ?? "NETWORK", parsed?.error?.message ?? "Couldn't reach the server — check your connection and try again.", parsed?.error?.details);
+    // A server that answered with an error but no readable reply (a gateway timeout, a stopped worker) is
+    // not a connection problem. After a write, say so: the change may or may not have gone through.
+    const serverStopped = ctx?.status !== undefined && ctx.status >= 500;
+    const fallback = serverStopped
+      ? isRead
+        ? "The server took too long to answer. Please try again."
+        : "The server took too long to answer. Refresh to see whether your change was saved, then try again."
+      : "Couldn't reach the server — check your connection and try again.";
+    throw new ApiError(parsed?.error?.code ?? "NETWORK", parsed?.error?.message ?? fallback, parsed?.error?.details);
   }
   // Clear again after a write: a read that was in flight during it may have stored old data.
   if (!isRead) readCache.clear();

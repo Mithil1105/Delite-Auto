@@ -103,7 +103,7 @@ export default function DealerCatalog() {
         if (!Number.isFinite(rupees) || rupees <= 0) throw new ApiError("VALIDATION", `Enter a valid price for ${rows.find((r) => r.variantId === variantId)?.name ?? variantId}`);
         return { variantId, pricePaise: rupeesToPaise(rupees), taxBasis: e.basis, startsAt: fromDateInput(e.from), endsAt: fromDateInput(e.to) };
       });
-      for (let i = 0; i < items.length; i += 50) await adminDealers.saveDrafts(dealerId, items.slice(i, i + 50));
+      for (let i = 0; i < items.length; i += 500) await adminDealers.saveDrafts(dealerId, items.slice(i, i + 500));
       setNotice({ ok: true, text: `${edits.size} draft price${edits.size === 1 ? "" : "s"} saved. They go live when you publish.` });
       setEdits(new Map());
       refresh();
@@ -371,7 +371,10 @@ async function downloadPriceTemplate(dealerId: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
-function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose: () => void; onDone: (text: string) => void }) {
+/** How many rows of the import preview are drawn at once. */
+const SHOWN_ROWS = 200;
+
+export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose: () => void; onDone: (text: string) => void }) {
   const [csv, setCsv] = useState("");
   const [rows, setRows] = useState<ImportRow[] | null>(null);
   const [fatal, setFatal] = useState<string | null>(null);
@@ -379,6 +382,8 @@ function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose:
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [preparing, setPreparing] = useState(false);
+  // A chosen file is not poured into the text box: thousands of rows make it crawl.
+  const [file, setFile] = useState<{ name: string; rows: number } | null>(null);
 
   const download = async () => {
     setPreparing(true);
@@ -422,9 +427,11 @@ function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose:
     setErr(null);
     setRows(null);
     const excel = /\.xlsx$/i.test(f.name);
-    if (f.size > (excel ? 5_000_000 : 1_000_000)) return setErr(`File is too large (limit ${excel ? 5 : 1} MB)`);
+    if (f.size > (excel ? 10_000_000 : 5_000_000)) return setErr(`File is too large (limit ${excel ? 10 : 5} MB)`);
     try {
-      setCsv(excel ? await readPriceSheet(await f.arrayBuffer()) : await f.text());
+      const text = excel ? await readPriceSheet(await f.arrayBuffer()) : await f.text();
+      setCsv(text);
+      setFile({ name: f.name, rows: Math.max(0, text.split(/\r?\n/).filter((line) => line.trim()).length - 1) });
     } catch (e) {
       setErr(e instanceof Error ? e.message : "Couldn't read the file");
     }
@@ -434,14 +441,25 @@ function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose:
   const unchanged = rows?.filter((r) => r.status !== "error" && r.action === "unchanged").length ?? 0;
   const okCount = (rows?.length ?? 0) - errorCount - unchanged;
   const listed = rows?.filter((r) => r.action !== "unchanged" || r.status === "error") ?? [];
+  // A long list is only partly drawn (errors first), so a big file doesn't freeze the page.
+  const shown = listed.length > SHOWN_ROWS ? [...listed.filter((r) => r.status === "error"), ...listed.filter((r) => r.status !== "error")].slice(0, SHOWN_ROWS) : listed;
   return (
     <Modal title="Import prices" onClose={onClose} wide>
       <div className="space-y-3">
         <p className="text-[12.5px] text-steel-500">Download the Excel template (your products, with the price list's columns), change what you need, save, and choose the file here. Prices and dates become <strong>drafts</strong> until you publish; MOQ applies as soon as you import.</p>
         <button type="button" className={btnOutline} disabled={preparing} onClick={download}>{preparing ? <Spinner /> : <FileDown className="w-4 h-4" aria-hidden />} Download template</button>
         <div className="flex items-center gap-3"><label className={`${btnOutline} cursor-pointer`}><UploadCloud className="w-4 h-4" aria-hidden /> Choose file<input type="file" accept=".xlsx,.csv,text/csv" className="sr-only" onChange={(e) => onFile(e.target.files?.[0])} /></label><span className="text-[12.5px] text-steel-500">Excel or CSV, or paste rows below</span></div>
-        <label className="sr-only" htmlFor="csv-text">CSV contents</label>
-        <textarea id="csv-text" value={csv} onChange={(e) => { setCsv(e.target.value); setRows(null); }} rows={6} className={`${inputClass} h-auto py-2 font-mono text-[12px]`} placeholder={CSV_EXAMPLE} />
+        {file ? (
+          <div className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 text-[13px]">
+            <span className="min-w-0 truncate"><strong>{file.name}</strong> <span className="text-steel-500">· {file.rows.toLocaleString("en-IN")} row{file.rows === 1 ? "" : "s"}</span></span>
+            <button type="button" className="shrink-0 text-[12.5px] font-medium text-steel-700 underline hover:text-ink" disabled={busy} onClick={() => { setFile(null); setCsv(""); setRows(null); setFatal(null); }}>Remove</button>
+          </div>
+        ) : (
+          <>
+            <label className="sr-only" htmlFor="csv-text">CSV contents</label>
+            <textarea id="csv-text" value={csv} onChange={(e) => { setCsv(e.target.value); setRows(null); }} rows={6} className={`${inputClass} h-auto py-2 font-mono text-[12px]`} placeholder={CSV_EXAMPLE} />
+          </>
+        )}
         <button type="button" className={btnOutline} disabled={!csv.trim() || busy} onClick={preview}>{busy && !rows && <Spinner />} Preview import</button>
         {fatal && <p role="alert" className="text-[13px] text-sale">{fatal}</p>}
         {rows && !fatal && (
@@ -451,7 +469,7 @@ function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose:
               <table className="w-full text-[12px]">
                 <thead className="text-left text-[11px] uppercase tracking-wide text-steel-500 border-b border-line sticky top-0 bg-white"><tr><th className="p-2 font-medium">Line</th><th className="p-2 font-medium">SKU / ID</th><th className="p-2 font-medium">Product</th><th className="p-2 font-medium text-right">Current</th><th className="p-2 font-medium text-right">New</th><th className="p-2 font-medium">Result</th></tr></thead>
                 <tbody className="divide-y divide-line">
-                  {listed.map((r) => (
+                  {shown.map((r) => (
                     <tr key={r.line} className={r.status === "error" ? "bg-sale/5" : ""}>
                       <td className="p-2">{r.line}</td><td className="p-2 font-mono">{r.sku || (r.variantId ? `#${r.variantId}` : "")}</td><td className="p-2">{r.productName ?? "—"}</td>
                       <td className="p-2 text-right price">{r.currentPricePaise !== null ? money(r.currentPricePaise) : "—"}</td><td className="p-2 text-right price">{r.newPricePaise !== null ? money(r.newPricePaise) : "—"}</td>
@@ -461,6 +479,8 @@ function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose:
                 </tbody>
               </table>
             </div>
+            {listed.length > shown.length && <p className="text-[12.5px] text-steel-500">Showing {shown.length.toLocaleString("en-IN")} of {listed.length.toLocaleString("en-IN")} rows{errorCount > 0 ? ", errors first" : ""}. The rest are imported the same way.</p>}
+            {busy && <p role="status" className="flex items-center gap-2 text-[13px] text-steel-500"><Spinner /> Saving {okCount.toLocaleString("en-IN")} row{okCount === 1 ? "" : "s"}…</p>}
             {errorCount > 0 && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={skipInvalid} onChange={(e) => setSkipInvalid(e.target.checked)} /> Skip the {errorCount} invalid row{errorCount === 1 ? "" : "s"} and import the rest</label>}
           </>
         )}

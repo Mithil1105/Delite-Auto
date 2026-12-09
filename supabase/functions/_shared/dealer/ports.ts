@@ -73,6 +73,13 @@ export interface DealerRepo {
   insertRule(row: NewRule): Promise<PriceRuleRow>;
   /** Only ever deletes DRAFT rules (published history is immutable). */
   deleteDraftRules(dealerId: string, ids: string[]): Promise<void>;
+  /**
+   * Many drafts (and optionally product assignments / MOQ changes) in ONE call and ONE transaction, all or
+   * nothing. A draft replaces the dealer's earlier draft for the same product and tier. Never loop
+   * insertRule for a file or a bulk change: each call is a round trip to the database. Returns the new
+   * drafts so the caller can audit them.
+   */
+  saveDraftBatch(dealerId: string, batch: { access: NewAccess[]; drafts: NewRule[] }): Promise<{ id: string; variantId: number; minQty: number }[]>;
   applyPricePlan(dealerId: string, plan: PublishPlan): Promise<void>;
 
   listCart(dealerId: string): Promise<CartItemRow[]>;
@@ -107,6 +114,8 @@ export interface DealerRepo {
   countOrdersAwaitingDecision(dealerIds?: string[]): Promise<number>;
 
   appendAudit(entry: NewAudit): Promise<void>;
+  /** Several entries in one call. */
+  appendAuditBatch(entries: NewAudit[]): Promise<void>;
   listAudit(f: {
     dealerId: string;
     offset: number;

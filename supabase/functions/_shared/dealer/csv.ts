@@ -53,7 +53,9 @@ export interface PriceCsvRow {
   errors: string[];
 }
 
-export const PRICE_CSV_MAX_ROWS = 2000;
+export const PRICE_CSV_MAX_ROWS = 10_000;
+/** The same limit in characters (about 400 per row at most), checked before the file is even parsed. */
+export const PRICE_CSV_MAX_CHARS = 5_000_000;
 
 /** Dealers and admins are in India: a bare date means midnight IST, the same instant the price grid saves. */
 const IST_OFFSET_MS = 330 * 60_000;

@@ -36,6 +36,29 @@ function check<T>(res: { data: T | null; error: { message: string; code?: string
   return res.data as T;
 }
 
+/** Rows asked for per read. Supabase answers with at most its "Max rows" setting (1,000 by default), so a bigger `.limit()` is silently cut. */
+const READ_PAGE = 1000;
+
+/**
+ * Reads every row of a query, page after page. `page` must return its rows in a fixed order, with the
+ * exact count requested on the first page. Used for the lists that grow with a dealer's catalogue.
+ */
+async function readAllRows<T>(
+  what: string,
+  page: (from: number, to: number, withCount: boolean) => PromiseLike<{ data: unknown[] | null; count?: number | null; error: { message: string; code?: string } | null }>
+): Promise<T[]> {
+  const out: T[] = [];
+  let total: number | null = null;
+  for (;;) {
+    const res = await page(out.length, out.length + READ_PAGE - 1, total === null);
+    const rows = check(res as never, what) as T[];
+    if (total === null) total = typeof res.count === "number" ? res.count : -1;
+    out.push(...rows);
+    // With a count, stop when everything has arrived; without one, stop at the first short page.
+    if (rows.length === 0 || (total >= 0 ? out.length >= total : rows.length < READ_PAGE)) return out;
+  }
+}
+
 /** Keeps PostgREST filter syntax characters out of a user-typed search term. */
 function safeSearch(term: string): string {
   return term.replace(/[,()%*\\:"']/g, " ").trim().slice(0, 80);
@@ -141,7 +164,9 @@ export class SupabaseDealerRepo implements DealerRepo {
   }
 
   async listAccess(dealerId: string) {
-    return check(await this.db.from("dealer_product_access").select("*").eq("dealer_id", dealerId).limit(5000), "listAccess") as AccessRow[];
+    return readAllRows<AccessRow>("listAccess", (from, to, withCount) =>
+      this.db.from("dealer_product_access").select("*", withCount ? { count: "exact" } : undefined).eq("dealer_id", dealerId).order("id").range(from, to)
+    );
   }
   async upsertAccess(rows: NewAccess[]) {
     if (rows.length === 0) return;
@@ -154,10 +179,21 @@ export class SupabaseDealerRepo implements DealerRepo {
   }
 
   async listRules(dealerId: string, opts?: { statuses?: PriceStatus[]; variantIds?: number[] }) {
-    let q = this.db.from("dealer_price_rules").select("*").eq("dealer_id", dealerId).limit(10000);
-    if (opts?.statuses) q = q.in("status", opts.statuses);
-    if (opts?.variantIds) q = q.in("odoo_variant_id", opts.variantIds);
-    return check(await q, "listRules") as PriceRuleRow[];
+    return readAllRows<PriceRuleRow>("listRules", (from, to, withCount) => {
+      let q = this.db.from("dealer_price_rules").select("*", withCount ? { count: "exact" } : undefined).eq("dealer_id", dealerId);
+      if (opts?.statuses) q = q.in("status", opts.statuses);
+      if (opts?.variantIds) q = q.in("odoo_variant_id", opts.variantIds);
+      return q.order("id").range(from, to);
+    });
+  }
+  async saveDraftBatch(dealerId: string, batch: { access: NewAccess[]; drafts: NewRule[] }) {
+    if (batch.access.length === 0 && batch.drafts.length === 0) return [];
+    const res = await this.db.rpc("dealer_save_draft_batch", {
+      p_dealer_id: dealerId,
+      p_access: batch.access.map((r) => ({ odoo_template_id: r.odoo_template_id, odoo_variant_id: r.odoo_variant_id, sku: r.sku, product_name: r.product_name, is_visible: r.is_visible, is_orderable: r.is_orderable, minimum_quantity: r.minimum_quantity, quantity_multiple: r.quantity_multiple, featured_rank: r.featured_rank, updated_by: r.updated_by })),
+      p_drafts: batch.drafts.map((d) => ({ odoo_variant_id: d.odoo_variant_id, min_quantity: d.min_quantity ?? 1, unit_price_paise: d.unit_price_paise, tax_basis: d.tax_basis, starts_at: d.starts_at, ends_at: d.ends_at, deal_note: d.deal_note, created_by: d.created_by })),
+    });
+    return check(res as never, "saveDraftBatch") as { id: string; variantId: number; minQty: number }[];
   }
   async insertRule(row: NewRule) {
     const res = await this.db.from("dealer_price_rules").insert(row).select("*").single();
@@ -267,6 +303,11 @@ export class SupabaseDealerRepo implements DealerRepo {
     const res = await this.db.from("dealer_audit_log").insert(entry);
     // An audit write failing must never take down the user's action, but it must be loud in the logs.
     if (res.error) console.error("[dealer-repo] AUDIT WRITE FAILED", entry.event_type, res.error.message);
+  }
+  async appendAuditBatch(entries: NewAudit[]) {
+    if (entries.length === 0) return;
+    const res = await this.db.from("dealer_audit_log").insert(entries);
+    if (res.error) console.error("[dealer-repo] AUDIT WRITE FAILED (batch of", entries.length, ")", res.error.message);
   }
   async listAudit(f: { dealerId: string; offset: number; limit: number; category?: string; entity?: string; entityId?: string; fromIso?: string; toIso?: string; search?: string }) {
     let q = this.db.from("dealer_audit_log").select("*", { count: "exact" }).eq("dealer_id", f.dealerId).order("id", { ascending: false }).range(f.offset, f.offset + f.limit - 1);

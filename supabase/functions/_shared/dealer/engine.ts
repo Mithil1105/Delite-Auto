@@ -10,7 +10,7 @@ import { matchesSearch } from "../search.ts";
 import { DealerError } from "./errors.ts";
 import { isMobileLoginEmail, mobileLoginEmail, normalizeMobile } from "./mobile.ts";
 import { activeTiers, adjustPaiseByPercent, checkReadiness, planPublish, resolveActiveRule, rupeesToPaise, validatePriceInput } from "./pricing.ts";
-import { parsePriceCsv, istDay } from "./csv.ts";
+import { parsePriceCsv, istDay, PRICE_CSV_MAX_CHARS } from "./csv.ts";
 import { buildDealerQuote, computeLineMoney, type DealerQuote, type DealerQuoteLine } from "./quote.ts";
 import {
   asPayload,
@@ -31,7 +31,7 @@ import {
   validIdempotencyKey,
   type Payload,
 } from "./payload.ts";
-import type { EngineDeps } from "./ports.ts";
+import type { EngineDeps, NewAccess, NewAudit, NewRule } from "./ports.ts";
 import { SUPPORT_CATEGORIES, SUPPORT_PRIORITIES, SUPPORT_STATUSES, type SupportRequestRow, type SupportStatus } from "./types.ts";
 import {
   MANUAL_TRACKING_MILESTONES,
@@ -1376,7 +1376,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "prices.saveDrafts": async (a, p) => {
       const dealer = await mustDealer(reqUuid(p, "dealerId"));
       const items = Array.isArray(p.items) ? p.items : [];
-      if (items.length === 0 || items.length > 100) throw new DealerError("VALIDATION", "Send between 1 and 100 prices at a time");
+      if (items.length === 0 || items.length > 500) throw new DealerError("VALIDATION", "Send between 1 and 500 prices at a time");
       const assigned = new Set((await repo.listAccess(dealer.id)).map((x) => x.odoo_variant_id));
       // Check every row first, so a bad one saves nothing.
       const parsed = items.map((raw) => {
@@ -1393,8 +1393,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         validatePriceInput(input);
         return { variantId, input };
       });
-      for (const { variantId, input } of parsed) await saveDraft(dealer.id, variantId, input, a);
-      return { drafted: parsed.length };
+      return { drafted: await saveDraftsTogether(dealer.id, parsed, a, { audit: true }) };
     },
 
     "prices.discardDraft": async (a, p) => {
@@ -1429,11 +1428,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       if (!source) throw new DealerError("NOT_FOUND", "That product isn't assigned to this dealer");
       const rule = rules.find((r) => r.status === "draft" && r.odoo_variant_id === variantId && r.min_quantity === tier) ?? activeTiers(rules, variantId, now()).find((r) => r.min_quantity === tier);
       if (!rule) throw new DealerError("VALIDATION", "Set a price on this variant first");
-      let drafted = 0;
-      for (const sibling of access.filter((x) => x.odoo_template_id === source.odoo_template_id && x.odoo_variant_id !== variantId)) {
-        await saveDraft(dealer.id, sibling.odoo_variant_id, { pricePaise: rule.unit_price_paise, taxBasis: rule.tax_basis, startsAt: rule.starts_at, endsAt: rule.ends_at, note: `Same as variant ${variantId}`, minQuantity: tier }, a, true);
-        drafted++;
-      }
+      const siblings = access.filter((x) => x.odoo_template_id === source.odoo_template_id && x.odoo_variant_id !== variantId);
+      const drafted = await saveDraftsTogether(dealer.id, siblings.map((sibling) => ({ variantId: sibling.odoo_variant_id, input: { pricePaise: rule.unit_price_paise, taxBasis: rule.tax_basis, startsAt: rule.starts_at, endsAt: rule.ends_at, note: `Same as variant ${variantId}`, minQuantity: tier } })), a);
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "price.applied_to_variants", entity: "price_rule", newValue: { fromVariantId: variantId, drafted }, requestId: a.requestId });
       return { drafted };
     },
@@ -1473,6 +1469,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const t = now();
       let drafted = 0;
       const skipped: number[] = [];
+      const changes: { variantId: number; input: DraftInput }[] = [];
       for (const id of variantIds) {
         const tiers = activeTiers(rules, id, t);
         if (tiers.length === 0) {
@@ -1480,10 +1477,11 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
           continue;
         }
         for (const tier of tiers) {
-          await saveDraft(dealer.id, id, { pricePaise: adjustPaiseByPercent(tier.unit_price_paise, percent), taxBasis: tier.tax_basis, startsAt: null, endsAt: null, note: `Bulk ${percent > 0 ? "+" : ""}${percent}%`, minQuantity: tier.min_quantity ?? 1 }, a, true);
+          changes.push({ variantId: id, input: { pricePaise: adjustPaiseByPercent(tier.unit_price_paise, percent), taxBasis: tier.tax_basis, startsAt: null, endsAt: null, note: `Bulk ${percent > 0 ? "+" : ""}${percent}%`, minQuantity: tier.min_quantity ?? 1 } });
         }
         drafted++;
       }
+      await saveDraftsTogether(dealer.id, changes, a);
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "price.bulk_adjusted", entity: "price_rule", newValue: { percent, drafted, skipped: skipped.length }, requestId: a.requestId });
       return { drafted, skipped };
     },
@@ -1497,50 +1495,53 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const [srcAccess, srcRules, mine] = await Promise.all([repo.listAccess(source.id), repo.listRules(source.id, { statuses: ["active"] }), repo.listAccess(dealer.id)]);
       const have = new Set(mine.map((x) => x.odoo_variant_id));
       const fresh = srcAccess.filter((x) => !have.has(x.odoo_variant_id));
-      if (fresh.length) {
-        await repo.upsertAccess(fresh.map((x) => ({ dealer_id: dealer.id, odoo_template_id: x.odoo_template_id, odoo_variant_id: x.odoo_variant_id, sku: x.sku, product_name: x.product_name, is_visible: x.is_visible, is_orderable: x.is_orderable, minimum_quantity: x.minimum_quantity, quantity_multiple: x.quantity_multiple, featured_rank: x.featured_rank, updated_by: a.id })));
-      }
       let drafted = 0;
+      const copies: { variantId: number; input: DraftInput }[] = [];
       if (withPrices) {
         const t = now();
         for (const x of fresh) {
           const tiers = activeTiers(srcRules, x.odoo_variant_id, t);
           for (const rule of tiers) {
-            await saveDraft(dealer.id, x.odoo_variant_id, { pricePaise: rule.unit_price_paise, taxBasis: rule.tax_basis, startsAt: null, endsAt: null, note: `Copied from ${source.dealer_code}`, minQuantity: rule.min_quantity ?? 1 }, a, true);
+            copies.push({ variantId: x.odoo_variant_id, input: { pricePaise: rule.unit_price_paise, taxBasis: rule.tax_basis, startsAt: null, endsAt: null, note: `Copied from ${source.dealer_code}`, minQuantity: rule.min_quantity ?? 1 } });
           }
           if (tiers.length) drafted++;
         }
       }
+      // The products and their prices go in together, in one call.
+      await saveDraftsTogether(dealer.id, copies, a, { access: fresh.map((x) => ({ dealer_id: dealer.id, odoo_template_id: x.odoo_template_id, odoo_variant_id: x.odoo_variant_id, sku: x.sku, product_name: x.product_name, is_visible: x.is_visible, is_orderable: x.is_orderable, minimum_quantity: x.minimum_quantity, quantity_multiple: x.quantity_multiple, featured_rank: x.featured_rank, updated_by: a.id })) });
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "catalog.copied", entity: "dealer", entityId: source.id, newValue: { assigned: fresh.length, drafted, withPrices }, requestId: a.requestId });
       return { assigned: fresh.length, drafted };
     },
 
     "prices.importPreview": async (_a, p) => {
       const dealer = await mustDealer(reqUuid(p, "dealerId"));
-      return resolveImport(dealer.id, reqStr(p, "csv", 1_000_000, "CSV"));
+      return (await resolveImportContext(dealer.id, reqStr(p, "csv", PRICE_CSV_MAX_CHARS, "CSV"))).result;
     },
 
     "prices.importCommit": async (a, p) => {
       const dealer = await mustDealer(reqUuid(p, "dealerId"));
       const skipInvalid = optBool(p, "skipInvalid") === true;
-      const preview = await resolveImport(dealer.id, reqStr(p, "csv", 1_000_000, "CSV"));
+      // One look at the dealer's products, prices and Odoo; the file is then saved in a SINGLE database call
+      // (new assignments, MOQ changes and draft prices together, all or nothing). Never save row by row here:
+      // the database is far from this function and a big file would run out of time part-way.
+      const { result: preview, access, infos } = await resolveImportContext(dealer.id, reqStr(p, "csv", PRICE_CSV_MAX_CHARS, "CSV"));
       if (preview.fatal) throw new DealerError("VALIDATION", preview.fatal);
       const bad = preview.rows.filter((r) => r.status === "error");
-      if (bad.length > 0 && !skipInvalid) throw new DealerError("VALIDATION", `${bad.length} row${bad.length === 1 ? " has" : "s have"} errors — fix the file or choose to skip invalid rows`, { errorRows: bad.map((r) => r.line) });
+      if (bad.length > 0 && !skipInvalid) throw new DealerError("VALIDATION", `${bad.length} row${bad.length === 1 ? " has" : "s have"} errors — fix the file or choose to skip invalid rows`, { errorRows: bad.map((r) => r.line).slice(0, 200) });
       const good = preview.rows.filter((r) => r.status === "ok" && r.variantId !== null);
-      const current = new Map((await repo.listAccess(dealer.id)).map((x) => [x.odoo_variant_id, x]));
-      const toAssign = good.filter((r) => !current.has(r.variantId!));
-      if (toAssign.length) {
-        const infos = await variantInfoOrThrow(toAssign.map((r) => r.variantId!));
-        await repo.upsertAccess(
-          toAssign.map((r) => {
-            const info = infos.get(r.variantId!)!;
-            return { dealer_id: dealer.id, odoo_template_id: info.templateId, odoo_variant_id: r.variantId!, sku: info.sku, product_name: info.name, is_visible: r.visible ?? true, is_orderable: true, minimum_quantity: r.minQty ?? 1, quantity_multiple: r.qtyMultiple ?? 1, featured_rank: null, updated_by: a.id };
-          })
-        );
-      }
-      // MOQ and visibility changes to products the dealer already has, written in one go.
-      const updates = good.flatMap((r) => {
+      const current = new Map(access.map((x) => [x.odoo_variant_id, x]));
+      // A product with several quantity tiers has several rows but is assigned (and its MOQ set) once.
+      const firstOfProduct = new Set<number>();
+      const oncePerProduct = good.filter((r) => !firstOfProduct.has(r.variantId!) && !!firstOfProduct.add(r.variantId!));
+      const toAssign = oncePerProduct.filter((r) => !current.has(r.variantId!));
+      const missingInfo = toAssign.map((r) => r.variantId!).filter((id) => !infos.has(id));
+      if (missingInfo.length) for (const [id, info] of await variantInfoOrThrow(missingInfo)) infos.set(id, info);
+      const newAccess: NewAccess[] = toAssign.map((r) => {
+        const info = infos.get(r.variantId!)!;
+        return { dealer_id: dealer.id, odoo_template_id: info.templateId, odoo_variant_id: r.variantId!, sku: info.sku, product_name: info.name, is_visible: r.visible ?? true, is_orderable: true, minimum_quantity: r.minQty ?? 1, quantity_multiple: r.qtyMultiple ?? 1, featured_rank: null, updated_by: a.id };
+      });
+      // MOQ and visibility changes to products the dealer already has.
+      const updates: NewAccess[] = oncePerProduct.flatMap((r) => {
         const row = current.get(r.variantId!);
         if (!row) return [];
         const next = { minimum_quantity: r.minQty ?? row.minimum_quantity, quantity_multiple: r.qtyMultiple ?? row.quantity_multiple, is_visible: r.visible ?? row.is_visible };
@@ -1548,13 +1549,16 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         const { id: _i, updated_at: _u, ...rest } = row;
         return [{ ...rest, ...next, updated_by: a.id }];
       });
-      if (updates.length) await repo.upsertAccess(updates);
-      let drafted = 0;
-      for (const r of good) {
-        if (r.action === "unchanged" || !r.priceChanged) continue;
-        await saveDraft(dealer.id, r.variantId!, { pricePaise: r.newPricePaise!, taxBasis: r.taxBasis!, startsAt: r.startsAt, endsAt: r.endsAt, note: r.note ?? "CSV import", minQuantity: r.tierQty }, a, true);
-        drafted++;
+      const prices = good.filter((r) => r.action !== "unchanged" && r.priceChanged).map((r) => ({ line: r.line, variantId: r.variantId!, input: { pricePaise: r.newPricePaise!, taxBasis: r.taxBasis!, startsAt: r.startsAt, endsAt: r.endsAt, note: r.note ?? "CSV import", minQuantity: r.tierQty } }));
+      for (const { line, input } of prices) {
+        try {
+          validatePriceInput(input);
+        } catch (e) {
+          // Name the row, and save nothing.
+          throw e instanceof DealerError ? new DealerError(e.code, `Line ${line}: ${e.message}`) : e;
+        }
       }
+      const drafted = await saveDraftsTogether(dealer.id, prices, a, { access: [...newAccess, ...updates] });
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "price.imported", entity: "price_rule", newValue: { rows: good.length, drafted, assigned: toAssign.length, updated: updates.length, skipped: bad.length }, requestId: a.requestId });
       return { drafted, assigned: toAssign.length, skipped: bad.length, ...(updates.length ? { updated: updates.length } : {}) };
     },
@@ -1861,6 +1865,56 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     return { rule: priceView(rule) };
   }
 
+  type DraftInput = { pricePaise: number; taxBasis: "exclusive" | "inclusive"; startsAt?: string | null; endsAt?: string | null; note?: string | null; minQuantity?: number };
+
+  /**
+   * Many drafts (and optionally product assignments) in ONE database call, all or nothing. Use this for
+   * anything that saves more than a couple of prices: `saveDraft` costs several round trips per price,
+   * and the database is far from the function (an import of 422 rows once ran out of time). Every row is
+   * checked before anything is written. When two rows name the same product and tier, the later one wins.
+   * `audit` also writes the usual "draft saved" entry per row, in one more call.
+   */
+  async function saveDraftsTogether(dealerId: string, entries: { variantId: number; input: DraftInput }[], a: AdminActor, opts: { access?: NewAccess[]; audit?: boolean } = {}): Promise<number> {
+    const access = opts.access ?? [];
+    if (entries.length === 0 && access.length === 0) return 0;
+    const byKey = new Map<string, NewRule>();
+    for (const { variantId, input } of entries) {
+      validatePriceInput(input);
+      const tier = input.minQuantity ?? 1;
+      byKey.set(`${variantId}:${tier}`, {
+        dealer_id: dealerId,
+        odoo_variant_id: variantId,
+        min_quantity: tier,
+        unit_price_paise: input.pricePaise,
+        currency: "INR",
+        tax_basis: input.taxBasis,
+        starts_at: input.startsAt ? new Date(input.startsAt).toISOString() : null,
+        ends_at: input.endsAt ? new Date(input.endsAt).toISOString() : null,
+        status: "draft",
+        deal_note: input.note ?? null,
+        created_by: a.id,
+      });
+    }
+    const drafts = [...byKey.values()];
+    const saved = await repo.saveDraftBatch(dealerId, { access, drafts });
+    if (opts.audit && drafts.length) {
+      const ids = new Map(saved.map((s) => [`${s.variantId}:${s.minQty}`, s.id]));
+      const entries: NewAudit[] = drafts.map((d) => ({
+        dealer_id: dealerId,
+        actor_type: "admin",
+        actor_id: a.id,
+        event_type: "price.draft_saved",
+        entity: "price_rule",
+        entity_id: ids.get(`${d.odoo_variant_id}:${d.min_quantity}`) ?? null,
+        old_value: null,
+        new_value: { variantId: d.odoo_variant_id, minQty: d.min_quantity, pricePaise: d.unit_price_paise, taxBasis: d.tax_basis, startsAt: d.starts_at, endsAt: d.ends_at },
+        request_id: a.requestId ?? null,
+      }));
+      await repo.appendAuditBatch(entries);
+    }
+    return drafts.length;
+  }
+
   async function publish(dealerId: string, only: number[] | undefined, a: AdminActor, event: string) {
     const [draftsAll, actives] = await Promise.all([repo.listRules(dealerId, { statuses: ["draft"] }), repo.listRules(dealerId, { statuses: ["active"] })]);
     const drafts = only ? draftsAll.filter((d) => only.includes(d.odoo_variant_id)) : draftsAll;
@@ -1881,22 +1935,35 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     return { published: drafts.length, expired: plan.expireIds.length };
   }
 
-  async function resolveImport(dealerId: string, csv: string) {
+  /**
+   * Reads the file against the dealer's products, prices and Odoo, once. Also hands back what it read
+   * (`access`, `infos`) so the commit does not have to ask again. Lookups go through Maps, so the work
+   * grows with the file, not with file size times catalogue size.
+   */
+  async function resolveImportContext(dealerId: string, csv: string) {
     const parsed = parsePriceCsv(csv);
-    if (parsed.fatal) return { fatal: parsed.fatal, rows: [] as ImportRow[], summary: { total: 0, ok: 0, errors: 0 } };
+    if (parsed.fatal) return { result: { fatal: parsed.fatal, rows: [] as ImportRow[], summary: { total: 0, ok: 0, errors: 0 } }, access: [] as AccessRow[], infos: new Map<number, OdooVariantInfo>() };
     const [access, rules] = await Promise.all([repo.listAccess(dealerId), repo.listRules(dealerId, { statuses: ["active", "draft"] })]);
     const t = now();
+    const accessByVariant = new Map(access.map((x) => [x.odoo_variant_id, x]));
+    const rulesByVariant = new Map<number, PriceRuleRow[]>();
+    for (const rule of rules) {
+      const list = rulesByVariant.get(rule.odoo_variant_id);
+      if (list) list.push(rule);
+      else rulesByVariant.set(rule.odoo_variant_id, [rule]);
+    }
     const skus = [...new Set(parsed.rows.filter((r) => r.variantId === null).map((r) => r.sku).filter(Boolean))];
     const found = await wrapOdoo(() => odoo.findVariantsBySku(skus));
     const ids = [...new Set(parsed.rows.flatMap((r) => (r.variantId === null ? [] : [r.variantId])))];
     const byId = ids.length ? await variantInfoOrThrow(ids) : new Map<number, OdooVariantInfo>();
+    const infos = new Map(byId);
     const seen = new Set<string>();
     const rows: ImportRow[] = parsed.rows.map((r) => {
       const errors = [...r.errors];
       let variant: OdooVariantInfo | null = null;
       // A template row names the product by its number; hand-made CSVs name it by SKU.
       const numbered = r.variantId !== null;
-      const row = numbered ? (access.find((x) => x.odoo_variant_id === r.variantId) ?? null) : null;
+      const row = numbered ? (accessByVariant.get(r.variantId!) ?? null) : null;
       if (numbered) {
         variant = byId.get(r.variantId!) ?? null;
         if (!variant && !row) errors.push(`Product #${r.variantId} was not found in the catalogue`);
@@ -1906,16 +1973,18 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         else if (matches.length > 1) errors.push(`SKU "${r.sku}" matches ${matches.length} variants — use a variant-level SKU`);
         else if (matches.length === 1) variant = matches[0];
       }
+      if (variant) infos.set(variant.variantId, variant);
       const variantId = numbered ? (variant || row ? r.variantId : null) : (variant?.variantId ?? null);
-      const accessRow = row ?? access.find((x) => x.odoo_variant_id === variantId) ?? null;
+      const accessRow = row ?? (variantId !== null ? accessByVariant.get(variantId) ?? null : null);
+      const ruleList = variantId !== null ? (rulesByVariant.get(variantId) ?? []) : [];
       if (variantId !== null) {
         const key = `${variantId}:${r.tierQty}`;
         if (seen.has(key)) errors.push("This product appears more than once in the file");
         seen.add(key);
       }
-      const live = variantId !== null ? (activeTiers(rules, variantId, t).find((x) => (x.min_quantity ?? 1) === r.tierQty) ?? null) : null;
+      const live = variantId !== null ? (activeTiers(ruleList, variantId, t).find((x) => (x.min_quantity ?? 1) === r.tierQty) ?? null) : null;
       // The template was filled from what the grid shows: the draft if there is one, else the live price.
-      const shown = (numbered ? rules.find((x) => x.status === "draft" && x.odoo_variant_id === variantId && (x.min_quantity ?? 1) === r.tierQty) : null) ?? live;
+      const shown = (numbered ? ruleList.find((x) => x.status === "draft" && (x.min_quantity ?? 1) === r.tierQty) : null) ?? live;
       const newPricePaise = r.priceRupees !== null ? rupeesToPaise(r.priceRupees) : null;
       const taxBasis = r.taxBasis ?? shown?.tax_basis ?? "exclusive";
       const assigned = !!accessRow;
@@ -1956,7 +2025,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       };
     });
     const errorCount = rows.filter((r) => r.status === "error").length;
-    return { fatal: null, rows, summary: { total: rows.length, ok: rows.length - errorCount, errors: errorCount } };
+    return { result: { fatal: null as string | null, rows, summary: { total: rows.length, ok: rows.length - errorCount, errors: errorCount } }, access, infos };
   }
 
   // ------------------------------------------------------------------------------------------

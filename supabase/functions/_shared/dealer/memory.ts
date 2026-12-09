@@ -222,6 +222,22 @@ export class MemoryRepo implements DealerRepo {
   async deleteDraftRules(dealerId: string, ids: string[]) {
     this.state.rules = this.state.rules.filter((r) => !(r.dealer_id === dealerId && r.status === "draft" && ids.includes(r.id)));
   }
+  async saveDraftBatch(dealerId: string, batch: { access: NewAccess[]; drafts: NewRule[] }) {
+    // All or nothing, like dealer_save_draft_batch: check everything before changing anything.
+    if (batch.drafts.some((d) => !(d.unit_price_paise > 0))) throw new DealerError("VALIDATION", "Price must be positive");
+    for (const row of batch.access) {
+      const idx = this.state.access.findIndex((a) => a.dealer_id === dealerId && a.odoo_variant_id === row.odoo_variant_id);
+      if (idx >= 0) this.state.access[idx] = { ...this.state.access[idx], ...row, dealer_id: dealerId, updated_at: this.ts() };
+      else this.state.access.push({ ...row, dealer_id: dealerId, id: uuid(), updated_at: this.ts() });
+    }
+    const replaced = new Set(batch.drafts.map((d) => `${d.odoo_variant_id}:${d.min_quantity ?? 1}`));
+    this.state.rules = this.state.rules.filter((r) => !(r.dealer_id === dealerId && r.status === "draft" && replaced.has(`${r.odoo_variant_id}:${r.min_quantity ?? 1}`)));
+    return batch.drafts.map((d) => {
+      const rule: PriceRuleRow = { ...d, dealer_id: dealerId, id: uuid(), version: 1, created_at: this.ts(), updated_at: this.ts() };
+      this.state.rules.push(rule);
+      return { id: rule.id, variantId: rule.odoo_variant_id, minQty: rule.min_quantity ?? 1 };
+    });
+  }
   async applyPricePlan(dealerId: string, plan: PublishPlan) {
     // Atomic like the SQL function: validate first on a copy, then commit.
     const next = this.state.rules.map((r) => ({ ...r }));
@@ -314,6 +330,9 @@ export class MemoryRepo implements DealerRepo {
 
   async appendAudit(entry: NewAudit) {
     this.state.audit.push({ ...entry, id: ++this.state.auditSeq, created_at: this.ts() });
+  }
+  async appendAuditBatch(entries: NewAudit[]) {
+    for (const entry of entries) await this.appendAudit(entry);
   }
   async listAudit(f: { dealerId: string; offset: number; limit: number; category?: string; entity?: string; entityId?: string; fromIso?: string; toIso?: string; search?: string }) {
     let all = this.state.audit.filter((a) => a.dealer_id === f.dealerId);
