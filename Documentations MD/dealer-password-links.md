@@ -10,7 +10,7 @@
 | Owner          | Jay |
 | Status         | Server deployed; website changes local only |
 | Created        | 2026-12-08 |
-| Last updated   | 2026-12-08 |
+| Last updated   | 2026-12-09 |
 
 ## Summary
 
@@ -33,6 +33,15 @@ and are still made to change it.
 - Flow, user with email: invite email, later "Email reset link" or "Forgot your password?".
 - Flow, mobile-only user: admin adds the number, then presses **WhatsApp invite** (later
   **WhatsApp reset**). The user opens the link, sets a password and signs in with the number.
+- Flow, the dealer's first (owner) invite, added 2026-12-09: the Access tab's **Invitation** step has two
+  buttons, **Activate & send invite** (email, as before) and **Activate & invite on WhatsApp**. The second
+  calls `dealers.invite` with `channel: "whatsapp"`, which runs the same readiness checks, creates the owner's
+  login (the dealer's sign-in email, the dealer's mobile number, no password) **without emailing anything**,
+  marks the dealer Invited, and returns the owner's user id; the screen then opens the usual "WhatsApp
+  invitation preview" for it. Needs a valid mobile number on the dealer (Overview tab); the button is off
+  without one. For an invited dealer the button reads "WhatsApp invite". An email that already has an account
+  is refused with a pointer to the email invite (that path reuses the account); a mobile number already used
+  by another dealer user is refused.
 - With WhatsApp Business connected the server sends the message. Without it, the admin gets the
   message with the link and sends it from their own WhatsApp ("Open WhatsApp" or "Copy message").
   This shows the admin the one-time link.
@@ -72,5 +81,7 @@ Not verified: a real link opened on a phone.
 | Date       | Author | Change          |
 |------------|--------|-----------------|
 | 2026-12-08 | Claude | Initial version |
+| 2026-12-09 | Claude | Every WhatsApp button (invite step, user cards, preview window) is now the same green (`btnWhatsApp` / `btnWhatsAppSmall` in `dealerAdminUi.tsx`), so they stand out from the other buttons; faded when switched off. Front end only. |
+| 2026-12-09 | Claude | The dealer's first invite can go on WhatsApp too: new `channel: "whatsapp"` on `dealers.invite` and an "Activate & invite on WhatsApp" button on the Access tab (before, WhatsApp only existed on a user's card after an email invite had created the user). 6 server and 4 screen tests; `admin-dealers` deployed. |
 | 2026-12-08 | Claude | Updated the dealer FAQ and Account page wording: no buyer roles, password links by email or WhatsApp. Local only. |
 | 2026-12-08 | Claude | Two logins could be messaged on one number (the owner borrowed the contact number), each link resetting a different account. The borrowed number is now refused and hidden once another login has it; the greeting uses the contact name whenever the number is the contact number. `admin-dealers` deployed. |

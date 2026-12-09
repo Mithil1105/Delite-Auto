@@ -20,6 +20,14 @@ export function DealerStatusBadge({ status }: { status: DealerStatus }) {
   return <span className={`inline-block text-[11.5px] font-semibold px-2 py-0.5 rounded-full capitalize ${STATUS[status]}`}>{status}</span>;
 }
 
+/**
+ * Every button that opens or prepares a WhatsApp message is this green, so an admin can tell at a glance which
+ * buttons do that (and that they work). Same size as the other dealer buttons; fades when switched off.
+ */
+export const btnWhatsApp = "inline-flex items-center justify-center gap-2 h-10 px-5 rounded-md text-[13.5px] font-semibold text-white bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 transition disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50";
+/** The compact version, on a user's card. */
+export const btnWhatsAppSmall = "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-[12px] font-semibold text-white bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 transition disabled:opacity-60 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/50";
+
 /** Open windows, oldest first: Esc closes only the newest, so a window opened from another leaves it open. */
 const openModals: object[] = [];
 

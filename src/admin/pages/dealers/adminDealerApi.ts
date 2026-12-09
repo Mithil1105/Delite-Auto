@@ -271,7 +271,8 @@ export const adminDealers = {
   branding: (p: Record<string, unknown>) => a<{ branding: BrandingRecord }>("dealers.branding", p),
   setStatus: (id: string, status: DealerStatus) => a<{ dealer: DealerRecord }>("dealers.setStatus", { id, status }),
   bulkSuspend: (ids: string[]) => a<{ suspended: number; skipped: string[] }>("dealers.bulkSuspend", { ids, confirm: true }),
-  invite: (id: string) => a<{ dealer: DealerRecord; existingAccount: boolean }>("dealers.invite", { id }),
+  /** Email (default): emails the owner a link. "whatsapp": creates the owner's login without emailing, and returns the user to send the link to. */
+  invite: (id: string, channel: "email" | "whatsapp" = "email") => a<{ dealer: DealerRecord; existingAccount: boolean; userId?: string }>("dealers.invite", channel === "whatsapp" ? { id, channel } : { id }),
   setUserName: (id: string, userId: string, name: string) => a<{ name: string }>("dealers.setUserName", { id, userId, name }),
   addUser: (id: string, who: { name: string; email: string; phone: string }) => a<{ user: { id: string } }>("dealers.addUser", { id, ...who }),
   editUser: (id: string, userId: string, who: { email: string; phone: string }) => a<{ user: { id: string; email: string | null; phone: string | null; status: string }; sessionsRevoked: boolean }>("dealers.editUser", { id, userId, ...who }),

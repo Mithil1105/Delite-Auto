@@ -88,7 +88,7 @@ Template for new docs: [template.md](template.md)
 | [dealer-request-speed.md](dealer-request-speed.md) | Database-only dealer requests run next to the database; admin price grid shows before Odoo answers | main | Server live; website not published | 2026-12-08 |
 | [server-side-search.md](server-side-search.md) | Case-insensitive, any-word-order search done by the server | main | Server live; website not published | 2026-12-08 |
 | [dealer-whatsapp-cta-setup.md](dealer-whatsapp-cta-setup.md) | Dealer invite/reset links shared as a WhatsApp draft | `jay/features/dealer-portal-and-security-order-tracking` | Server deployed; link needs the website published | 2026-12-08 |
-| [dealer-password-links.md](dealer-password-links.md) | No temporary passwords; users set their own through email or WhatsApp links | main | Server live; website not published | 2026-12-08 |
+| [dealer-password-links.md](dealer-password-links.md) | No temporary passwords; users set their own through email or WhatsApp links | main | Server live; website not published | 2026-12-09 |
 | [dealer-accent-colour-wheel.md](dealer-accent-colour-wheel.md) | Colour wheel replaces the accent swatches in dealer branding | main | Done (local only) | 2026-12-08 |
 | [portal-logo-home-link.md](portal-logo-home-link.md) | Logo/title returns to the public landing page from admin and dealer portals | main | Done (local only) | 2026-12-08 |
 | [dealer-moq-only.md](dealer-moq-only.md) | MOQ only (Pack removed), instant checks, closable messages | main | Done (local only) | 2026-12-08 |
@@ -319,3 +319,5 @@ Template for new docs: [template.md](template.md)
 | 2026-12-09 | Claude | dealer-bulk-edit-selected.md: clicking a catalogue grid row's empty space now ticks it (front end only; selected rows shaded). Not committed. |
 | 2026-12-09 | Claude | loading-and-caching.md: all loaders are now the same red (they no longer take the dealer's indigo accent); the opening screen has no sliding bar and hides the top bar. Not committed. |
 | 2026-12-09 | Claude | dealer-bulk-edit-selected.md / dealer-import-preview-edit.md: Edit selected now also works in the import preview (tick rows, same window, MOQ and Visible apply on import); import edits accept `visible`. Not committed. |
+| 2026-12-09 | Claude | dealer-password-links.md: the Access tab's Invitation step now also offers "Activate & invite on WhatsApp" (owner login created without an email, WhatsApp draft opens). `admin-dealers` deployed. Not committed. |
+| 2026-12-09 | Claude | dealer-password-links.md: all WhatsApp buttons on the Access tab are now green. Front end only. Not committed. |

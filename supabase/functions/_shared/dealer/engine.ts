@@ -1064,6 +1064,32 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const issues = checkReadiness({ ownerEmail: dealer.contact_email, access, rules, now: now() });
       if (issues.length > 0) throw new DealerError("NOT_READY", "This dealer isn't ready to activate yet", { issues });
 
+      // "whatsapp": create the owner's login WITHOUT emailing anything; the admin then sends the one-time
+      // link from WhatsApp (dealers.whatsappDraft). The dealer still sets their own password.
+      if (optStr(p, "channel", 10, "Channel") === "whatsapp") {
+        const phone = normalizeMobile(dealer.contact_phone ?? "");
+        if (!phone) throw new DealerError("VALIDATION", "Add a valid mobile number to this dealer (Overview tab) before inviting on WhatsApp");
+        const users = await repo.listDealerUsers(dealer.id);
+        let owner = users.find((u) => u.email.toLowerCase() === dealer.contact_email.toLowerCase());
+        if (!owner) {
+          if (await repo.getDealerUserByEmail(dealer.contact_email)) throw new DealerError("CONFLICT", "That email already belongs to another dealer account");
+          const taken = await repo.getDealerUserByPhone(phone);
+          if (taken) throw new DealerError("CONFLICT", "That mobile number already belongs to a dealer user");
+          let account: { authUserId: string };
+          try {
+            account = await auth.createMobileLogin(dealer.contact_email, { dealerCode: dealer.dealer_code, displayName: dealer.display_name, mobile: phone });
+          } catch (e) {
+            if (e instanceof DealerError && e.code === "CONFLICT") throw new DealerError("CONFLICT", "That email already has an account, so a WhatsApp link can't be prepared for it. Use the email invite, which sets that account up.");
+            throw e;
+          }
+          if (await repo.getDealerUserByAuthId(account.authUserId)) throw new DealerError("CONFLICT", "That email already belongs to a dealer account");
+          owner = await repo.insertDealerUser({ dealer_id: dealer.id, auth_user_id: account.authUserId, email: dealer.contact_email, phone, role: "owner", status: "invited", invited_at: now().toISOString(), last_login_at: null, sessions_revoked_before: null, notifications_seen_before: null });
+        }
+        const updatedW = dealer.status === "draft" ? await repo.updateDealer(dealer.id, { status: "invited" }) : dealer;
+        await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "invite.prepared", entity: "dealer_user", entityId: owner.auth_user_id, newValue: { email: dealer.contact_email, phone, delivery: "whatsapp" }, requestId: a.requestId });
+        return { dealer: updatedW, existingAccount: false, userId: owner.id };
+      }
+
       const invited = await auth.inviteDealerUser(dealer.contact_email, { dealerCode: dealer.dealer_code, displayName: dealer.display_name, portalSlug: dealer.portal_slug });
       const existingMapping = await repo.getDealerUserByAuthId(invited.authUserId);
       if (existingMapping && existingMapping.dealer_id !== dealer.id) throw new DealerError("CONFLICT", "That email already belongs to another dealer account");

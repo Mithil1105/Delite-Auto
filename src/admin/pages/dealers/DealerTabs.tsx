@@ -18,7 +18,7 @@ import { Picture } from "./ProductGallery";
 import { adminDealers, MANUAL_TRACKING_MILESTONES, MILESTONE_LABELS, type AdminOrderRow, type AuditEntry, type DealerListRow, type DealerUserView, type OfferView, type ReconcileReport } from "./adminDealerApi";
 import { useDealerDetail } from "./DealerDetail";
 import { DealerForm, termsPayload, valuesFromDealer } from "./DealerForm";
-import { adminInput, Modal, useAdminBase } from "./dealerAdminUi";
+import { adminInput, btnWhatsApp, btnWhatsAppSmall, Modal, useAdminBase } from "./dealerAdminUi";
 
 // -------------------------------------------------------------------------------------------------
 // Overview
@@ -78,11 +78,28 @@ export function DealerAccess() {
   const { detail, reload } = useDealerDetail();
   const base = useAdminBase();
   const d = detail.dealer;
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"email" | "whatsapp" | false>(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  // Set after "Activate & invite on WhatsApp": the owner's login, whose WhatsApp preview then opens.
+  const [openInvite, setOpenInvite] = useState<string | null>(null);
+
+  // The same preview window as a user's "WhatsApp invite" button; the login is created without any email.
+  const inviteWhatsApp = async () => {
+    setBusy("whatsapp");
+    setMsg(null);
+    try {
+      const res = await adminDealers.invite(d.id, "whatsapp");
+      setOpenInvite(res.userId ?? null);
+      reload();
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof ApiError ? err.message : "Couldn't prepare the WhatsApp invite" });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const invite = async () => {
-    setBusy(true);
+    setBusy("email");
     setMsg(null);
     try {
       const res = await adminDealers.invite(d.id);
@@ -114,17 +131,21 @@ export function DealerAccess() {
 
       <section>
         <h3 className="font-semibold mb-2">Invitation</h3>
-        <p className="text-[13px] text-steel-500 mb-3">The dealer receives a single-use, expiring link to set their own password. Passwords are never shown or emailed in plain text.</p>
+        <p className="text-[13px] text-steel-500 mb-3">The dealer receives a single-use, expiring link to set their own password, by email or on WhatsApp. Passwords are never shown or sent in plain text.</p>
         {canInvite ? (
-          <button type="button" className={btnPrimary} disabled={busy || !detail.ready} onClick={invite}>{busy ? <Spinner /> : <Mail className="w-4 h-4" aria-hidden />} {d.status === "draft" ? "Activate & send invite" : "Resend invite"}</button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={btnPrimary} disabled={!!busy || !detail.ready} onClick={invite}>{busy === "email" ? <Spinner /> : <Mail className="w-4 h-4" aria-hidden />} {d.status === "draft" ? "Activate & send invite" : "Resend invite"}</button>
+            <button type="button" className={btnWhatsApp} disabled={!!busy || !detail.ready || !d.contact_phone} onClick={inviteWhatsApp} title={d.contact_phone ? undefined : "Add the dealer's mobile number on the Overview tab first"}>{busy === "whatsapp" ? <Spinner /> : <MessageCircle className="w-4 h-4" aria-hidden />} {d.status === "draft" ? "Activate & invite on WhatsApp" : "WhatsApp invite"}</button>
+          </div>
         ) : (
           <p className="text-[13px] text-steel-700">{d.status === "active" ? "This dealer is active. To help them sign in, they can use “Forgot your password?” on the portal." : `Invites aren't available while the dealer is ${d.status}.`}</p>
         )}
         {!detail.ready && canInvite && <p className="text-[12.5px] text-steel-500 mt-2">Complete the checklist above first.</p>}
+        {detail.ready && canInvite && !d.contact_phone && <p className="text-[12.5px] text-steel-500 mt-2">To invite on WhatsApp, add the dealer's mobile number on the Overview tab. The WhatsApp message is only prepared: you press Send in WhatsApp yourself.</p>}
         {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-[13px] ${msg.ok ? "text-emerald-700" : "text-sale"}`}>{msg.text}</p>}
       </section>
 
-      <UsersPanel dealerId={d.id} users={detail.users} dealerActive={d.status === "active" || d.status === "invited"} dealerName={d.display_name} ownerContactName={d.contact_name} ownerPhone={d.contact_phone} onChanged={reload} />
+      <UsersPanel dealerId={d.id} users={detail.users} dealerActive={d.status === "active" || d.status === "invited"} dealerName={d.display_name} ownerContactName={d.contact_name} ownerPhone={d.contact_phone} onChanged={reload} openInvite={openInvite} onInviteOpened={() => setOpenInvite(null)} />
     </div>
   );
 }
@@ -132,7 +153,7 @@ export function DealerAccess() {
 type NewUser = { name: string; email: string; phone: string };
 type AddResult = { who: string; ok: boolean; text: string };
 
-function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactName, ownerPhone, onChanged }: { dealerId: string; users: DealerUserView[]; dealerActive: boolean; dealerName: string; ownerContactName: string | null; ownerPhone: string | null; onChanged: () => void }) {
+function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactName, ownerPhone, onChanged, openInvite = null, onInviteOpened }: { dealerId: string; users: DealerUserView[]; dealerActive: boolean; dealerName: string; ownerContactName: string | null; ownerPhone: string | null; onChanged: () => void; openInvite?: string | null; onInviteOpened?: () => void }) {
   const [rows, setRows] = useState<NewUser[]>([{ name: "", email: "", phone: "" }]);
   const [results, setResults] = useState<AddResult[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
@@ -176,6 +197,15 @@ function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactNam
     setManual(null);
     setWhatsAppDraft({ userId: u.id, phone, purpose, contactName: u.name || (last10(phone) === last10(ownerPhone) ? ownerContactName : null) || "there", dealerName });
   };
+
+  // Opens the WhatsApp preview for a login the invite step just created (it appears once the list reloads).
+  useEffect(() => {
+    if (!openInvite) return;
+    const u = users.find((x) => x.id === openInvite);
+    if (!u) return;
+    prepareWhatsApp(u, "invite");
+    onInviteOpened?.();
+  }, [openInvite, users]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const sendWhatsAppNow = async () => {
     if (!whatsAppDraft) return;
@@ -318,7 +348,7 @@ function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactNam
               </dl>
               <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
                 {u.status !== "disabled" && <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-semibold text-slate-800 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400" onClick={() => beginEdit(u)}>Edit details</button>}
-                {(u.status === "invited" || u.status === "active") && phoneOf(u) && <button type="button" className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-800 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => prepareWhatsApp(u, u.status === "invited" ? "invite" : "reset")} aria-label={`Prepare WhatsApp ${u.status === "invited" ? "invitation" : "password reset"} for ${name(u)}`}>{busy === u.id ? <Spinner /> : <MessageCircle className="w-3.5 h-3.5" aria-hidden />} {u.status === "invited" ? "WhatsApp invite" : "WhatsApp reset"}</button>}
+                {(u.status === "invited" || u.status === "active") && phoneOf(u) && <button type="button" className={btnWhatsAppSmall} disabled={busy === u.id} onClick={() => prepareWhatsApp(u, u.status === "invited" ? "invite" : "reset")} aria-label={`Prepare WhatsApp ${u.status === "invited" ? "invitation" : "password reset"} for ${name(u)}`}>{busy === u.id ? <Spinner /> : <MessageCircle className="w-3.5 h-3.5" aria-hidden />} {u.status === "invited" ? "WhatsApp invite" : "WhatsApp reset"}</button>}
                 {u.status !== "disabled" && u.email && <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] font-semibold text-blue-800 transition hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => sendReset(u)}>Email reset link</button>}
                 {u.status === "disabled"
                   ? <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-800 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "active"), `${name(u)} can sign in again.`)}>Enable user</button>
@@ -402,10 +432,10 @@ function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactNam
             {manual ? (
               <>
                 <button type="button" className={btnOutline} onClick={() => navigator.clipboard.writeText(manual.message).then(() => setManual({ ...manual, copied: true }))}>{manual.copied ? "Copied" : "Copy message"}</button>
-                <a className={btnPrimary} href={manual.url} target="_blank" rel="noreferrer"><MessageCircle className="w-4 h-4" aria-hidden /> Open WhatsApp</a>
+                <a className={btnWhatsApp} href={manual.url} target="_blank" rel="noreferrer"><MessageCircle className="w-4 h-4" aria-hidden /> Open WhatsApp</a>
               </>
             ) : (
-              <button type="button" className={btnPrimary} disabled={busy === "whatsapp-send"} onClick={sendWhatsAppNow}>{busy === "whatsapp-send" ? <Spinner /> : <MessageCircle className="w-4 h-4" aria-hidden />} {busy === "whatsapp-send" ? "Preparing…" : "Open WhatsApp draft"}</button>
+              <button type="button" className={btnWhatsApp} disabled={busy === "whatsapp-send"} onClick={sendWhatsAppNow}>{busy === "whatsapp-send" ? <Spinner /> : <MessageCircle className="w-4 h-4" aria-hidden />} {busy === "whatsapp-send" ? "Preparing…" : "Open WhatsApp draft"}</button>
             )}
           </div>
         </div>
