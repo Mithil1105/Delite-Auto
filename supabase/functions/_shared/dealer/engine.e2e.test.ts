@@ -201,6 +201,17 @@ describe("Phase 1 — admin: dealer lifecycle, catalogue, pricing, invite", () =
     expect(branding).toMatchObject({ accent_color: "#0A7F5A", tagline: "Premium partner", logo_path: "u1/logo.png" });
   });
 
+  it("Delite Auto logo placement: defaults to footer, validates, saves per dealer and for all", async () => {
+    const d1 = await createDealer("Apex Motors", "owner@apex.test");
+    const d2 = await createDealer("Zed Motors", "owner@zed.test");
+    expect((await admin("dealers.branding", { id: d1.id, tagline: "x" })).branding.delite_mark).toBe("footer");
+    await expectCode(admin("dealers.branding", { id: d1.id, deliteMark: "banner" }), "VALIDATION");
+    expect((await admin("dealers.branding", { id: d1.id, deliteMark: "header" })).branding.delite_mark).toBe("header");
+    await expectCode(admin("dealers.deliteMarkAll", { deliteMark: "sideways" }), "VALIDATION");
+    expect((await admin("dealers.deliteMarkAll", { deliteMark: "none" })).updated).toBe(2);
+    expect((await admin("dealers.branding", { id: d2.id, tagline: "y" })).branding.delite_mark).toBe("none");
+  });
+
   it("optimistic locking: a stale edit gets a conflict", async () => {
     const d = (await admin("dealers.get", { id: (await createDealer("Apex Motors", "owner@apex.test")).id })).dealer;
     await admin("dealers.update", { id: d.id, contactName: "First", expectedUpdatedAt: d.updated_at });

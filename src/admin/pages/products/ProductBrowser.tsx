@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Pager } from "../../../components/ui/Pager";
 import { Link } from "react-router-dom";
 import { ExternalLink, Search } from "lucide-react";
 import { catalogService } from "../../../services/catalog/catalogService";
@@ -79,6 +80,7 @@ export default function ProductBrowser() {
         Product data comes live from Odoo — to change name, price, stock, or images, edit it in Odoo. This view never writes.
       </p>
 
+      {result && <Pager className="mb-3" page={page} totalPages={result.totalPages} onPage={setPage} summary={`${result.total} products · page ${page} of ${result.totalPages}`} />}
       {/* A refined search/page keeps the previous results visible (dimmed) with a thin top bar,
           instead of blanking the whole table on every keystroke-settle or page change. */}
       <div className={`border border-line overflow-x-auto transition-opacity ${loading && result ? "opacity-60" : ""}`}>
@@ -145,21 +147,7 @@ export default function ProductBrowser() {
         </table>
       </div>
 
-      {result && result.totalPages > 1 && (
-        <div className="flex items-center justify-between mt-4 text-[13px]">
-          <span className="text-steel-500">
-            {result.total} products · page {page} of {result.totalPages}
-          </span>
-          <div className="flex gap-2">
-            <button type="button" disabled={page <= 1} onClick={() => setPage((p) => p - 1)} className="btn-ghost !px-3 !py-1.5 disabled:opacity-40">
-              Prev
-            </button>
-            <button type="button" disabled={page >= result.totalPages} onClick={() => setPage((p) => p + 1)} className="btn-ghost !px-3 !py-1.5 disabled:opacity-40">
-              Next
-            </button>
-          </div>
-        </div>
-      )}
+      {result && <Pager className="mt-4" page={page} totalPages={result.totalPages} onPage={setPage} summary={`${result.total} products · page ${page} of ${result.totalPages}`} />}
     </div>
   );
 }

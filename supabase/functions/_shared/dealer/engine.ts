@@ -119,7 +119,12 @@ const PENDING_STALE_MS = 15 * 60 * 1000;
 
 /** Actions whose `id` payload field IS a dealer id (everything else uses `dealerId`). */
 /** Admin changes a signed-in dealer should see at once. Drafts are left out: the dealer can't see them. */
-const CHANGES_DEALER_VIEW = new Set(["catalog.assign", "catalog.unassign", "catalog.updateAccess", "catalog.updateAccessMany", "prices.publish", "prices.revert", "prices.removeTier", "prices.copyFrom", "prices.importCommit", "offers.save", "offers.delete", "dealers.update", "dealers.branding", "dealers.setStatus", "dealers.bulkSuspend"]);
+const CHANGES_DEALER_VIEW = new Set(["catalog.assign", "catalog.unassign", "catalog.updateAccess", "catalog.updateAccessMany", "prices.publish", "prices.revert", "prices.removeTier", "prices.copyFrom", "prices.importCommit", "offers.save", "offers.delete", "dealers.update", "dealers.branding", "dealers.deliteMarkAll", "dealers.setStatus", "dealers.bulkSuspend"]);
+
+const reqDeliteMark = (v: string | null): "footer" | "header" | "none" => {
+  if (v === "footer" || v === "header" || v === "none") return v;
+  throw new DealerError("VALIDATION", "Choose footer, header or none for the Delite Auto logo");
+};
 
 const ID_IS_DEALER = new Set(["dealers.get", "dealers.update", "dealers.branding", "dealers.setStatus", "dealers.invite", "dealers.addUser", "dealers.setUserStatus", "dealers.setUserName", "dealers.editUser", "dealers.sendReset", "dealers.whatsappDraft", "dealers.revokeSessions"]);
 
@@ -819,6 +824,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "dealers.branding": "dealers.manage",
     "dealers.setStatus": "dealers.manage",
     "dealers.bulkSuspend": "dealers.manage",
+    "dealers.deliteMarkAll": "dealers.manage",
     "dealers.invite": "dealers.manage",
     "dealers.addUser": "dealers.manage",
     "dealers.setUserStatus": "dealers.manage",
@@ -849,6 +855,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "prices.importPreview": "pricing.manage",
     "prices.importCommit": "pricing.manage",
     "preview.catalog": "dealers.view",
+    "preview.read": "dealers.view",
     "orders.list": "orders.view",
     "orders.get": "orders.view",
     "orders.retrySync": "orders.manage",
@@ -1011,6 +1018,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       if ("welcomeText" in p) patch.welcome_text = optStr(p, "welcomeText", 400, "Welcome message");
       const showPublic = optBool(p, "showPublicPrice");
       if (showPublic !== undefined) patch.show_public_price = showPublic;
+      const mark = optStr(p, "deliteMark", 10);
+      if (mark) patch.delite_mark = reqDeliteMark(mark);
       const branding = await repo.upsertBranding(dealer.id, patch);
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "branding.updated", entity: "branding", entityId: dealer.id, oldValue: before ? pick(before, Object.keys(patch)) : null, newValue: patch, requestId: a.requestId });
       return { branding };
@@ -1034,6 +1043,16 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       return { dealer: updated };
     },
 
+    // One Delite Auto logo placement for every dealer this admin may manage.
+    "dealers.deliteMarkAll": async (a, p) => {
+      const mark = reqDeliteMark(optStr(p, "deliteMark", 10));
+      const { rows } = await repo.listDealers({ offset: 0, limit: 1000, onlyIds: scopeIds(a) });
+      for (const d of rows) {
+        await repo.upsertBranding(d.id, { delite_mark: mark });
+        await audit({ dealerId: d.id, actorType: "admin", actorId: a.id, event: "branding.updated", entity: "branding", entityId: d.id, oldValue: null, newValue: { delite_mark: mark }, requestId: a.requestId });
+      }
+      return { updated: rows.length };
+    },
     "dealers.bulkSuspend": async (a, p) => {
       if (optBool(p, "confirm") !== true) throw new DealerError("VALIDATION", "Bulk suspend must be explicitly confirmed");
       const ids = Array.isArray(p.ids) ? p.ids.map(String).slice(0, 100) : [];
@@ -1647,6 +1666,48 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       return { preview: true, dealer: { displayName: dealer.display_name, legalName: dealer.legal_name }, branding, catalog };
     },
 
+    // The admin's "Preview as dealer": the dealer portal's own screens, fed by this dealer's data. Only the
+    // dealer-portal READS below are allowed (nothing that writes, places an order or sends a message), and
+    // product prices include unpublished drafts, as in the catalogue preview above.
+    "preview.read": async (_a, p) => {
+      const dealer = await mustDealer(reqUuid(p, "dealerId"));
+      const action = reqStr(p, "readAction", 40, "Action");
+      const input = (p.readPayload && typeof p.readPayload === "object" ? p.readPayload : {}) as Record<string, unknown>;
+      const users = await repo.listDealerUsers(dealer.id);
+      const user = (users.find((u) => u.status === "active") ?? users[0] ?? { id: "", auth_user_id: "", email: dealer.contact_email, phone: null, name: dealer.contact_name, status: "active", order_sounds_enabled: true }) as unknown as DealerUserRow;
+      const s: DealerSession = { dealer, user, requestId: undefined };
+      switch (action) {
+        case "me.essential":
+        case "me.extra":
+        case "catalog.categories":
+        case "support.list":
+        case "team.list":
+        case "account.get":
+          return dealerActions[action](s, input);
+        case "catalog.list": {
+          const { page, pageSize } = pageParams(input, 12, 48);
+          return buildCatalog(dealer, { q: optStr(input, "q", 100), page, pageSize, categoryId: optInt(input, "categoryId"), companyId: optInt(input, "companyId"), includeDrafts: true });
+        }
+        case "catalog.get": {
+          const templateId = reqInt(input, "templateId");
+          const res = await buildCatalog(dealer, { page: 1, pageSize: 1, templateId, includeDrafts: true });
+          if (res.items.length === 0) throw new DealerError("NOT_FOUND", "Product not found");
+          return { product: res.items[0], related: await buildRelatedProducts(dealer, templateId) };
+        }
+        case "orders.list": {
+          // Not the dealer's own version: that one also retries failed syncs, and a preview changes nothing.
+          const { page, pageSize, offset } = pageParams(input, 20, 100);
+          const status = optStr(input, "status", 20) as OrderStatus | null;
+          const { rows, total } = await repo.listOrders({ dealerId: dealer.id, status: status ?? undefined, offset, limit: pageSize });
+          return { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), rows: rows.map(orderView) };
+        }
+        case "orders.get":
+          return dealerActions["orders.get"](s, { ...input, live: false });
+        default:
+          throw new DealerError("VALIDATION", "This can't be previewed.");
+      }
+    },
+
     "orders.list": async (a, p) => {
       const { page, pageSize, offset } = pageParams(p, 25, 100);
       const dealerId = p.dealerId ? reqUuid(p, "dealerId") : undefined;
@@ -2126,7 +2187,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       return {
         dealer: { id: dealer.id, code: dealer.dealer_code, displayName: dealer.display_name, legalName: dealer.legal_name, status: dealer.status, portalSlug: dealer.portal_slug },
         user: { email: s.user.email, name: dealerUserName(dealer, s.user), orderSoundsEnabled: s.user.order_sounds_enabled !== false },
-        branding: branding ? { logoPath: branding.logo_path, coverPath: branding.cover_path, accentColor: branding.accent_color, tagline: branding.tagline, welcomeText: branding.welcome_text } : null,
+        branding: branding ? { logoPath: branding.logo_path, coverPath: branding.cover_path, accentColor: branding.accent_color, tagline: branding.tagline, welcomeText: branding.welcome_text, deliteMark: branding.delite_mark ?? "footer" } : null,
         terms: { purchaseMethod: dealer.purchase_method, paymentTerms: dealer.payment_terms, shippingLabel: shippingFor(dealer).label },
         support: { name: dealer.support_name ?? null, email: dealer.support_email ?? null, phone: dealer.support_phone ?? null },
         credit: dealer.credit_limit_paise ? { limitPaise: dealer.credit_limit_paise, usedPaise: used, availablePaise: Math.max(0, dealer.credit_limit_paise - used) } : null,
@@ -2176,7 +2237,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       return {
         dealer: { id: dealer.id, code: dealer.dealer_code, displayName: dealer.display_name, legalName: dealer.legal_name, status: dealer.status, portalSlug: dealer.portal_slug },
         user: { email: s.user.email, name: dealerUserName(dealer, s.user), orderSoundsEnabled: s.user.order_sounds_enabled !== false },
-        branding: branding ? { logoPath: branding.logo_path, coverPath: branding.cover_path, accentColor: branding.accent_color, tagline: branding.tagline, welcomeText: branding.welcome_text } : null,
+        branding: branding ? { logoPath: branding.logo_path, coverPath: branding.cover_path, accentColor: branding.accent_color, tagline: branding.tagline, welcomeText: branding.welcome_text, deliteMark: branding.delite_mark ?? "footer" } : null,
         terms: { purchaseMethod: dealer.purchase_method, paymentTerms: dealer.payment_terms, shippingLabel: shippingFor(dealer).label },
         support: { name: dealer.support_name ?? null, email: dealer.support_email ?? null, phone: dealer.support_phone ?? null },
         cartLines: cart.length,

@@ -1,5 +1,5 @@
 import { Suspense, useEffect } from "react";
-import { lazyPage } from "./lib/progress";
+import { lazyPage, prefetchIdle } from "./lib/progress";
 import { PageLoader, TopProgressBar } from "./components/ui/Loader";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Layout } from "./components/Layout";
@@ -44,6 +44,16 @@ const AccountReturns = lazyPage(() => import("./pages/account/AccountReturns"));
 const AccountAddresses = lazyPage(() => import("./pages/account/AccountAddresses"));
 const AccountProfile = lazyPage(() => import("./pages/account/AccountProfile"));
 const NotFound = lazyPage(() => import("./pages/NotFound"));
+
+// Shop pages are fetched quietly once the first screen is up, so clicking through the site never waits
+// for a download. Not for /admin or /dealer visitors, who never use them.
+if (typeof window !== "undefined" && !/^\/(admin|dealer)(\/|$)/.test(window.location.pathname)) {
+  prefetchIdle([
+    () => import("./pages/Shop"), () => import("./pages/ProductDetail"), () => import("./pages/Cart"),
+    () => import("./pages/Deals"), () => import("./pages/Brands"), () => import("./pages/CarModels"),
+    () => import("./pages/Contact"), () => import("./pages/About"), () => import("./pages/Blog"), () => import("./pages/Faq"),
+  ]);
+}
 
 import { AdminToastProvider } from "./admin/components/AdminToastProvider";
 import { RequireAdminRole, RoleRoute } from "./admin/components/RequireAdminRole";

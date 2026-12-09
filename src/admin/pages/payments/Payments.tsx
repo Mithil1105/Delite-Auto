@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
+import { Pager } from "../../../components/ui/Pager";
 import { supabase } from "../../../lib/supabaseClient";
 import { formatINR } from "../../../lib/format";
 import { useAdminToast } from "../../components/AdminToastProvider";
@@ -117,15 +119,24 @@ export default function Payments() {
   const periodStart = dateFrom ? new Date(dateFrom).toISOString() : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
   const periodEnd = dateTo ? new Date(`${dateTo}T23:59:59`).toISOString() : new Date().toISOString();
 
-  const loadKpis = async () => {
+  const loadKpis = async (fresh = false) => {
     if (!supabase) return;
+    const cacheKey = `admin:payments:kpis:${JSON.stringify([dateFrom, dateTo])}`;
+    const hit = fresh ? undefined : readPrivate<Kpis | null>(cacheKey);
+    if (hit) setKpis(hit);
     const { data } = await supabase.rpc("admin_payments_kpis", { p_start: periodStart, p_end: periodEnd });
     setKpis((data as Kpis | null) ?? null);
+    if (data) writePrivate(cacheKey, data);
   };
 
-  const loadRows = async () => {
+  const loadRows = async (fresh = false) => {
     if (!supabase) return;
-    setRows(null);
+    const cacheKey = `admin:payments:rows:${JSON.stringify([page, status, method, syncState, search, sort, dateFrom, dateTo])}`;
+    const hit = fresh ? undefined : readPrivate<{ rows: PaymentRow[]; total: number }>(cacheKey);
+    if (hit) {
+      setRows(hit.rows);
+      setTotal(hit.total);
+    } else setRows(null);
     const { data, error } = await supabase.rpc("admin_payments_list", {
       p_status: status === "all" ? null : [status],
       p_method: method === "all" ? null : method,
@@ -144,6 +155,7 @@ export default function Payments() {
     }
     setRows((data?.rows as PaymentRow[] | null) ?? []);
     setTotal((data?.total as number | null) ?? 0);
+    writePrivate(cacheKey, { rows: (data?.rows as PaymentRow[] | null) ?? [], total: (data?.total as number | null) ?? 0 });
   };
 
   useEffect(() => {
@@ -165,7 +177,7 @@ export default function Payments() {
     setRetrying(false);
     if (error || data?.error) showToast(data?.error ?? "Retry failed — still pending", "error");
     else showToast("Odoo sync succeeded");
-    await Promise.all([loadRows(), loadKpis()]);
+    await Promise.all([loadRows(true), loadKpis(true)]);
     if (selected?.id === row.id) {
       const refreshed = (rows ?? []).find((r) => r.id === row.id);
       if (refreshed) setSelected(refreshed);
@@ -225,6 +237,7 @@ export default function Payments() {
         </select>
       </div>
 
+      <Pager className="mb-3" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${rangeFrom}–${rangeTo} of ${total}`} />
       <div className="border border-line overflow-x-auto">
         <table className="w-full text-[13px]">
           <thead>
@@ -278,15 +291,9 @@ export default function Payments() {
         </table>
       </div>
 
-      {total > 0 && (
-        <div className="flex items-center justify-between mt-4 text-[13px]">
-          <span className="text-steel-500">{rangeFrom}–{rangeTo} of {total}</span>
-          <div className="flex gap-2">
-            <button type="button" disabled={page <= 0} onClick={() => setPage((p) => p - 1)} className="btn-ghost !px-3 !py-1.5 disabled:opacity-40">Prev</button>
-            <button type="button" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)} className="btn-ghost !px-3 !py-1.5 disabled:opacity-40">Next</button>
-          </div>
-        </div>
-      )}
+      {total > 0 && (totalPages > 1
+        ? <Pager className="mt-4" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${rangeFrom}–${rangeTo} of ${total}`} />
+        : <p className="mt-4 text-[13px] text-steel-500">{rangeFrom}–{rangeTo} of {total}</p>)}
 
       <Drawer open={!!selected} onClose={() => setSelected(null)} title={selected ? formatINR(selected.amount) : ""} subtitle={selected ? new Date(selected.created_at).toLocaleString() : ""}>
         {selected && (

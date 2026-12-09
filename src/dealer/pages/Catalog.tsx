@@ -1,9 +1,9 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState } from "react";
+import { Pager } from "../../components/ui/Pager";
 import { Link, useSearchParams } from "react-router-dom";
-import { Search } from "lucide-react";
 import { dealerApi, type CatalogProduct } from "../lib/dealerApi";
 import { productPath } from "../lib/slug";
-import { btnOutline, EmptyState, ErrorState, inputClass, money, PageLoading, ProductThumb, useApi } from "../ui";
+import { btnOutline, EmptyState, ErrorState, money, PageLoading, ProductThumb, useApi } from "../ui";
 import { AddToCartButton } from "../../components/product/AddToCartButton";
 import { quickAddQuantity, useDealerCart } from "../cart/cartActions";
 import { ApiError } from "../lib/transport";
@@ -23,9 +23,6 @@ export function Catalog() {
   const page = Math.max(1, Number(params.get("page")) || 1);
   const categoryId = Number(params.get("category")) || undefined;
   const companyId = Number(params.get("company")) || undefined;
-  const [draft, setDraft] = useState(q);
-  // Follow the address bar (top search bar, back button) without eating a space the user is still typing.
-  useEffect(() => setDraft((current) => (current.trim() === q ? current : q)), [q]);
   const { data, error, loading, reload } = useApi(() => dealerApi.catalog({ q: q || undefined, page, pageSize: 12, categoryId, companyId }), [q, page, categoryId, companyId]);
   const cats = useApi(() => dealerApi.categories(companyId), [companyId]);
 
@@ -36,18 +33,6 @@ export function Catalog() {
       else out.delete(k);
     }
     setParams(out);
-  };
-  // Search as the dealer types; the server does the matching.
-  useEffect(() => {
-    if (draft.trim() === q) return;
-    const timer = setTimeout(() => update({ q: draft.trim() || undefined, page: undefined }), 400);
-    return () => clearTimeout(timer);
-    // Only typing starts a search; `update` is rebuilt on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [draft]);
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    update({ q: draft.trim() || undefined, page: undefined });
   };
   const goPage = (p: number) => {
     update({ page: String(p) });
@@ -66,20 +51,15 @@ export function Catalog() {
           <h1 className="text-2xl font-semibold">My catalogue</h1>
           <p className="text-[13.5px] text-steel-500" aria-live="polite">{data ? `${data.total} product${data.total === 1 ? "" : "s"}${activeCompany ? ` from ${activeCompany.name}` : ""}${activeCategory ? ` in ${activeCategory.name}` : ""}${q ? ` matching “${q}”` : ""}` : " "}</p>
         </div>
-        <form onSubmit={submit} role="search" className="flex gap-2 w-full sm:w-auto">
-          <label htmlFor="cat-q" className="sr-only">Search products or SKU</label>
-          <input id="cat-q" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Search products or SKU" className={`${inputClass} sm:w-72`} />
-          <button type="submit" className={btnOutline} aria-label="Search"><Search className="w-4 h-4" /></button>
-        </form>
       </div>
 
       {(companies.length > 0 || types.length > 0) && (
-        <div className="space-y-2 mb-5">
+        <div className="flex flex-wrap gap-3 mb-5">
           {companies.length > 0 && (
             // A category may not exist under another company, so changing company starts it afresh.
-            <FilterRow label="Company" options={companies} selected={companyId} onSelect={(id) => update({ company: id, category: undefined, page: undefined })} />
+            <FilterSelect label="Company" allLabel="All companies" options={companies} selected={companyId} onSelect={(id) => update({ company: id, category: undefined, page: undefined })} />
           )}
-          {types.length > 0 && <FilterRow label="Category" options={types} selected={categoryId} onSelect={(id) => update({ category: id, page: undefined })} />}
+          {types.length > 0 && <FilterSelect label="Category" allLabel="All categories" options={types} selected={categoryId} onSelect={(id) => update({ category: id, page: undefined })} />}
         </div>
       )}
 
@@ -94,38 +74,26 @@ export function Catalog() {
       )}
       {!loading && !error && data && data.items.length > 0 && (
         <>
+          <Pager className="mb-4" page={data.page} totalPages={data.totalPages} onPage={goPage} />
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {data.items.map((p) => <ProductCard key={p.templateId} product={p} />)}
           </div>
-          {data.totalPages > 1 && (
-            <nav aria-label="Pagination" className="flex items-center justify-between mt-6 text-[13px]">
-              <span className="text-steel-500">Page {data.page} of {data.totalPages}</span>
-              <div className="flex gap-2">
-                <button type="button" className={btnOutline} disabled={data.page <= 1} onClick={() => goPage(data.page - 1)}>Previous</button>
-                <button type="button" className={btnOutline} disabled={data.page >= data.totalPages} onClick={() => goPage(data.page + 1)}>Next</button>
-              </div>
-            </nav>
-          )}
+          <Pager className="mt-6" page={data.page} totalPages={data.totalPages} onPage={goPage} />
         </>
       )}
     </div>
   );
 }
 
-function FilterRow({ label, options, selected, onSelect }: { label: string; options: { id: number; name: string; count: number }[]; selected: number | undefined; onSelect: (id: string | undefined) => void }) {
-  const chip = (on: boolean) => `px-3.5 h-9 rounded-full text-[13px] border ${on ? "bg-ink text-white border-ink" : "bg-white border-line hover:bg-steel-50"}`;
+function FilterSelect({ label, allLabel, options, selected, onSelect }: { label: string; allLabel: string; options: { id: number; name: string; count: number }[]; selected: number | undefined; onSelect: (id: string | undefined) => void }) {
   return (
-    <div role="group" aria-label={label} className="flex items-start gap-3">
-      <span className="w-[68px] shrink-0 leading-9 text-[12.5px] font-medium text-steel-500">{label}</span>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" aria-pressed={!selected} onClick={() => onSelect(undefined)} className={chip(!selected)}>All</button>
-        {options.map((o) => (
-          <button key={o.id} type="button" aria-pressed={o.id === selected} onClick={() => onSelect(String(o.id))} className={chip(o.id === selected)}>
-            {o.name} <span className="opacity-60">({o.count})</span>
-          </button>
-        ))}
-      </div>
-    </div>
+    <label className="flex items-center gap-2 text-[12.5px] font-medium text-steel-500">
+      {label}
+      <select value={selected ?? ""} onChange={(e) => onSelect(e.target.value || undefined)} className="h-10 min-w-[200px] max-w-[280px] rounded-md border border-line bg-white px-3 text-[14px] font-normal text-ink focus:outline-none focus:border-ink">
+        <option value="">{allLabel}</option>
+        {options.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.count})</option>)}
+      </select>
+    </label>
   );
 }
 

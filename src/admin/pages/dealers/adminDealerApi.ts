@@ -77,6 +77,7 @@ export interface BrandingRecord {
   tagline: string | null;
   welcome_text: string | null;
   show_public_price: boolean;
+  delite_mark?: "footer" | "header" | "none";
 }
 
 export interface ReadinessIssue {
@@ -269,6 +270,7 @@ export const adminDealers = {
   create: (p: Record<string, unknown>) => a<{ dealer: DealerRecord }>("dealers.create", p),
   update: (p: Record<string, unknown>) => a<{ dealer: DealerRecord; terms: Terms }>("dealers.update", p),
   branding: (p: Record<string, unknown>) => a<{ branding: BrandingRecord }>("dealers.branding", p),
+  deliteMarkAll: (deliteMark: "footer" | "header" | "none") => a<{ updated: number }>("dealers.deliteMarkAll", { deliteMark }),
   setStatus: (id: string, status: DealerStatus) => a<{ dealer: DealerRecord }>("dealers.setStatus", { id, status }),
   bulkSuspend: (ids: string[]) => a<{ suspended: number; skipped: string[] }>("dealers.bulkSuspend", { ids, confirm: true }),
   /** Email (default): emails the owner a link. "whatsapp": creates the owner's login without emailing, and returns the user to send the link to. */

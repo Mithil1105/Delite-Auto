@@ -123,6 +123,21 @@ export function DealerAuthProvider({ children }: { children: ReactNode }) {
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
+/** For the admin's "Preview as dealer": the portal's screens, "signed in" as the dealer, able to do nothing. */
+export function DealerPreviewAuth({ email, children }: { email: string; children: ReactNode }) {
+  const value: DealerAuthValue = {
+    ready: true,
+    signedIn: true,
+    mustChangePassword: false,
+    email,
+    signIn: async () => ({ error: "This is a preview." }),
+    signOut: async () => undefined,
+    requestReset: async () => undefined,
+    setPassword: async () => ({ error: "This is a preview." }),
+  };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
 export function useDealerAuth(): DealerAuthValue {
   const ctx = useContext(Ctx);
   if (!ctx) throw new Error("useDealerAuth must be used within DealerAuthProvider");

@@ -18,6 +18,7 @@ import { Picture } from "./ProductGallery";
 import { adminDealers, MANUAL_TRACKING_MILESTONES, MILESTONE_LABELS, type AdminOrderRow, type AuditEntry, type DealerListRow, type DealerUserView, type OfferView, type ReconcileReport } from "./adminDealerApi";
 import { useDealerDetail } from "./DealerDetail";
 import { DealerForm, termsPayload, valuesFromDealer } from "./DealerForm";
+import { Pager } from "../../../components/ui/Pager";
 import { adminInput, btnWhatsApp, btnWhatsAppSmall, Modal, useAdminBase } from "./dealerAdminUi";
 
 // -------------------------------------------------------------------------------------------------
@@ -82,6 +83,7 @@ export function DealerAccess() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   // Set after "Activate & invite on WhatsApp": the owner's login, whose WhatsApp preview then opens.
   const [openInvite, setOpenInvite] = useState<string | null>(null);
+  const [moreInvite, setMoreInvite] = useState(false);
 
   // The same preview window as a user's "WhatsApp invite" button; the login is created without any email.
   const inviteWhatsApp = async () => {
@@ -131,7 +133,11 @@ export function DealerAccess() {
 
       <section>
         <h3 className="font-semibold mb-2">Invitation</h3>
-        <p className="text-[13px] text-steel-500 mb-3">The dealer receives a single-use, expiring link to set their own password, by email or on WhatsApp. Passwords are never shown or sent in plain text.</p>
+        <p className="text-[13px] text-steel-500 mb-3">
+          The dealer gets a one-time link to set their own password.{" "}
+          {moreInvite && "It works once and expires, by email or WhatsApp. Passwords are never shown or sent in plain text. The WhatsApp message is only prepared: you press Send in WhatsApp yourself. "}
+          <button type="button" className="font-medium underline text-steel-700 hover:text-ink" aria-expanded={moreInvite} onClick={() => setMoreInvite((v) => !v)}>{moreInvite ? "View less" : "View more"}</button>
+        </p>
         {canInvite ? (
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={btnPrimary} disabled={!!busy || !detail.ready} onClick={invite}>{busy === "email" ? <Spinner /> : <Mail className="w-4 h-4" aria-hidden />} {d.status === "draft" ? "Activate & send invite" : "Resend invite"}</button>
@@ -141,12 +147,23 @@ export function DealerAccess() {
           <p className="text-[13px] text-steel-700">{d.status === "active" ? "This dealer is active. To help them sign in, they can use “Forgot your password?” on the portal." : `Invites aren't available while the dealer is ${d.status}.`}</p>
         )}
         {!detail.ready && canInvite && <p className="text-[12.5px] text-steel-500 mt-2">Complete the checklist above first.</p>}
-        {detail.ready && canInvite && !d.contact_phone && <p className="text-[12.5px] text-steel-500 mt-2">To invite on WhatsApp, add the dealer's mobile number on the Overview tab. The WhatsApp message is only prepared: you press Send in WhatsApp yourself.</p>}
+        {detail.ready && canInvite && !d.contact_phone && <p className="text-[12.5px] text-steel-500 mt-2">To use WhatsApp, add the dealer's mobile number on the Overview tab.</p>}
         {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-[13px] ${msg.ok ? "text-emerald-700" : "text-sale"}`}>{msg.text}</p>}
       </section>
 
       <UsersPanel dealerId={d.id} users={detail.users} dealerActive={d.status === "active" || d.status === "invited"} dealerName={d.display_name} ownerContactName={d.contact_name} ownerPhone={d.contact_phone} onChanged={reload} openInvite={openInvite} onInviteOpened={() => setOpenInvite(null)} />
     </div>
+  );
+}
+
+/** A short line, with the rest behind "View more" / "View less". */
+function MoreText({ short, more, className }: { short: string; more: string; className?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <p className={className}>
+      {short} {open && `${more} `}
+      <button type="button" className="font-medium underline text-steel-700 hover:text-ink" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "View less" : "View more"}</button>
+    </p>
   );
 }
 
@@ -309,7 +326,7 @@ function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactNam
           continue;
         }
         await adminDealers.addUser(dealerId, { name: row.name.trim(), email: row.email.trim(), phone: row.phone.trim() });
-        done.push({ who, ok: true, text: row.email.trim() ? "Invite email sent." : "Added. Now press “WhatsApp invite” on their card." });
+        done.push({ who, ok: true, text: row.email.trim() ? "Invite email sent." : "Added. Now press “WhatsApp” under “Send password link” on their card." });
       } catch (err) {
         failed.push(row);
         done.push({ who, ok: false, text: failure(err) });
@@ -331,7 +348,7 @@ function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactNam
         )}
       </div>
       {users.length === 0 ? (
-        <p className="text-[13px] text-steel-500">No sign-in user yet — one is created when you send the invite.</p>
+        <MoreText className="text-[13px] text-steel-500" short="No sign-in user yet." more="One is created when you send the invite." />
       ) : (
         <div className="space-y-3">
           {users.map((u) => (
@@ -346,13 +363,21 @@ function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactNam
                 <div className="min-w-0"><dt className="text-[10.5px] font-semibold uppercase tracking-wide text-steel-500">Mobile</dt><dd className="mt-0.5 break-words text-[13px] text-ink">{phoneOf(u) ?? "Not set"}</dd></div>
                 <div className="min-w-0 sm:col-span-2"><dt className="text-[10.5px] font-semibold uppercase tracking-wide text-steel-500">Last sign-in</dt><dd className="mt-0.5 text-[13px] text-ink">{u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "Never"}</dd></div>
               </dl>
-              <div className="mt-4 flex flex-wrap gap-2 border-t border-line pt-3">
-                {u.status !== "disabled" && <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-semibold text-slate-800 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400" onClick={() => beginEdit(u)}>Edit details</button>}
-                {(u.status === "invited" || u.status === "active") && phoneOf(u) && <button type="button" className={btnWhatsAppSmall} disabled={busy === u.id} onClick={() => prepareWhatsApp(u, u.status === "invited" ? "invite" : "reset")} aria-label={`Prepare WhatsApp ${u.status === "invited" ? "invitation" : "password reset"} for ${name(u)}`}>{busy === u.id ? <Spinner /> : <MessageCircle className="w-3.5 h-3.5" aria-hidden />} {u.status === "invited" ? "WhatsApp invite" : "WhatsApp reset"}</button>}
-                {u.status !== "disabled" && u.email && <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-[12px] font-semibold text-blue-800 transition hover:bg-blue-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => sendReset(u)}>Email reset link</button>}
-                {u.status === "disabled"
-                  ? <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-800 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "active"), `${name(u)} can sign in again.`)}>Enable user</button>
-                  : <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-[12px] font-semibold text-rose-800 transition hover:bg-rose-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "disabled"), `${name(u)} was disabled and signed out.`)}>Disable user</button>}
+              <div className="mt-4 space-y-3 border-t border-line pt-3">
+                {u.status !== "disabled" && (phoneOf(u) || u.email) && (
+                  // Both buttons send the same thing: a one-time link to set a password (an invitation for a new login, a reset for a signed-in one).
+                  <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Send a password link">
+                    <span className="mr-1 text-[10.5px] font-semibold uppercase tracking-wide text-steel-500">Send password link</span>
+                    {(u.status === "invited" || u.status === "active") && phoneOf(u) && <button type="button" className={btnWhatsAppSmall} disabled={busy === u.id} onClick={() => prepareWhatsApp(u, u.status === "invited" ? "invite" : "reset")} aria-label={`Prepare a WhatsApp ${u.status === "invited" ? "invitation" : "password reset"} for ${name(u)}`}>{busy === u.id ? <Spinner /> : <MessageCircle className="w-3.5 h-3.5" aria-hidden />} WhatsApp</button>}
+                    {u.email && <button type="button" className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-semibold text-slate-800 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-60" disabled={busy === u.id} onClick={() => sendReset(u)} aria-label={`Email a password link to ${name(u)}`}><Mail className="w-3.5 h-3.5" aria-hidden /> Email</button>}
+                  </div>
+                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {u.status !== "disabled" && <button type="button" className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-semibold text-slate-800 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-60" onClick={() => beginEdit(u)}>Edit details</button>}
+                  {u.status === "disabled"
+                    ? <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-800 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "active"), `${name(u)} can sign in again.`)}>Enable user</button>
+                    : <button type="button" className="ml-auto inline-flex min-h-9 items-center justify-center rounded-md px-3 py-2 text-[12px] font-semibold text-rose-700 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "disabled"), `${name(u)} was disabled and signed out.`)}>Disable user</button>}
+                </div>
               </div>
             </article>
           ))}
@@ -362,7 +387,7 @@ function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactNam
         <form className="mt-4 space-y-3" onSubmit={addAll} noValidate>
           <div>
             <h4 className="font-semibold text-[14px]">Add users</h4>
-            <p className="text-[12.5px] text-steel-500">Enter an email, a mobile number, or both. With an email they get an invite link; with only a mobile number, use “WhatsApp invite” on their card. Everyone sets their own password.</p>
+            <MoreText className="text-[12.5px] text-steel-500" short="Enter an email, a mobile number, or both." more="With an email they get an invite link; with only a mobile number, use “WhatsApp invite” on their card. Everyone sets their own password." />
           </div>
           {rows.map((r, i) => (
             <div key={i} className="flex flex-wrap items-end gap-3">
@@ -388,7 +413,7 @@ function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactNam
         </ul>
       )}
       {msg && <p role={msg.ok ? "status" : "alert"} className={`mt-3 text-[13px] ${msg.ok ? "text-emerald-700" : "text-sale"}`}>{msg.text}</p>}
-      <p className="text-[12px] text-steel-500 mt-2">Suspending a dealer or disabling a user blocks their next request immediately and ends their sessions.</p>
+      <MoreText className="text-[12px] text-steel-500 mt-2" short="Suspending or disabling blocks access at once." more="Suspending a dealer or disabling a user blocks their next request immediately and ends their sessions." />
       {editingUser && <Modal title={`Edit ${editingUser.role === "owner" ? "dealer owner" : "dealer user"}`} onClose={() => setEditingUser(null)}>
         <form className="space-y-4" onSubmit={saveUserEdit}>
           <p className="text-[13px] text-steel-600">Changes are saved to the dealer record and Supabase Auth together. The user's existing sessions will be signed out so the updated login details take effect.</p>
@@ -494,6 +519,38 @@ function OffersPanel({ dealerId, offers, onChanged }: { dealerId: string; offers
 // Branding
 // -------------------------------------------------------------------------------------------------
 
+type DeliteMark = "footer" | "header" | "none";
+const DELITE_MARKS: { value: DeliteMark; title: string; hint: string }[] = [
+  { value: "footer", title: "Bottom of side menu", hint: "Delite Auto logo sits at the bottom of the left menu." },
+  { value: "header", title: "Top bar watermark", hint: "Delite Auto logo shows in the top bar, beside the notifications." },
+  { value: "none", title: "No watermark", hint: "Only the dealer's own name and logo. Nothing from Delite Auto." },
+];
+
+/** A tiny drawing of the dealer portal showing where the Delite Auto logo would sit. */
+function MarkPreview({ value, accent }: { value: DeliteMark; accent: string }) {
+  const logo = <img src="/images/brand/delite-logo.png" alt="" className="h-3 w-auto" />;
+  return (
+    <span aria-hidden className="mb-2 block overflow-hidden rounded-md border border-line bg-white">
+      <span className="flex h-5 items-center gap-1 border-b border-line px-1.5">
+        <span className="h-2.5 w-2.5 rounded-sm bg-steel-200" />
+        <span className="h-1.5 w-8 rounded bg-steel-200" />
+        <span className="ml-auto flex items-center gap-1">
+          {value === "header" && logo}
+          <span className="h-2 w-2 rounded-full bg-steel-200" />
+          <span className="h-2 w-2 rounded-full" style={{ background: accent }} />
+        </span>
+      </span>
+      <span className="flex h-16">
+        <span className="flex w-1/4 flex-col justify-between border-r border-line bg-steel-50 p-1">
+          <span className="space-y-1"><span className="block h-1.5 rounded bg-steel-200" /><span className="block h-1.5 rounded bg-steel-200" /><span className="block h-1.5 rounded bg-steel-200" /></span>
+          {value === "footer" && logo}
+        </span>
+        <span className="flex-1 space-y-1 p-1.5"><span className="block h-5 rounded bg-steel-100" /><span className="block h-1.5 w-2/3 rounded bg-steel-100" /></span>
+      </span>
+    </span>
+  );
+}
+
 export function DealerBranding() {
   const { detail, reload } = useDealerDetail();
   const b = detail.branding;
@@ -503,7 +560,7 @@ export function DealerBranding() {
   const [accent, setAccent] = useState(b?.accent_color ?? "#10148F");
   const [tagline, setTagline] = useState(b?.tagline ?? "");
   const [welcome, setWelcome] = useState(b?.welcome_text ?? "");
-  const [showPublic, setShowPublic] = useState(b?.show_public_price ?? false);
+  const [mark, setMark] = useState<DeliteMark>(b?.delite_mark ?? "footer");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
@@ -512,11 +569,25 @@ export function DealerBranding() {
     setBusy(true);
     setMsg(null);
     try {
-      await adminDealers.branding({ id: d.id, logoPath: logo ?? null, coverPath: cover ?? null, accentColor: accent, tagline: tagline || null, welcomeText: welcome || null, showPublicPrice: showPublic });
+      await adminDealers.branding({ id: d.id, logoPath: logo ?? null, coverPath: cover ?? null, accentColor: accent, tagline: tagline || null, welcomeText: welcome || null, deliteMark: mark });
       setMsg({ ok: true, text: "Branding saved — live for the dealer on their next page load." });
       reload();
     } catch (err) {
       setMsg({ ok: false, text: err instanceof ApiError ? err.message : "Couldn't save" });
+    } finally {
+      setBusy(false);
+    }
+  };
+  const applyToAll = async () => {
+    if (!window.confirm("Set this Delite Auto logo placement for every dealer? Their current choice will be replaced.")) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await adminDealers.deliteMarkAll(mark);
+      setMsg({ ok: true, text: `Applied to ${r.updated} dealer${r.updated === 1 ? "" : "s"}.` });
+      reload();
+    } catch (err) {
+      setMsg({ ok: false, text: err instanceof ApiError ? err.message : "Couldn't apply" });
     } finally {
       setBusy(false);
     }
@@ -539,7 +610,20 @@ export function DealerBranding() {
         </div>
         <div><label className={labelClass} htmlFor="br-tag">Tagline</label><input id="br-tag" className={inputClass} value={tagline} onChange={(e) => setTagline(e.target.value)} maxLength={140} /></div>
         <div><label className={labelClass} htmlFor="br-wel">Welcome message</label><textarea id="br-wel" className={`${inputClass} h-auto py-2`} rows={3} value={welcome} onChange={(e) => setWelcome(e.target.value)} maxLength={400} /></div>
-        <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" checked={showPublic} onChange={(e) => setShowPublic(e.target.checked)} /> <span>Show the public reference price to this dealer<br /><span className="text-steel-500 text-[12px]">Off by default — dealers normally see only their contract price.</span></span></label>
+        <fieldset>
+          <legend className={labelClass}>Delite Auto logo in this dealer's portal</legend>
+          <div className="grid gap-2 sm:grid-cols-3" role="radiogroup" aria-label="Delite Auto logo placement">
+            {DELITE_MARKS.map((m) => (
+              <label key={m.value} className={`cursor-pointer rounded-lg border p-3 text-[12.5px] has-[:focus-visible]:outline has-[:focus-visible]:outline-2 ${mark === m.value ? "border-[var(--admin-accent,#c2410c)] bg-orange-50" : "border-line bg-white hover:bg-steel-50"}`}>
+                <input type="radio" name="delite-mark" className="sr-only" checked={mark === m.value} onChange={() => setMark(m.value)} />
+                <MarkPreview value={m.value} accent={safeAccent} />
+                <span className="block font-semibold text-[13px]">{m.title}</span>
+                <span className="mt-0.5 block text-steel-500">{m.hint}</span>
+              </label>
+            ))}
+          </div>
+          <button type="button" className="mt-2 text-[12.5px] font-semibold underline disabled:opacity-60" disabled={busy} onClick={applyToAll}>Use this for all dealers</button>
+        </fieldset>
         <div className="flex items-center gap-3">
           <button type="button" className={btnPrimary} disabled={busy || !validHex} onClick={save}>{busy && <Spinner />} Save &amp; publish</button>
           {msg && <span role={msg.ok ? "status" : "alert"} className={`text-[13px] ${msg.ok ? "text-emerald-700" : "text-sale"}`}>{msg.text}</span>}
@@ -633,6 +717,7 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
       {!loading && data && data.rows.length === 0 && <EmptyState title="No dealer orders">Orders placed from the dealer portal appear here.</EmptyState>}
       {!loading && data && data.rows.length > 0 && (
         <>
+          <Pager className="mb-3" page={page} totalPages={totalPages} onPage={setPage} />
           <div className="bg-white border border-line rounded-lg overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line">
@@ -657,11 +742,7 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
               </tbody>
             </table>
           </div>
-          {totalPages > 1 && <div className="flex items-center justify-end gap-2 mt-4 text-[13px]">
-            <span className="text-steel-500 mr-1">Page {page} of {totalPages}</span>
-            <button type="button" className={btnOutline} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button>
-            <button type="button" className={btnOutline} disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</button>
-          </div>}
+          <Pager className="mt-4" page={page} totalPages={totalPages} onPage={setPage} />
         </>
       )}
       {openRow && <OrderModal row={openRow} onClose={() => setOpenRow(null)} onChanged={reload} />}
@@ -967,12 +1048,12 @@ const ACTOR_KIND: Record<string, string> = { admin: "Delite team", dealer: "Deal
 /** Long detail lists (a price publish can touch dozens of products) stay short until asked for. */
 function ActivityDetails({ lines, images }: { lines: ActivityLine[]; images: Map<number, string> }) {
   const [open, setOpen] = useState(false);
-  const hidden = lines.length > 4 ? lines.length - 3 : 0;
+  const hidden = lines.length > 1 ? lines.length - 1 : 0;
   if (lines.length === 0) return null;
   return (
     <>
       <ul className="mt-1 space-y-1.5 text-steel-500 break-words">
-        {(open || !hidden ? lines : lines.slice(0, 3)).map((line, i) => {
+        {(open || !hidden ? lines : lines.slice(0, 1)).map((line, i) => {
           if (typeof line === "string") return <li key={i}>{line}</li>;
           const src = (line.templateId && images.get(line.templateId)) || null;
           return (
@@ -1031,13 +1112,6 @@ export function DealerActivity() {
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
   const events = (data?.rows ?? []).map((r: AuditEntry) => ({ r, what: describeActivity(r, data?.lookups) }));
   const images = useProductImages(events.flatMap((e) => e.what.details.flatMap((d) => (typeof d !== "string" && d.templateId ? [d.templateId] : []))));
-  const [naming, setNaming] = useState<{ userId: string; name: string } | null>(null);
-  const saveName = async (name: string) => {
-    if (!naming) return;
-    await adminDealers.setUserName(detail.dealer.id, naming.userId, name);
-    setNaming(null);
-    reload();
-  };
   const hasFilters = !!(category || search || from || to);
   const resetFilters = () => {
     setCategory("");
@@ -1073,6 +1147,7 @@ export function DealerActivity() {
       {!loading && data && data.rows.length === 0 && <EmptyState title={hasFilters ? "No events match these filters" : "No activity yet"} />}
       {!loading && data && data.rows.length > 0 && (
         <>
+          <Pager className="mb-3" page={page} totalPages={totalPages} onPage={setPage} summary={`${data.total} events · page ${page} of ${totalPages}`} />
           <div className="bg-white border border-line rounded-lg">
             <table className="w-full text-[12.5px]">
               <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line"><tr><th className="p-3 font-medium">When</th><th className="p-3 font-medium">Who</th><th className="p-3 font-medium">What happened</th></tr></thead>
@@ -1080,15 +1155,12 @@ export function DealerActivity() {
                 {events.map(({ r, what }) => {
                   const kind = ACTOR_KIND[r.actorType] ?? r.actorType;
                   const account = r.actorId ? data.lookups?.accounts?.[r.actorId] : undefined;
-                  // Only dealer logins can be named from here.
-                  const editName = account?.userId ? () => setNaming({ userId: account.userId!, name: r.actorName ?? "" }) : null;
                   return (
                     <tr key={r.id}>
                       <td className="p-3 sm:whitespace-nowrap">{formatDateTime(r.at)}</td>
                       <td className="p-3 min-w-[150px] max-w-[220px] break-words">
                         <div className="font-semibold">{r.actorName ?? (r.actorType === "system" ? "System" : kind)}</div>
                         {r.actorName && <div className="text-[11.5px] text-steel-500">{kind}{account?.login && account.login !== r.actorName ? ` · ${account.login}` : ""}</div>}
-                        {editName && <button type="button" className="mt-0.5 text-[11.5px] font-semibold text-steel-700 underline underline-offset-2 hover:text-ink" onClick={editName}>{account?.named ? "Edit name" : "Add name"}</button>}
                       </td>
                       <td className="p-3 w-full">
                         <div className="text-steel-700 font-medium">{what.title}</div>
@@ -1100,47 +1172,9 @@ export function DealerActivity() {
               </tbody>
             </table>
           </div>
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between mt-4 text-[13px]">
-              <span className="text-steel-500">{data.total} events · page {page} of {totalPages}</span>
-              <div className="flex gap-2"><button type="button" className={btnOutline} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button><button type="button" className={btnOutline} disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</button></div>
-            </div>
-          )}
+          <Pager className="mt-4" page={page} totalPages={totalPages} onPage={setPage} summary={`${data.total} events · page ${page} of ${totalPages}`} />
         </>
       )}
-      {naming && <NameModal initial={naming.name} onClose={() => setNaming(null)} onSave={saveName} />}
     </div>
-  );
-}
-
-function NameModal({ initial, onClose, onSave }: { initial: string; onClose: () => void; onSave: (name: string) => Promise<void> }) {
-  const [name, setName] = useState(initial);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (name.trim().length < 2) return setErr("Enter the person's full name.");
-    setBusy(true);
-    setErr(null);
-    try {
-      await onSave(name.trim());
-    } catch (e2) {
-      setErr(e2 instanceof ApiError ? e2.message : "Something went wrong");
-      setBusy(false);
-    }
-  };
-  return (
-    <Modal title="Person's name" onClose={onClose}>
-      <form onSubmit={submit}>
-        <label htmlFor="who-name" className={labelClass}>Full name</label>
-        <input id="who-name" autoFocus maxLength={120} className={`${adminInput} w-full`} value={name} onChange={(e) => setName(e.target.value)} />
-        <p className="mt-2 text-[12px] text-steel-500">Shown everywhere this person appears, including past activity.</p>
-        {err && <p role="alert" className="mt-2 text-[13px] text-sale">{err}</p>}
-        <div className="flex justify-end gap-2 mt-4">
-          <button type="button" className={btnOutline} onClick={onClose}>Cancel</button>
-          <button type="submit" className={btnPrimary} disabled={busy}>{busy && <Spinner />} Save name</button>
-        </div>
-      </form>
-    </Modal>
   );
 }

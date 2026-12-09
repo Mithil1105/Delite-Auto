@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type MouseEvent } from "react";
+import { Pager } from "../../../components/ui/Pager";
 import { Copy, Eye, FileDown, FileUp, History, Pencil, Plus, Tags, Trash2, UploadCloud, X } from "lucide-react";
 import { rupeesToPaise } from "../../../../supabase/functions/_shared/dealer/pricing";
 import { ApiError } from "../../../dealer/lib/transport";
@@ -59,6 +60,23 @@ export default function DealerCatalog() {
   const [productFor, setProductFor] = useState<GridRow | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  // Saves on its own (not part of the price drafts): whether this dealer also sees the public reference price.
+  const [showPublic, setShowPublic] = useState(detail.branding?.show_public_price ?? false);
+  const [publicBusy, setPublicBusy] = useState(false);
+  const togglePublic = async (next: boolean) => {
+    setShowPublic(next);
+    setPublicBusy(true);
+    try {
+      await adminDealers.branding({ id: dealerId, showPublicPrice: next });
+      setNotice({ ok: true, text: next ? "This dealer now sees the public reference price." : "This dealer now sees only their contract price." });
+      reloadDetail();
+    } catch (err) {
+      setShowPublic(!next);
+      fail(err);
+    } finally {
+      setPublicBusy(false);
+    }
+  };
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q), 250);
@@ -239,6 +257,10 @@ export default function DealerCatalog() {
 
   return (
     <div className="pb-24">
+      <label className="mb-4 flex items-start gap-2 text-[13px]">
+        <input type="checkbox" className="mt-1" checked={showPublic} disabled={publicBusy} onChange={(e) => togglePublic(e.target.checked)} />
+        <span>Show the public reference price to this dealer<br /><span className="text-steel-500 text-[12px]">Off by default: dealers normally see only their contract price. Saves as soon as you tick it.</span></span>
+      </label>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <label className="sr-only" htmlFor="cg-q">Search assigned products</label>
         <input id="cg-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products or SKU" className={`${adminInput} w-52`} />
@@ -294,6 +316,7 @@ export default function DealerCatalog() {
             <li className="flex items-center gap-1.5"><History className="w-3.5 h-3.5 shrink-0" aria-hidden /><span><strong className="text-ink">Price history</strong> — every earlier price, and restore any of them.</span></li>
           </ul>
           <label className="min-[1480px]:hidden flex items-center gap-2 mb-2 text-[12.5px]"><input type="checkbox" checked={allSelected} onChange={toggleAll} /> Select all</label>
+          <Pager className="mb-2" page={page} totalPages={data.totalPages} onPage={setPage} summary={`${data.total} products · page ${page} of ${data.totalPages}`} />
           <div className="bg-white border border-line rounded-lg">
             <table className="w-full text-[12.5px] max-[1479px]:block">
               <thead className="max-[1479px]:hidden text-left text-[11px] uppercase tracking-wide text-steel-500 border-b border-line">
@@ -311,12 +334,7 @@ export default function DealerCatalog() {
               </tbody>
             </table>
           </div>
-          {data.totalPages > 1 && (
-            <div className="flex items-center justify-between mt-4 text-[13px]">
-              <span className="text-steel-500">{data.total} products · page {page} of {data.totalPages}</span>
-              <div className="flex gap-2"><button type="button" className={btnOutline} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button><button type="button" className={btnOutline} disabled={page >= data.totalPages} onClick={() => setPage((p) => p + 1)}>Next</button></div>
-            </div>
-          )}
+          <Pager className="mt-4" page={page} totalPages={data.totalPages} onPage={setPage} summary={`${data.total} products · page ${page} of ${data.totalPages}`} />
         </>
       )}
 

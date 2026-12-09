@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { readPrivate, writePrivate } from "../../lib/sessionReadCache";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { useOdooHealth } from "../hooks/useOdooHealth";
@@ -50,6 +51,15 @@ export default function Overview() {
     const todayStart = new Date();
     todayStart.setHours(0, 0, 0, 0);
 
+    // The dashboard opens with what it showed last time; the counts below refresh it.
+    const hit = readPrivate<{ stats: Stats; attention: AttentionStats; lastPublishedAt: string | null; recentActivity: { action: string; created_at: string }[] }>("admin:overview");
+    if (hit) {
+      setStats(hit.stats);
+      setAttention(hit.attention);
+      setLastPublishedAt(hit.lastPublishedAt);
+      setRecentActivity(hit.recentActivity);
+    }
+
     Promise.all([
       getPageSections("homepage"),
       getLastPublication("homepage"),
@@ -62,20 +72,23 @@ export default function Overview() {
       supabase.from("payment_attempts").select("id", { count: "exact", head: true }).eq("status", "failed").gte("created_at", todayStart.toISOString()),
     ]).then(([sections, lastPub, orders, pendingReviews, activity, syncPending, failedEmails, openEnquiries, paymentFailures]) => {
       if (cancelled) return;
-      setStats({
+      const nextStats = {
         sectionsVisible: sections.filter((s) => s.visible).length,
         sectionsTotal: sections.length,
         ordersCount: orders.count ?? 0,
         pendingReviews: pendingReviews.count ?? 0,
-      });
-      setAttention({
+      };
+      const nextAttention = {
         odooSyncPending: syncPending.count ?? 0,
         failedEmails: failedEmails.count ?? 0,
         openEnquiries: openEnquiries.count ?? 0,
         paymentFailuresToday: paymentFailures.count ?? 0,
-      });
+      };
+      setStats(nextStats);
+      setAttention(nextAttention);
       setLastPublishedAt(lastPub?.publishedAt ?? null);
       setRecentActivity(activity.data ?? []);
+      writePrivate("admin:overview", { stats: nextStats, attention: nextAttention, lastPublishedAt: lastPub?.publishedAt ?? null, recentActivity: activity.data ?? [] });
     });
 
     return () => {

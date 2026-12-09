@@ -148,7 +148,7 @@ export interface Me {
   dealer: { id: string; code: string; displayName: string; legalName: string; status: string };
   /** `name` is null until one is saved; an older deployed function does not send it. */
   user: { email: string; name?: string | null; orderSoundsEnabled?: boolean };
-  branding: { logoPath: string | null; coverPath: string | null; accentColor: string; tagline: string | null; welcomeText: string | null } | null;
+  branding: { logoPath: string | null; coverPath: string | null; accentColor: string; tagline: string | null; welcomeText: string | null; deliteMark?: "footer" | "header" | "none" } | null;
   terms: { purchaseMethod: "request_order" | "po_required"; paymentTerms: string | null; shippingLabel: string };
   /** Optional: an older deployed function does not send it. */
   support?: { name: string | null; email: string | null; phone: string | null };

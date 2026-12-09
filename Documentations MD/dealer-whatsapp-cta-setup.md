@@ -61,7 +61,7 @@ Keep these values in Supabase secrets. Do not put the Meta token in Vite variabl
 
 ## Flow and safety
 
-1. Admin chooses the invited user's **WhatsApp invite** or active user's **WhatsApp reset** button and previews the message.
+1. Admin presses **WhatsApp** under "Send password link" on the user's card and previews the message.
 2. On **Send WhatsApp message**, the Edge Function checks dealer scope, user status, and phone number.
 3. Supabase Auth creates a one-use recovery token. The Edge Function sends only its hash as the template button suffix through Meta's Graph API.
 4. The dealer taps the titled button. The dealer app exchanges the hash using `verifyOtp`, removes it from the address bar, and opens the password form.

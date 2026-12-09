@@ -79,6 +79,8 @@ export interface BrandingRow {
   tagline: string | null;
   welcome_text: string | null;
   show_public_price: boolean;
+  /** Where the Delite Auto logo shows in the dealer portal. */
+  delite_mark: "footer" | "header" | "none";
   updated_at: string;
 }
 

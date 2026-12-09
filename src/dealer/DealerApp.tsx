@@ -5,7 +5,7 @@ import { DealerShell } from "./DealerShell";
 import { dealerBasename } from "./lib/media";
 import { PortalBrandProvider } from "./lib/portalBrand";
 import { DealerNotFound, ForgotPassword, Landing, Login, PublicContact, SetPassword } from "./pages/public";
-import { lazyPage } from "../lib/progress";
+import { lazyPage, prefetchIdle } from "../lib/progress";
 import { SplashLoader, TopProgressBar } from "../components/ui/Loader";
 
 const Dashboard = lazyPage(() => import("./pages/Dashboard"));
@@ -18,6 +18,12 @@ const OrderDetail = lazyPage(() => import("./pages/Orders").then((m) => ({ defau
 const OrderPrint = lazyPage(() => import("./pages/OrderPrint"));
 const Account = lazyPage(() => import("./pages/Account").then((m) => ({ default: m.Account })));
 const Support = lazyPage(() => import("./pages/Support").then((m) => ({ default: m.Support })));
+
+// Every dealer screen downloads quietly once the first one is showing, so moving between them never pauses.
+prefetchIdle([
+  () => import("./pages/Catalog"), () => import("./pages/ProductDetail"), () => import("./pages/Cart"),
+  () => import("./pages/Orders"), () => import("./pages/Support"), () => import("./pages/Account"),
+]);
 
 /**
  * The dealer portal SPA — a separate entry (dealer.html) from the B2C storefront, so none of its code

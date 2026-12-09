@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { Pager } from "../../../components/ui/Pager";
 import { Link } from "react-router-dom";
 import { SUPPORT_STATUSES } from "../../../../supabase/functions/_shared/dealer/types";
 import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { SUPPORT_CATEGORY_LABELS, SUPPORT_PRIORITY, SUPPORT_STATUS, type SupportStatus } from "../../../dealer/lib/support";
 import { ApiError } from "../../../dealer/lib/transport";
-import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, inputClass, labelClass, PageLoading, Spinner, useApi } from "../../../dealer/ui";
+import { btnPrimary, EmptyState, ErrorState, formatDateTime, inputClass, labelClass, PageLoading, Spinner, useApi } from "../../../dealer/ui";
 import { adminDealers, type AdminSupportRequest } from "./adminDealerApi";
 import { adminInput, ADMIN_ACCENT_STYLE } from "./dealerAdminUi";
 
@@ -30,15 +31,11 @@ export function SupportRequests() {
       {loading && !data && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && data.rows.length === 0 && <EmptyState title="No requests">Nothing to show for this filter.</EmptyState>}
+      {data && <Pager page={page} totalPages={Math.max(1, Math.ceil(data.total / data.pageSize))} onPage={setPage} summary={`${data.total} requests · page ${page}`} />}
       <ul className="space-y-3">
         {data?.rows.map((r) => <Card key={r.id} request={r} onSaved={reload} />)}
       </ul>
-      {data && data.total > data.pageSize && (
-        <div className="flex items-center justify-between mt-4 text-[13px]">
-          <span className="text-steel-500">{data.total} requests · page {page}</span>
-          <div className="flex gap-2"><button type="button" className={btnOutline} disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button><button type="button" className={btnOutline} disabled={page * data.pageSize >= data.total} onClick={() => setPage(page + 1)}>Next</button></div>
-        </div>
-      )}
+      {data && <Pager className="mt-4" page={page} totalPages={Math.max(1, Math.ceil(data.total / data.pageSize))} onPage={setPage} summary={`${data.total} requests · page ${page}`} />}
     </div>
   );
 }

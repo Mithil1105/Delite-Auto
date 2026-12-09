@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
 import { supabase } from "../../../lib/supabaseClient";
 import { useActivityLog } from "../../hooks/useActivityLog";
 import { Loader } from "../../../components/ui/Loader";
@@ -30,12 +31,16 @@ export default function AdminContact() {
   const [filter, setFilter] = useState<Status | "all">("new");
   const [selected, setSelected] = useState<Enquiry | null>(null);
 
-  const load = async () => {
+  const load = async (fresh = false) => {
     if (!supabase) return;
+    const cacheKey = `admin:contact:${filter}`;
+    const hit = fresh ? undefined : readPrivate<Enquiry[]>(cacheKey);
+    if (hit) setRows(hit);
     let query = supabase.from("contact_enquiries").select("*").order("created_at", { ascending: false }).limit(200);
     if (filter !== "all") query = query.eq("status", filter);
     const { data } = await query;
     setRows((data as Enquiry[] | null) ?? []);
+    writePrivate(cacheKey, (data as Enquiry[] | null) ?? []);
   };
 
   useEffect(() => {
@@ -48,7 +53,7 @@ export default function AdminContact() {
     await supabase.from("contact_enquiries").update({ status, updated_at: new Date().toISOString() }).eq("id", row.id);
     await logActivity("contact.status_changed", "contact_enquiry", row.id, { status });
     setSelected(null);
-    await load();
+    await load(true);
   };
 
   return (

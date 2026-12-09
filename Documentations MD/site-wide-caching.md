@@ -1,0 +1,51 @@
+# Site-wide caching of private screens (admin, dealer portal, customer account)
+
+## Metadata
+
+| Field          | Value                                   |
+|----------------|------------------------------------------|
+| Feature name   | Remembered reads for admin, dealer and customer screens |
+| File           | `Documentations MD/site-wide-caching.md` |
+| Branch         | `jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support` |
+| Owner          | Jay |
+| Status         | Done (front end only); not yet seen on the live site; not committed |
+| Created        | 2026-12-09 |
+| Last updated   | 2026-12-09 |
+
+## Summary
+
+Public data (catalogue, website content, built files) was already cached (`loading-and-caching.md`).
+Private screens were not: admin lists refetched from scratch on every visit, and the dealer portal's
+memory cache was lost on refresh. Now every private read is remembered and shown at once, and the real
+request runs behind it and replaces it.
+
+## Scope
+
+- New `src/lib/sessionReadCache.ts` (`readPrivate` / `writePrivate` / `clearPrivateReads`): memory plus
+  `sessionStorage`. Entries older than 15 minutes are ignored. Wiped when the signed-in person changes or
+  signs out. Never `localStorage` (so private data is gone when the tab closes).
+- Dealer portal and admin dealer pages: `readCache` in `src/dealer/lib/transport.ts` is now backed by it,
+  so a page refresh still opens screens at once (it still empties after any write, as before).
+- Admin screens: Overview, Orders, Payments (rows and totals), Reviews, Email delivery, Contact, Activity log.
+  Each keeps the last answer per filter and page. After an admin changes something (approve a review,
+  retry an email, change an enquiry status, retry a payment) the list loads fresh, so old values never flash.
+- Customer account: order list (My Orders and the account overview share one entry).
+- Not covered: the admin product browser and storefront already use the public cache; customer
+  addresses/profile/order detail, admin users, media library and integrations still load fresh.
+
+## Safety notes
+
+Private data lives only in the tab's session storage and in memory. A remembered answer is only a first
+paint: every screen still fetches the real data and replaces it, so nothing stays stale.
+
+## Testing / verification
+
+`src/lib/sessionReadCache.test.ts` (write/read, session storage only, survives a refresh, 15-minute expiry,
+clear by prefix). Type check clean; `src` and `supabase/functions/_shared` tests pass except the 3 old
+`odooCheckoutHandoff` failures. Not measured on the live site.
+
+## Revision log
+
+| Date       | Author | Change |
+|------------|--------|--------|
+| 2026-12-09 | Claude | Added the private read cache and applied it to the dealer portal, admin lists and customer orders. |

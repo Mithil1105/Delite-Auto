@@ -89,6 +89,11 @@ Template for new docs: [template.md](template.md)
 | [server-side-search.md](server-side-search.md) | Case-insensitive, any-word-order search done by the server | main | Server live; website not published | 2026-12-08 |
 | [dealer-whatsapp-cta-setup.md](dealer-whatsapp-cta-setup.md) | Dealer invite/reset links shared as a WhatsApp draft | `jay/features/dealer-portal-and-security-order-tracking` | Server deployed; link needs the website published | 2026-12-08 |
 | [dealer-password-links.md](dealer-password-links.md) | No temporary passwords; users set their own through email or WhatsApp links | main | Server live; website not published | 2026-12-09 |
+| [admin-pagination.md](admin-pagination.md) | Previous / Next and go-to-page above and below every admin and dealer list | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Front end only; not committed | 2026-12-09 |
+| [dealer-login-input-rules.md](dealer-login-input-rules.md) | Dealer sign-in: Mobile and Email choices accept only their own kind of value | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Front end only; not committed | 2026-12-09 |
+| [dealer-portal-branding-choice.md](dealer-portal-branding-choice.md) | Dealer portal Appearance: with / without Delite Auto branding; smaller search bar | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Front end only; not committed | 2026-12-09 |
+| [portal-speed-and-catalogue-filters.md](portal-speed-and-catalogue-filters.md) | Faster Preview as dealer, remembered reads, one search bar, dropdown filters | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Front end only; not committed | 2026-12-09 |
+| [dealer-preview-full-portal.md](dealer-preview-full-portal.md) | Preview as dealer runs the real dealer portal screens, read-only | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Done; admin-dealers deployed; not committed | 2026-12-09 |
 | [dealer-accent-colour-wheel.md](dealer-accent-colour-wheel.md) | Colour wheel replaces the accent swatches in dealer branding | main | Done (local only) | 2026-12-08 |
 | [portal-logo-home-link.md](portal-logo-home-link.md) | Logo/title returns to the public landing page from admin and dealer portals | main | Done (local only) | 2026-12-08 |
 | [dealer-moq-only.md](dealer-moq-only.md) | MOQ only (Pack removed), instant checks, closable messages | main | Done (local only) | 2026-12-08 |
@@ -322,3 +327,15 @@ Template for new docs: [template.md](template.md)
 | 2026-12-09 | Claude | dealer-password-links.md: the Access tab's Invitation step now also offers "Activate & invite on WhatsApp" (owner login created without an email, WhatsApp draft opens). `admin-dealers` deployed. Not committed. |
 | 2026-12-09 | Claude | dealer-password-links.md: all WhatsApp buttons on the Access tab are now green. Front end only. Not committed. |
 | 2026-12-09 | Claude | dealer-portal.md: admin dealer page tabs reordered (Branding before Catalogue & Pricing) to match the setup steps. Front end only. Not committed. |
+| 2026-12-09 | Claude | Added admin-pagination.md: one shared pager (Previous, Next, go to page) above and below every admin and dealer-portal list; dealer Activity tab lost "Add name" and collapses entry details behind View more / View less. Front end only. Not committed. |
+| 2026-12-09 | Claude | Added dealer-login-input-rules.md: dealer sign-in Mobile / Email choices accept only their own kind of value. Front end only. Not committed. |
+| 2026-12-09 | Claude | Added dealer-portal-branding-choice.md: header Appearance choice (with / without Delite Auto branding at the bottom of the side menu), smaller search bar. Front end only. Not committed. |
+| 2026-12-09 | Claude | admin-pagination.md: removed the pager Go button; Enter jumps to the typed page. |
+| 2026-12-09 | Claude | Added portal-speed-and-catalogue-filters.md: preview loads page 1 at once and the rest in parallel, preview reads remembered, image cache headers, dealer catalogue has one search bar and dropdown filters. |
+| 2026-12-09 | Claude | dealer-password-links.md: user card buttons renamed to Send password link: WhatsApp / Email. Local only. |
+| 2026-12-09 | Claude | dealer-portal-branding-choice.md: logo placement is now an admin setting (3 options, per dealer or all); Appearance removed from dealers. Support: choosing Urgent shows the phone number at once instead of the form (see dealer-support-requests.md). |
+| 2026-12-09 | Claude | Added dealer-preview-full-portal.md: Preview as dealer now shows the real portal (Overview, Catalogue, Orders, Support, Account) read-only through the new admin action preview.read; admin-dealers deployed. |
+| 2026-12-09 | Claude | Public reference price option moved from the dealer's Branding tab to Catalogue & Pricing (see dealer-portal-branding-choice.md). Screen only. |
+| 2026-12-09 | Claude | Added site-wide-speed.md: idle prefetch of page code (storefront and dealer portal) and Supabase preconnect. Front end only. |
+| 2026-12-09 | Claude | Added database-move-to-mumbai.md: one-page proposal for seniors to move the database from Tokyo to Mumbai. Proposal only. |
+| 2026-12-09 | Claude | Added site-wide-caching.md: private screens (admin lists, dealer portal, customer orders) now show the last answer at once and refresh behind it; session storage only. Front end only. |

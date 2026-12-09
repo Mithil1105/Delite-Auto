@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
+import { Pager } from "../../../components/ui/Pager";
 import { Download } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
 import { Loader } from "../../../components/ui/Loader";
@@ -52,6 +54,12 @@ export default function ActivityLog() {
 
   useEffect(() => {
     if (!supabase) return;
+    const cacheKey = `admin:activity:${JSON.stringify([page, dateFrom, dateTo, actionQuery.trim(), actorQuery.trim()])}`;
+    const hit = readPrivate<{ rows: ActivityRow[]; total: number }>(cacheKey);
+    if (hit) {
+      setRows(hit.rows);
+      setTotal(hit.total);
+    }
     let query = supabase
       .from("admin_activity_log")
       .select("id, actor_id, action, target_type, target_id, metadata, created_at, actor:profiles!admin_activity_log_actor_id_fkey(full_name)", { count: "exact" })
@@ -63,6 +71,7 @@ export default function ActivityLog() {
       if (actorQuery.trim()) list = list.filter((r) => actorName(r).toLowerCase().includes(actorQuery.trim().toLowerCase()));
       setRows(list);
       setTotal(count ?? 0);
+      writePrivate(cacheKey, { rows: list, total: count ?? 0 });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, dateFrom, dateTo, actionQuery, actorQuery]);
@@ -134,6 +143,7 @@ export default function ActivityLog() {
         </div>
       </div>
 
+      {rows !== null && rows.length > 0 && <Pager page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${total} entries · page ${page + 1} of ${totalPages}`} />}
       {rows === null && <Loader />}
       {rows !== null && rows.length === 0 && <p className="text-[13.5px] text-steel-500">No matching activity.</p>}
       {rows !== null && rows.length > 0 && (
@@ -151,15 +161,7 @@ export default function ActivityLog() {
         </div>
       )}
 
-      {total > PAGE_SIZE && (
-        <div className="flex items-center justify-between mt-4 text-[13px]">
-          <span className="text-steel-500">{total} entries · page {page + 1} of {totalPages}</span>
-          <div className="flex gap-2">
-            <button type="button" disabled={page <= 0} onClick={() => setPage((p) => p - 1)} className="btn-ghost !px-3 !py-1.5 disabled:opacity-40">Prev</button>
-            <button type="button" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)} className="btn-ghost !px-3 !py-1.5 disabled:opacity-40">Next</button>
-          </div>
-        </div>
-      )}
+      <Pager className="mt-4" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${total} entries · page ${page + 1} of ${totalPages}`} />
     </div>
   );
 }

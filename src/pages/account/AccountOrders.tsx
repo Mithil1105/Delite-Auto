@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
+import { readPrivate, writePrivate } from "../../lib/sessionReadCache";
 import { formatINR } from "../../lib/format";
 import { Loader } from "../../components/ui/Loader";
 
@@ -24,7 +25,11 @@ export default function AccountOrders() {
   useEffect(() => {
     if (!supabase) return;
     let cancelled = false;
+    // Show the orders this tab last loaded at once; the request below refreshes them.
+    const remembered = readPrivate<OrderSummary[]>("customer:orders");
+    if (remembered) setOrders(remembered);
     supabase.functions.invoke<{ orders: OrderSummary[] }>("customer-orders", { method: "POST" }).then(({ data }) => {
+      if (data?.orders) writePrivate("customer:orders", data.orders);
       if (!cancelled) setOrders(data?.orders ?? []);
     });
     return () => {

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
+import { Pager } from "../../../components/ui/Pager";
 import { Check, X, BadgeCheck, FlaskConical } from "lucide-react";
 import clsx from "clsx";
 import { supabase } from "../../../lib/supabaseClient";
@@ -100,9 +102,15 @@ export default function AdminReviews() {
 
   const sort = sortChoice === "auto" ? (tab === "pending" ? "oldest" : "newest") : sortChoice;
 
-  const load = async () => {
+  const load = async (fresh = false) => {
     if (!supabase) return;
-    setRows(null);
+    const cacheKey = `admin:reviews:${JSON.stringify([tab, source, rating, dateFrom, dateTo, search.trim(), sort, page])}`;
+    const hit = fresh ? undefined : readPrivate<{ rows: ReviewRow[]; total: number; counts?: Counts }>(cacheKey);
+    if (hit) {
+      setRows(hit.rows);
+      setTotal(hit.total);
+      if (hit.counts) setCounts(hit.counts);
+    } else setRows(null);
     setLoadError(false);
     const { data, error } = await supabase.functions.invoke<{ rows: ReviewRow[]; total: number; counts?: Counts }>("admin-reviews-list", {
       body: {
@@ -127,6 +135,7 @@ export default function AdminReviews() {
     setRows(data.rows);
     setTotal(data.total);
     if (data.counts) setCounts(data.counts);
+    writePrivate(cacheKey, data);
   };
 
   useEffect(() => {
@@ -150,7 +159,7 @@ export default function AdminReviews() {
     if (status === "approved" && !row.is_seed && row.user_id) supabase.functions.invoke("review-notify", { body: { reviewId: row.id } }).catch(() => {});
     showToast(status === "approved" ? "Review approved" : "Review rejected");
     setSelected(null);
-    await load();
+    await load(true);
   };
 
   const filtersActive = rating !== "all" || search.trim() !== "" || dateFrom !== "" || dateTo !== "" || sortChoice !== "auto";
@@ -276,6 +285,7 @@ export default function AdminReviews() {
         </div>
       )}
 
+      {rows !== null && rows.length > 0 && <Pager page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${fmt(rangeFrom)}–${fmt(rangeTo)} of ${fmt(total)}`} />}
       {rows !== null && rows.length > 0 && (
         <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
           {rows.map((r) => (
@@ -316,15 +326,9 @@ export default function AdminReviews() {
         </div>
       )}
 
-      {total > 0 && (
-        <div className="flex items-center justify-between text-[13px]">
-          <span className="text-steel-500">{fmt(rangeFrom)}–{fmt(rangeTo)} of {fmt(total)}</span>
-          <div className="flex gap-2">
-            <button type="button" disabled={page <= 0} onClick={() => setPage((p) => p - 1)} className="btn-ghost !px-3 !py-1.5 disabled:opacity-40">Prev</button>
-            <button type="button" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)} className="btn-ghost !px-3 !py-1.5 disabled:opacity-40">Next</button>
-          </div>
-        </div>
-      )}
+      {total > 0 && (totalPages > 1
+        ? <Pager page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${fmt(rangeFrom)}–${fmt(rangeTo)} of ${fmt(total)}`} />
+        : <p className="text-[13px] text-steel-500">{fmt(rangeFrom)}–{fmt(rangeTo)} of {fmt(total)}</p>)}
 
       <Drawer open={!!selected} onClose={() => setSelected(null)} title={selected?.product_name ?? ""} subtitle={selected ? new Date(selected.created_at).toLocaleString() : ""}>
         {selected && (

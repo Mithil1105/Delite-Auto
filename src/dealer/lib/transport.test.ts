@@ -39,3 +39,27 @@ describe("when the server gives no readable answer", () => {
     await expect(callApi("admin-dealers", "dealers.list", {})).rejects.toThrow(/check your connection/);
   });
 });
+
+describe("Preview as dealer", () => {
+  beforeEach(() => invoke.mockReset());
+
+  it("answers the portal's reads from the admin-only action, and refuses anything that would change something", async () => {
+    const { setDealerPreview } = await import("./transport");
+    invoke.mockResolvedValue({ data: { ok: true }, error: null });
+    setDealerPreview("d-1");
+    try {
+      await callApi("dealer-portal", "orders.list", { page: 2 });
+      const [path, opts] = invoke.mock.calls[0] as [string, { body: { action: string; payload: Record<string, unknown> } }];
+      expect(path.startsWith("admin-dealers")).toBe(true);
+      expect(opts.body).toEqual({ action: "preview.read", payload: { dealerId: "d-1", readAction: "orders.list", readPayload: { page: 2 } } });
+      await expect(callApi("dealer-portal", "cart.setItem", { variantId: 1, quantity: 1 })).rejects.toThrow(/preview/i);
+      await expect(callApi("dealer-portal", "orders.place", {})).rejects.toThrow(/preview/i);
+      expect(invoke).toHaveBeenCalledTimes(1);
+    } finally {
+      setDealerPreview(null);
+    }
+    invoke.mockClear();
+    await callApi("dealer-portal", "orders.list", {});
+    expect((invoke.mock.calls[0] as [string])[0].startsWith("dealer-portal")).toBe(true); // back to normal after the preview closes
+  });
+});

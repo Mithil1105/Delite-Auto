@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Pager } from "../../../components/ui/Pager";
 import { X } from "lucide-react";
 import { ApiError } from "../../../dealer/lib/transport";
 import { btnOutline, btnPrimary, ErrorState, inputClass, labelClass, money, Spinner, useApi } from "../../../dealer/ui";
@@ -147,6 +148,7 @@ export function PickerModal({ dealerId, onClose, onDone }: { dealerId: string; o
               ) : "No published products match."}
             </p>
           )}
+          <Pager className="text-[12.5px]" page={Math.min(page, pages)} totalPages={pages} onPage={setPage} />
           {shown.length > 0 && (
             <ul className="divide-y divide-line border border-line rounded-lg max-h-[38vh] overflow-y-auto">
               {shown.map((p) => {
@@ -167,9 +169,7 @@ export function PickerModal({ dealerId, onClose, onDone }: { dealerId: string; o
               })}
             </ul>
           )}
-          {pages > 1 && (
-            <div className="flex justify-between items-center text-[12.5px]"><span className="text-steel-500">Page {Math.min(page, pages)} of {pages}</span><span className="flex gap-2"><button type="button" className={btnOutline} disabled={page <= 1} onClick={() => setPage(Math.min(page, pages) - 1)}>Previous</button><button type="button" className={btnOutline} disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button></span></div>
-          )}
+          <Pager page={Math.min(page, pages)} totalPages={pages} onPage={setPage} />
           {err && <p role="alert" className="text-[13px] text-sale">{err}</p>}
           <div className="flex justify-end gap-2 pt-2"><button type="button" className={btnOutline} onClick={() => finish.current()}>Cancel</button><button type="button" className={btnPrimary} disabled={picked.size === 0 || busy} onClick={assign}>{busy && <Spinner />} {busy ? `Adding… ${added} done` : `Assign ${picked.size || ""} selected`}</button></div>
         </div>

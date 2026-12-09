@@ -86,3 +86,4 @@ on the website contact-form notification.
 | 2026-12-08 | Claude | Initial version |
 | 2026-12-08 | Claude | Deployed `admin-dealers` and `dealer-portal` with migrations 20261208100000 and 20261208110000. Support table and `support.*` actions are live. Supersedes the "not applied / not deployed" notes above; website not published. |
 | 2026-12-08 | Claude | Redesigned the priority buttons: icon cards with a colour per priority and a tick on the chosen one. |
+| 2026-12-09 | Claude | Choosing the Urgent priority now shows a red "call us now" card with the number and hides the form; "Send a written request instead" switches to High. Screen only. |

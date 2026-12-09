@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Pager } from "../../components/ui/Pager";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Clock, Printer, RotateCcw } from "lucide-react";
 import { dealerApi, MILESTONE_LABELS, ORDER_MILESTONES } from "../lib/dealerApi";
@@ -14,6 +15,7 @@ export function Orders() {
   const { me } = useMe();
   const [params, setParams] = useSearchParams();
   const page = Math.max(1, Number(params.get("page")) || 1);
+  const goPage = (n: number) => setParams({ ...(params.get("status") ? { status: params.get("status")! } : {}), page: String(n) });
   const status = params.get("status") ?? "";
   const { data, error, loading, reload } = useApi(() => dealerApi.orders({ page, pageSize: 15, status: status || undefined }), [page, status]);
   useDealerOrderRealtime(me.dealer.id, reload);
@@ -41,6 +43,7 @@ export function Orders() {
       {data && data.rows.length === 0 && !loading && <EmptyState title="No orders found" action={<Link to="/catalog" className={btnPrimary}>Start an order</Link>}>{status ? "No orders with that status." : "Orders you place will appear here."}</EmptyState>}
       {data && data.rows.length > 0 && (
         <>
+          <Pager className="mb-3" page={page} totalPages={data.totalPages} onPage={goPage} summary={`${data.total} orders · page ${data.page} of ${data.totalPages}`} />
           <div className={`card-surface rounded-lg overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`}>
             <table className="w-full text-[13.5px]">
               <thead className="text-left text-[12px] uppercase tracking-wide text-steel-500 border-b border-line">
@@ -58,15 +61,7 @@ export function Orders() {
               </tbody>
             </table>
           </div>
-          {data.totalPages > 1 && (
-            <div className="flex items-center justify-between mt-4 text-[13px]">
-              <span className="text-steel-500">{data.total} orders · page {data.page} of {data.totalPages}</span>
-              <div className="flex gap-2">
-                <button type="button" className={btnOutline} disabled={page <= 1} onClick={() => setParams({ ...(status ? { status } : {}), page: String(page - 1) })}>Previous</button>
-                <button type="button" className={btnOutline} disabled={page >= data.totalPages} onClick={() => setParams({ ...(status ? { status } : {}), page: String(page + 1) })}>Next</button>
-              </div>
-            </div>
-          )}
+          <Pager className="mt-4" page={page} totalPages={data.totalPages} onPage={goPage} summary={`${data.total} orders · page ${data.page} of ${data.totalPages}`} />
         </>
       )}
     </div>

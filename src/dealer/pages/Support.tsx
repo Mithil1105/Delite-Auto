@@ -127,9 +127,16 @@ function RequestForm({ phone, onSent }: { phone: string; onSent: () => void }) {
             );
           })}
         </div>
-        {priority === "urgent" && <p className="mt-2 text-[12.5px] text-sale">For anything urgent, also call us on <a className="underline" href={`tel:${phone.replace(/\s/g, "").split("/")[0]}`}>{phone}</a>.</p>}
+        {priority === "urgent" && (
+          <div role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-5 text-center">
+            <div className="text-[13px] font-semibold text-red-700">Urgent? Please call us now. No form needed.</div>
+            <a href={`tel:${phone.replace(/\s/g, "").split("/")[0]}`} className="mt-2 inline-flex items-center gap-2 font-display text-[26px] text-red-700 hover:underline"><Phone className="h-6 w-6" aria-hidden /> {phone}</a>
+            <div className="mt-2 text-[12.5px] text-steel-500">Prefer to write? <button type="button" className="underline" onClick={() => setPriority("high")}>Send a written request instead</button></div>
+          </div>
+        )}
       </fieldset>
 
+      {priority !== "urgent" && (<>
       <div>
         <label htmlFor="sr-subject" className={labelClass}>Subject</label>
         <input id="sr-subject" required value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Short summary of the problem" maxLength={120} className={inputClass} />
@@ -144,6 +151,7 @@ function RequestForm({ phone, onSent }: { phone: string; onSent: () => void }) {
         <button type="submit" disabled={busy} className={btnPrimary}>{busy && <Spinner />} Send request</button>
         {msg && <span role={msg.ok ? "status" : "alert"} className={`text-[13px] ${msg.ok ? "text-emerald-700" : "text-sale"}`}>{msg.text}</span>}
       </div>
+      </>)}
     </form>
   );
 }

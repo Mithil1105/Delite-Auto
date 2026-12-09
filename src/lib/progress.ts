@@ -52,3 +52,30 @@ export function lazyPage<T extends ComponentType<any>>(load: () => Promise<{ def
     return load().finally(done);
   });
 }
+
+/**
+ * Download page code quietly once the browser is idle, so the next click opens at once instead of
+ * pausing for the download. Skipped on Data Saver / slow connections. Runs one at a time and never
+ * shows the progress bar (nobody is waiting for these). See Documentations MD/site-wide-speed.md.
+ */
+export function prefetchIdle(loaders: Array<() => Promise<unknown>>): void {
+  if (typeof window === "undefined") return;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection;
+  if (conn?.saveData || (conn?.effectiveType && /(^|-)2g$/.test(conn.effectiveType))) return;
+  const idle = (run: () => void) => {
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    if (ric) ric(run, { timeout: 4000 });
+    else setTimeout(run, 1500);
+  };
+  const start = () => {
+    let i = 0;
+    const next = () => {
+      if (i >= loaders.length) return;
+      const load = loaders[i++];
+      load().catch(() => undefined).finally(() => idle(next));
+    };
+    idle(next);
+  };
+  if (document.readyState === "complete") start();
+  else window.addEventListener("load", start, { once: true });
+}

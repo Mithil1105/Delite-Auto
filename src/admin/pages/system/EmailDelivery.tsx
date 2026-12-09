@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
+import { Pager } from "../../../components/ui/Pager";
 import { Download } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
 import { useAdminToast } from "../../components/AdminToastProvider";
@@ -61,9 +63,14 @@ export default function EmailDelivery() {
     return q;
   };
 
-  const load = async () => {
+  const load = async (fresh = false) => {
     if (!supabase) return;
-    setRows(null);
+    const cacheKey = `admin:email:${JSON.stringify([page, status, dateFrom, dateTo, search.trim()])}`;
+    const hit = fresh ? undefined : readPrivate<{ rows: EmailRow[]; total: number }>(cacheKey);
+    if (hit) {
+      setRows(hit.rows);
+      setTotal(hit.total);
+    } else setRows(null);
     let query = supabase
       .from("email_log")
       .select("id, email_type, status, order_id, provider_message_id, safe_failure_reason, retry_of, attempt_number, created_at, sent_at, order:orders(odoo_order_name)", { count: "exact" })
@@ -73,6 +80,7 @@ export default function EmailDelivery() {
     const { data, count } = await query;
     setRows((data as unknown as EmailRow[] | null) ?? []);
     setTotal(count ?? 0);
+    writePrivate(cacheKey, { rows: (data as unknown as EmailRow[] | null) ?? [], total: count ?? 0 });
   };
 
   useEffect(() => {
@@ -89,7 +97,7 @@ export default function EmailDelivery() {
     setRetryingId(null);
     if (error || data?.error) showToast(data?.error ?? "Retry failed", "error");
     else showToast("Email sent");
-    await load();
+    await load(true);
   };
 
   const exportCsv = async () => {
@@ -149,6 +157,7 @@ export default function EmailDelivery() {
         </div>
       </div>
 
+      <Pager className="mb-3" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${total} entries · page ${page + 1} of ${totalPages}`} />
       <div className="border border-line overflow-x-auto">
         <table className="w-full text-[13px]">
           <thead>
@@ -196,15 +205,7 @@ export default function EmailDelivery() {
         </table>
       </div>
 
-      {total > PAGE_SIZE && (
-        <div className="flex items-center justify-between mt-4 text-[13px]">
-          <span className="text-steel-500">{total} entries · page {page + 1} of {totalPages}</span>
-          <div className="flex gap-2">
-            <button type="button" disabled={page <= 0} onClick={() => setPage((p) => p - 1)} className="btn-ghost !px-3 !py-1.5 disabled:opacity-40">Prev</button>
-            <button type="button" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)} className="btn-ghost !px-3 !py-1.5 disabled:opacity-40">Next</button>
-          </div>
-        </div>
-      )}
+      <Pager className="mt-4" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${total} entries · page ${page + 1} of ${totalPages}`} />
     </div>
   );
 }

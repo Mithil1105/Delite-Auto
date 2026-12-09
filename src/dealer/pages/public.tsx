@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { cleanMobileInput, emailProblem, mobileProblem } from "../lib/loginInput";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ChevronDown, Headset, LockKeyhole, Mail, Smartphone, Tags } from "lucide-react";
 import { useCaptcha } from "../../components/auth/useCaptcha";
@@ -174,6 +175,7 @@ export function Login() {
   const [trap, setTrap] = useState(""); // honeypot: invisible to people, tempting to bots
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [throttle, setThrottle] = useState(readThrottle);
   const locked = throttle.until > now;
@@ -192,6 +194,10 @@ export function Login() {
     e.preventDefault();
     if (locked) return;
     setError(null);
+    // The box must hold what its choice says: a mobile number, or an email. Nothing is sent otherwise.
+    const problem = method === "mobile" ? mobileProblem(mobile) : emailProblem(email);
+    setFieldError(problem);
+    if (problem) return;
     setBusy(true);
     const login = method === "mobile" ? mobile : email;
     const res = trap ? { error: "Invalid email or password" } : await signIn(login, password, captcha.token);
@@ -228,6 +234,7 @@ export function Login() {
                   onClick={() => {
                     setMethod(key);
                     setError(null);
+                    setFieldError(null);
                   }}
                   className={`flex h-11 items-center justify-center gap-2 rounded-md border text-[14px] font-semibold transition-colors ${method === key ? "border-[var(--dealer-accent)] bg-[var(--dealer-accent)] text-white" : "border-line bg-white text-ink hover:border-[var(--dealer-accent)]"}`}
                 >
@@ -240,14 +247,15 @@ export function Login() {
           {method === "mobile" ? (
             <div>
               <label htmlFor="mobile" className={labelClass}>Mobile number</label>
-              <input id="mobile" type="tel" inputMode="tel" autoComplete="username" placeholder="98765 43210" required value={mobile} onChange={(e) => setMobile(e.target.value)} className={inputClass} />
+              <input id="mobile" type="tel" inputMode="tel" autoComplete="tel" placeholder="98765 43210" required maxLength={20} value={mobile} aria-invalid={!!fieldError} aria-describedby={fieldError ? "login-field-error" : undefined} onChange={(e) => { setMobile(cleanMobileInput(e.target.value)); setFieldError(null); }} className={inputClass} />
             </div>
           ) : (
             <div>
               <label htmlFor="email" className={labelClass}>Email</label>
-              <input id="email" type="email" autoComplete="username" autoCapitalize="none" placeholder="you@business.com" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
+              <input id="email" type="email" autoComplete="username" autoCapitalize="none" placeholder="you@business.com" required value={email} aria-invalid={!!fieldError} aria-describedby={fieldError ? "login-field-error" : undefined} onChange={(e) => { setEmail(e.target.value); setFieldError(null); }} className={inputClass} />
             </div>
           )}
+          {fieldError && <p id="login-field-error" role="alert" className="-mt-2 text-[13px] text-sale">{fieldError}</p>}
           <div>
             <label htmlFor="password" className={labelClass}>Password</label>
             <PasswordInput id="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={inputClass} />

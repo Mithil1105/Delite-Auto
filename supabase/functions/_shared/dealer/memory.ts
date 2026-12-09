@@ -158,7 +158,7 @@ export class MemoryRepo implements DealerRepo {
   async upsertBranding(dealerId: string, patch: Partial<Omit<BrandingRow, "dealer_id" | "updated_at">>) {
     let row = this.state.branding.find((b) => b.dealer_id === dealerId);
     if (!row) {
-      row = { dealer_id: dealerId, logo_path: null, cover_path: null, accent_color: "#10148F", tagline: null, welcome_text: null, show_public_price: false, updated_at: this.ts() };
+      row = { dealer_id: dealerId, logo_path: null, cover_path: null, accent_color: "#10148F", tagline: null, welcome_text: null, show_public_price: false, delite_mark: "footer", updated_at: this.ts() };
       this.state.branding.push(row);
     }
     Object.assign(row, patch, { updated_at: this.ts() });

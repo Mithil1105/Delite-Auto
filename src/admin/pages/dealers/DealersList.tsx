@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Pager } from "../../../components/ui/Pager";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowDown, ArrowUp, MoreVertical, Plus, Search, ShieldAlert } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
@@ -125,6 +126,7 @@ export default function DealersList() {
       {!loading && data && data.rows.length === 0 && <EmptyState title={debounced || status ? "No dealers match" : "No dealers yet"} action={!debounced && !status ? <Link to={`${base}/dealers/new`} className={btnPrimary}>Add your first dealer</Link> : undefined}>{debounced || status ? "Try a different search or filter." : "Create a dealer, assign products and prices, then send an invite."}</EmptyState>}
       {!loading && data && data.rows.length > 0 && (
         <>
+          <Pager className="mb-3" page={page} totalPages={totalPages} onPage={setPage} summary={`${data.total} dealers · page ${page} of ${totalPages}`} />
           <div className="bg-white border border-line rounded-lg overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead className="text-left text-[11.5px] text-steel-500 border-b border-line">
@@ -167,15 +169,7 @@ export default function DealersList() {
               </tbody>
             </table>
           </div>
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between mt-4 text-[13px]">
-              <span className="text-steel-500">{data.total} dealers · page {page} of {totalPages}</span>
-              <div className="flex gap-2">
-                <button type="button" className={btnOutline} disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>Previous</button>
-                <button type="button" className={btnOutline} disabled={page >= totalPages} onClick={() => setPage((p) => p + 1)}>Next</button>
-              </div>
-            </div>
-          )}
+          <Pager className="mt-4" page={page} totalPages={totalPages} onPage={setPage} summary={`${data.total} dealers · page ${page} of ${totalPages}`} />
         </>
       )}
 

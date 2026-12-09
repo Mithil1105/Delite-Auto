@@ -1,4 +1,6 @@
 import { filterWords } from "../../../lib/search";
+import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
+import { Pager } from "../../../components/ui/Pager";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../../lib/supabaseClient";
@@ -46,7 +48,13 @@ export default function AdminOrders() {
 
   const load = async () => {
     if (!supabase) return;
-    setOrders(null);
+    // Show what this screen last held for these filters at once; the request below refreshes it.
+    const cacheKey = `admin:orders:${JSON.stringify([page, paymentMethod, paymentStatus, dateFrom, dateTo, search, sort])}`;
+    const hit = readPrivate<{ orders: OrderRow[]; total: number }>(cacheKey);
+    if (hit) {
+      setOrders(hit.orders);
+      setTotal(hit.total);
+    } else setOrders(null);
     const orderColumn = sort === "amount_desc" || sort === "amount_asc" ? "subtotal" : "created_at";
     const ascending = sort === "oldest" || sort === "amount_asc";
     let query = supabase
@@ -62,6 +70,7 @@ export default function AdminOrders() {
     const { data, count } = await query;
     setOrders((data as OrderRow[] | null) ?? []);
     setTotal(count ?? 0);
+    writePrivate(cacheKey, { orders: (data as OrderRow[] | null) ?? [], total: count ?? 0 });
   };
 
   useEffect(() => {
@@ -114,6 +123,7 @@ export default function AdminOrders() {
           <option value="amount_asc">Total low → high</option>
         </select>
       </div>
+      <Pager className="mb-3" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${total} orders · page ${page + 1} of ${totalPages}`} />
 
       {orders === null && <Loader label={t("account.loadingOrders")} />}
       {orders !== null && orders.length === 0 && <p className="text-[13.5px] text-steel-500">{t("admin.noOrders")}</p>}
@@ -149,15 +159,7 @@ export default function AdminOrders() {
         </div>
       )}
 
-      {total > PAGE_SIZE && (
-        <div className="flex items-center justify-between mt-4 text-[13px]">
-          <span className="text-steel-500">{total} orders · page {page + 1} of {totalPages}</span>
-          <div className="flex gap-2">
-            <button type="button" disabled={page <= 0} onClick={() => setPage((p) => p - 1)} className="btn-ghost !px-3 !py-1.5 disabled:opacity-40">Prev</button>
-            <button type="button" disabled={page + 1 >= totalPages} onClick={() => setPage((p) => p + 1)} className="btn-ghost !px-3 !py-1.5 disabled:opacity-40">Next</button>
-          </div>
-        </div>
-      )}
+      <Pager className="mt-4" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${total} orders · page ${page + 1} of ${totalPages}`} />
     </div>
   );
 }

@@ -71,7 +71,7 @@ describe("Invitation: WhatsApp", () => {
     expect(dialog?.getAttribute("aria-label")).toBe("WhatsApp invitation preview");
     expect(dialog?.textContent).toContain("9876543210");
     expect(button(host, /Open WhatsApp draft/)!.className).toContain("bg-emerald-700");
-    expect(button(host, /^\s*WhatsApp invite\s*$/)!.className).toContain("bg-emerald-700"); // the user's card button
+    expect(button(host, /^\s*WhatsApp\s*$/)!.className).toContain("bg-emerald-700"); // the user's card button
 
     draftSpy.mockResolvedValue({ sent: false, phone: "+919876543210", purpose: "invite", message: "Hello Asha" });
     const open = vi.spyOn(window, "open").mockReturnValue({ location: { replace: vi.fn() }, close: vi.fn() } as unknown as Window);
@@ -97,9 +97,38 @@ describe("Invitation: WhatsApp", () => {
     setDetail(dealer({ status: "invited" }), [{ id: "u1", email: "owner@t.test", phone: "+919876543210", role: "owner", status: "invited", name: null, invitedAt: "2026-12-09", lastLoginAt: null }]);
     inviteSpy.mockResolvedValue({ dealer: dealer({ status: "invited" }), existingAccount: false, userId: "u1" });
     const { host, root, rerender } = await mount();
-    await act(async () => button(host, /^\s*WhatsApp invite\s*$/)!.click());
+    await act(async () => button(host, /^\s*WhatsApp\s*$/)!.click());
     await rerender();
     expect(host.querySelector('[role="dialog"]')?.getAttribute("aria-label")).toBe("WhatsApp invitation preview");
+    await act(async () => root.unmount());
+  });
+});
+
+describe("Invitation text", () => {
+  it("is short, with View more / View less for the rest", async () => {
+    setDetail(dealer());
+    const { host, root } = await mount();
+    expect(host.textContent).not.toContain("Passwords are never shown");
+    await act(async () => button(host, /View more/)!.click());
+    expect(host.textContent).toContain("Passwords are never shown");
+    await act(async () => button(host, /View less/)!.click());
+    expect(host.textContent).not.toContain("Passwords are never shown");
+    await act(async () => root.unmount());
+  });
+});
+
+describe("Users text", () => {
+  it("keeps the notes short, with View more for the rest", async () => {
+    setDetail(dealer());
+    const { host, root } = await mount();
+    expect(host.textContent).toContain("No sign-in user yet.");
+    expect(host.textContent).not.toContain("One is created when you send the invite");
+    expect(host.textContent).not.toContain("ends their sessions");
+    const more = [...host.querySelectorAll("button")].filter((b) => b.textContent === "View more");
+    expect(more.length).toBe(3); // invitation, no users yet, footer note
+    for (const b of more) await act(async () => b.click());
+    expect(host.textContent).toContain("One is created when you send the invite");
+    expect(host.textContent).toContain("ends their sessions");
     await act(async () => root.unmount());
   });
 });
