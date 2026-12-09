@@ -28,10 +28,10 @@ import { ImportModal } from "./DealerCatalog";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const button = (host: HTMLElement, text: string | RegExp) => [...host.querySelectorAll("button")].find((b) => (typeof text === "string" ? b.textContent?.trim() === text : text.test(b.textContent ?? "")));
-const setValue = async (el: HTMLInputElement | HTMLTextAreaElement, value: string) =>
+const setValue = async (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, value: string, event: "input" | "change" = "input") =>
   act(async () => {
     Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!.call(el, value);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
+    el.dispatchEvent(new Event(event, { bubbles: true }));
   });
 
 async function openWithPreview() {
@@ -125,10 +125,10 @@ describe("editing a row in the import preview", () => {
 describe("import preview columns", () => {
   it("has the template's columns in its order, plus Result, and shows each row's values in them", async () => {
     const { host, root } = await openWithPreview();
-    const headings = [...host.querySelectorAll("thead th")].map((th) => th.textContent?.trim());
+    const headings = [...host.querySelectorAll("thead th")].map((th) => th.textContent?.trim()).slice(1); // the first column holds the tick boxes
     expect(headings).toEqual(["ID", "Product / Variant", "SKU", "Public ref. (₹)", "Dealer price (₹)", "Tax", "From", "Until", "MOQ", "Result"]);
 
-    const cells = [...host.querySelectorAll("tbody tr")[0].querySelectorAll("td")].map((td) => td.textContent ?? "");
+    const cells = [...host.querySelectorAll("tbody tr")[0].querySelectorAll("td")].map((td) => td.textContent ?? "").slice(1);
     expect(cells[0]).toContain("#1002");
     expect(cells[1]).toContain("Product 2");
     expect(cells[2]).toBe("SKU-2");
@@ -149,6 +149,71 @@ describe("import preview columns", () => {
     expect(box.className).toContain("overflow-x-hidden");
     expect(host.querySelector("table")!.className).toContain("table-fixed");
     expect(host.querySelector("tbody")!.textContent).toContain("was ₹3,100.00");
+    await act(async () => root.unmount());
+  });
+});
+
+describe("Edit selected in the import preview", () => {
+  const tick = (host: HTMLElement, line: number) => act(async () => host.querySelector<HTMLInputElement>(`[aria-label="Select line ${line}"]`)!.click());
+
+  it("sets the same dates, MOQ and visibility on every ticked row with one fresh preview", async () => {
+    const { host, root } = await openWithPreview();
+    await tick(host, 2);
+    await tick(host, 4);
+    expect(host.textContent).toContain("2 selected");
+
+    await act(async () => button(host, "Edit selected")!.click());
+    await setValue(host.querySelector<HTMLSelectElement>("#be-from-mode")!, "set", "change");
+    await setValue(host.querySelector<HTMLInputElement>("#be-from-day")!, "2026-11-01", "input");
+    await setValue(host.querySelector<HTMLInputElement>("#be-moq")!, "12", "input");
+    await setValue(host.querySelector<HTMLSelectElement>("#be-visible")!, "no", "change");
+    expect(host.textContent).toContain("when you import");
+    previewSpy.mockClear();
+    await act(async () => button(host, /Apply to \d+ product/)!.click());
+
+    expect(previewSpy).toHaveBeenCalledTimes(1);
+    const sent = previewSpy.mock.calls[0][2] as Record<string, unknown>[];
+    expect(sent).toEqual([
+      { line: 2, price: "100.02", tax: "exclusive", from: "2026-11-01", until: "", moq: "12", visible: "no" },
+      { line: 4, price: "100.04", tax: "exclusive", from: "2026-11-01", until: "", moq: "12", visible: "no" },
+    ]);
+    expect(host.querySelector('[role="dialog"][aria-label^="Edit 2 selected"]')).toBeNull();
+    expect(host.textContent).toContain("2 rows edited");
+    expect(host.textContent).not.toContain("2 selected");
+    await act(async () => root.unmount());
+  });
+
+  it("clicking a row's empty space ticks it, and the header ticks every row, not just the 200 drawn", async () => {
+    const { host, root } = await openWithPreview();
+    await act(async () => host.querySelectorAll("tbody tr")[1].querySelectorAll("td")[3].dispatchEvent(new MouseEvent("click", { bubbles: true })));
+    expect(host.textContent).toContain("1 selected");
+
+    await act(async () => host.querySelector<HTMLInputElement>('[aria-label="Select all rows"]')!.click());
+    expect(host.textContent).toContain("300 selected");
+    await act(async () => root.unmount());
+  });
+
+  it("the import carries the bulk edits (including visibility)", async () => {
+    const { host, root } = await openWithPreview();
+    await tick(host, 3);
+    await act(async () => button(host, "Edit selected")!.click());
+    await setValue(host.querySelector<HTMLSelectElement>("#be-visible")!, "no", "change");
+    await act(async () => button(host, /Apply to \d+ product/)!.click());
+    await act(async () => button(host, /Import 300 rows/)!.click());
+    expect(commitSpy).toHaveBeenCalledWith("d1", "id,price\n1,100", false, [expect.objectContaining({ line: 3, visible: "no" })]);
+    await act(async () => root.unmount());
+  });
+
+  it("keeps Visible when the same row is then edited on its own", async () => {
+    const { host, root } = await openWithPreview();
+    await tick(host, 2);
+    await act(async () => button(host, "Edit selected")!.click());
+    await setValue(host.querySelector<HTMLSelectElement>("#be-visible")!, "no", "change");
+    await act(async () => button(host, /Apply to \d+ product/)!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Edit line 2"]')!.click());
+    await setValue(host.querySelector<HTMLInputElement>("#ie-2-price")!, "88", "input");
+    await act(async () => button(host, "Save row")!.click());
+    expect((previewSpy.mock.calls.at(-1)![2] as Record<string, unknown>[])[0]).toMatchObject({ line: 2, price: "88", visible: "no" });
     await act(async () => root.unmount());
   });
 });

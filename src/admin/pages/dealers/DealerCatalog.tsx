@@ -4,7 +4,7 @@ import { rupeesToPaise } from "../../../../supabase/functions/_shared/dealer/pri
 import { ApiError } from "../../../dealer/lib/transport";
 import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, inputClass, labelClass, money, PageLoading, Spinner, useApi } from "../../../dealer/ui";
 import { adminDealers, type GridRow, type GridState, type ImportEdit, type ImportRow, type TaxBasis } from "./adminDealerApi";
-import { ImportRowEditor } from "./ImportRowEditor";
+import { draftOf, ImportRowEditor } from "./ImportRowEditor";
 import { useDealerDetail } from "./DealerDetail";
 import { adminInput, fromDateInput, Modal, toDateInput, toSheetDate } from "./dealerAdminUi";
 import { PickerModal } from "./ProductPicker";
@@ -14,7 +14,8 @@ import { PreviewModal } from "./DealerPreview";
 import { PriceInput } from "./PriceInput";
 import { PriceHistory } from "./PriceHistory";
 import { BulkPricingModal } from "./BulkPricing";
-import { BulkEditModal, type BulkEditResult } from "./BulkEditModal";
+import { BulkEditDialog, BulkEditModal, type BulkEditResult, type BulkValues } from "./BulkEditModal";
+import type { BulkPlan } from "./bulkEdit";
 import { MoqField } from "./MoqField";
 import { buildPriceSheet, readPriceSheet } from "./priceSheet";
 import { DealerChoiceList, productCount } from "./DealerChoiceList";
@@ -426,8 +427,9 @@ const SHOWN_ROWS = 200;
 
 /** The preview's columns: the Excel template's, in its order (see priceSheet.ts), then what the import will do. */
 const IMPORT_COLUMNS: { name: string; width: string; right?: boolean }[] = [
+  { name: "", width: "3%" }, // the tick boxes
   { name: "ID", width: "6%" },
-  { name: "Product / Variant", width: "23%" },
+  { name: "Product / Variant", width: "21%" },
   { name: "SKU", width: "9%" },
   { name: "Public ref. (₹)", width: "9%", right: true },
   { name: "Dealer price (₹)", width: "10%", right: true },
@@ -435,7 +437,7 @@ const IMPORT_COLUMNS: { name: string; width: string; right?: boolean }[] = [
   { name: "From", width: "8%" },
   { name: "Until", width: "8%" },
   { name: "MOQ", width: "5%", right: true },
-  { name: "Result", width: "15%" },
+  { name: "Result", width: "14%" },
 ];
 
 export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose: () => void; onDone: (text: string) => void }) {
@@ -452,6 +454,10 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
   const [edits, setEdits] = useState<Map<number, ImportEdit>>(new Map());
   const [editing, setEditing] = useState<number | null>(null);
   const [query, setQuery] = useState("");
+  // Rows ticked for "Edit selected" (by file line), and what the last bulk edit did.
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [bulkOpen, setBulkOpen] = useState(false);
+  const [bulkNote, setBulkNote] = useState<string | null>(null);
 
   const download = async () => {
     setPreparing(true);
@@ -465,24 +471,29 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
     }
   };
 
-  /** Asks the server for the preview; `next` are the edits to apply (a fresh preview starts with none). */
+  /** Asks the server for the preview with `next` laid over the file; throws if the server refuses. */
+  const loadPreview = async (next: Map<number, ImportEdit>) => {
+    const res = await adminDealers.importPreview(dealerId, csv, [...next.values()]);
+    setFatal(res.fatal);
+    setRows(res.rows);
+    setEdits(next);
+    setEditing(null);
+  };
+  /** The Preview button, and what follows a single-row edit or undo (`next` = the edits to apply; none for a fresh preview). */
   const preview = async (next: Map<number, ImportEdit> = new Map(), keepRows = false) => {
     setBusy(true);
     setErr(null);
     if (!keepRows) setRows(null);
     try {
-      const res = await adminDealers.importPreview(dealerId, csv, [...next.values()]);
-      setFatal(res.fatal);
-      setRows(res.rows);
-      setEdits(next);
-      setEditing(null);
+      await loadPreview(next);
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Couldn't read the file");
     } finally {
       setBusy(false);
     }
   };
-  const saveEdit = (edit: ImportEdit) => preview(new Map(edits).set(edit.line, edit), true);
+  // A row's own editor does not show Visible, so keep what Edit selected set.
+  const saveEdit = (edit: ImportEdit) => preview(new Map(edits).set(edit.line, { ...edit, visible: edits.get(edit.line)?.visible }), true);
   const undoEdit = (line: number) => {
     const next = new Map(edits);
     next.delete(line);
@@ -493,6 +504,8 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
     setEdits(new Map());
     setEditing(null);
     setQuery("");
+    setPicked(new Set());
+    setBulkNote(null);
   };
   const commit = async () => {
     setBusy(true);
@@ -528,7 +541,60 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
   const listed = q ? allListed.filter((r) => `${r.line} ${r.sku} #${r.variantId ?? ""} ${r.productName ?? ""}`.toLowerCase().includes(q)) : allListed;
   // A long list is only partly drawn (errors first), so a big file doesn't freeze the page.
   const shown = listed.length > SHOWN_ROWS ? [...listed.filter((r) => r.status === "error"), ...listed.filter((r) => r.status !== "error")].slice(0, SHOWN_ROWS) : listed;
+
+  // Only rows that name a known product can be ticked and edited. "Select all" takes every such row in the
+  // list (after the search), not just the 200 drawn.
+  const selectable = listed.filter((r) => r.productName !== null);
+  const allPicked = selectable.length > 0 && selectable.every((r) => picked.has(r.line));
+  const toggleAll = () => setPicked(allPicked ? new Set() : new Set(selectable.map((r) => r.line)));
+  const toggleRow = (line: number) =>
+    setPicked((s) => {
+      const copy = new Set(s);
+      if (copy.has(line)) copy.delete(line);
+      else copy.add(line);
+      return copy;
+    });
+  const pickedRows = (rows ?? []).filter((r) => picked.has(r.line));
+  const onRowClick = (e: MouseEvent<HTMLTableRowElement>, r: ImportRow) => {
+    if (r.productName === null || (e.target as HTMLElement).closest("input, select, textarea, button, a, label")) return;
+    if (window.getSelection()?.toString()) return; // selecting text to copy
+    toggleRow(r.line);
+  };
+
+  /** Edit selected: every ticked row gets the same values as an edit (like a row's own editor), then one fresh preview. */
+  const applyBulk = async (plan: BulkPlan<ImportRow>, values: BulkValues) => {
+    const planned = new Map(plan.edits.map((x) => [x.row.line, x.edit]));
+    const next = new Map(edits);
+    let touched = 0;
+    for (const r of pickedRows) {
+      const g = planned.get(r.line);
+      if (!g && values.moq === null && values.visible === null) continue;
+      const base = draftOf(r);
+      next.set(r.line, {
+        line: r.line,
+        price: g?.price ?? base.price,
+        tax: g?.basis ?? base.tax,
+        from: g?.from ?? base.from,
+        until: g?.to ?? base.until,
+        moq: values.moq !== null ? String(values.moq) : base.moq,
+        visible: values.visible !== null ? (values.visible ? "yes" : "no") : edits.get(r.line)?.visible,
+      });
+      touched += 1;
+    }
+    await loadPreview(next);
+    const skipped = plan.skipped.noPrice + plan.skipped.zeroPrice + plan.skipped.badDates;
+    const why = [plan.skipped.noPrice && `${plan.skipped.noPrice} with no price`, plan.skipped.zeroPrice && `${plan.skipped.zeroPrice} price would reach zero`, plan.skipped.badDates && `${plan.skipped.badDates} Until not after From`].filter(Boolean).join(", ");
+    setBulkNote(`${touched} row${touched === 1 ? "" : "s"} edited${skipped > 0 ? `. ${skipped} price/date change${skipped === 1 ? "" : "s"} skipped (${why})` : ""}. Nothing is saved until you import.`);
+    setPicked(new Set());
+    setBulkOpen(false);
+  };
+  const currentBoxes = (r: ImportRow) => {
+    const d = draftOf(r);
+    return { price: d.price, basis: d.tax, from: d.from, to: d.until };
+  };
+
   return (
+    <>
     <Modal title="Import prices" onClose={onClose} size="xl">
       <div className="space-y-3">
         <p className="text-[12.5px] text-steel-500">Download the Excel template (your products, with the price list's columns), change what you need, save, and choose the file here. Prices and dates become <strong>drafts</strong> until you publish; MOQ applies as soon as you import.</p>
@@ -555,17 +621,27 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
               <input id="import-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by product, SKU or line" className={`${adminInput} w-full max-w-xs`} />
               {edits.size > 0 && <span className="text-[12.5px] text-steel-500">{edits.size} row{edits.size === 1 ? "" : "s"} edited here</span>}
             </div>
+            {picked.size > 0 && (
+              <div className="flex flex-wrap items-center gap-2 bg-steel-50 border border-line rounded-lg px-3 py-2 text-[13px]">
+                <strong>{picked.size} selected</strong>
+                <button type="button" className={btnPrimary} disabled={busy} onClick={() => setBulkOpen(true)}><Pencil className="w-4 h-4" aria-hidden /> Edit selected</button>
+                <button type="button" className={btnOutline} onClick={() => setPicked(new Set())}>Clear</button>
+                {selectable.length > picked.size && <button type="button" className="ml-auto font-medium underline text-steel-700 hover:text-ink" onClick={() => setPicked(new Set(selectable.map((r) => r.line)))}>Select all {selectable.length.toLocaleString("en-IN")} rows</button>}
+              </div>
+            )}
+            {bulkNote && <p role="status" className="text-[12.5px] text-emerald-800">{bulkNote}</p>}
             {/* The template's columns, in its order. Fixed widths and wrapping keep it from scrolling sideways. */}
             <div className="border border-line rounded-lg max-h-[46vh] overflow-y-auto overflow-x-hidden">
               <table className="w-full table-fixed text-[12px]">
-                <colgroup>{IMPORT_COLUMNS.map((c) => <col key={c.name} style={{ width: c.width }} />)}</colgroup>
+                <colgroup>{IMPORT_COLUMNS.map((c, i) => <col key={i} style={{ width: c.width }} />)}</colgroup>
                 <thead className="text-left text-[11px] tracking-wide text-steel-500 border-b border-line sticky top-0 z-10 bg-white">
-                  <tr>{IMPORT_COLUMNS.map((c) => <th key={c.name} className={`px-1.5 py-2 font-medium ${c.right ? "text-right" : ""}`}>{c.name}</th>)}</tr>
+                  <tr>{IMPORT_COLUMNS.map((c, i) => <th key={i} className={`px-1.5 py-2 font-medium ${c.right ? "text-right" : ""}`}>{i === 0 ? <input type="checkbox" checked={allPicked} disabled={selectable.length === 0} onChange={toggleAll} aria-label="Select all rows" /> : c.name}</th>)}</tr>
                 </thead>
                 <tbody className="divide-y divide-line [&_td]:px-1.5 [&_td]:py-2 [&_td]:align-top [&_td]:break-words">
                   {shown.map((r) => (
                     <Fragment key={r.line}>
-                      <tr className={r.status === "error" ? "bg-sale/5" : ""}>
+                      <tr onClick={(e) => onRowClick(e, r)} className={`${r.productName !== null ? "cursor-pointer" : ""} ${r.status === "error" ? "bg-sale/5" : picked.has(r.line) ? "bg-steel-50" : ""}`}>
+                        <td>{r.productName !== null && <input type="checkbox" checked={picked.has(r.line)} onChange={() => toggleRow(r.line)} aria-label={`Select line ${r.line}`} />}</td>
                         <td><span className="font-mono">{r.variantId ? `#${r.variantId}` : "—"}</span><div className="text-[10.5px] text-steel-500">line {r.line}</div></td>
                         <td>{r.productName ?? "—"}{(r.edited || edits.has(r.line)) && <span className="ml-1.5 rounded bg-steel-100 px-1.5 py-0.5 text-[10.5px] font-medium text-steel-700">Edited</span>}</td>
                         <td className="font-mono">{r.productSku || r.sku || "—"}</td>
@@ -601,6 +677,19 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
         <div className="flex justify-end gap-2 pt-2"><button type="button" className={btnOutline} onClick={onClose}>Cancel</button><button type="button" className={btnPrimary} disabled={!rows || !!fatal || busy || okCount === 0 || (errorCount > 0 && !skipInvalid)} onClick={commit}>{busy && rows && <Spinner />} Import {okCount || ""} row{okCount === 1 ? "" : "s"} as drafts</button></div>
       </div>
     </Modal>
+    {bulkOpen && (
+      <BulkEditDialog<ImportRow>
+        title={`Edit ${picked.size} selected row${picked.size === 1 ? "" : "s"}`}
+        rows={pickedRows}
+        count={picked.size}
+        current={currentBoxes}
+        accessWhen="when you import"
+        accessNote={<><strong>Applied when you import:</strong> MOQ and Visible take effect for the dealer as soon as the import runs (they have no draft step); prices, tax and dates become drafts until you publish. Nothing changes until then.</>}
+        onClose={() => setBulkOpen(false)}
+        onApply={applyBulk}
+      />
+    )}
+    </>
   );
 }
 

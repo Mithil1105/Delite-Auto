@@ -236,3 +236,19 @@ describe("preview columns", () => {
     expect(preview.rows[1]).toMatchObject({ productSku: "BULK-1", publicPricePaise: 50000 });
   });
 });
+
+describe("edits that set Visible", () => {
+  it("hides the product in the preview and on import, checked like a file cell", async () => {
+    const ids = addProducts(3);
+    const d = await newDealer("Hidden");
+    const edits = [{ line: 2, price: "100.00", tax: "exclusive", from: "", until: "", moq: "6", visible: "no" }, { line: 3, price: "101.00", tax: "exclusive", from: "", until: "", moq: "", visible: "maybe" }];
+    const preview = await admin("prices.importPreview", { dealerId: d.id, csv: sheet(ids), edits });
+    expect(preview.rows[0]).toMatchObject({ visible: false, minQty: 6, status: "ok" });
+    expect(preview.rows[1]).toMatchObject({ status: "error" });
+    const good = [edits[0]];
+    await admin("prices.importCommit", { dealerId: d.id, csv: sheet(ids), skipInvalid: false, edits: good });
+    const access = await repo.listAccess(d.id);
+    expect(access.find((a) => a.odoo_variant_id === ids[0])).toMatchObject({ is_visible: false, minimum_quantity: 6 });
+    expect(access.find((a) => a.odoo_variant_id === ids[1])?.is_visible).toBe(true);
+  });
+});

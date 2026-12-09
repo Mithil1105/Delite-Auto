@@ -43,7 +43,16 @@ Included:
 - Rows that cannot take the change are skipped and counted, not guessed: no price yet (tax/dates/percent need
   a price), a price that would drop to zero, or an Until that is not after From.
 
-Not included: per-tier prices, quantity multiple, notes; the same panel inside the import preview (next step).
+- **The same window inside the import preview** (2026-12-09): each previewable row has a tick box (the header box
+  ticks every row), clicking a row's empty space ticks it, and the selection bar has **Edit selected** and
+  "Select all N rows" (every row in the list after the search, not just the 200 drawn). The window is the same
+  `BulkEditDialog`; Apply turns the values into the same per-row edits the row editor makes (price, tax, From,
+  Until, MOQ, plus **Visible**) and asks the server for one fresh preview. Nothing is saved until Import: MOQ
+  and Visible take effect for the dealer when the import runs, prices, tax and dates become drafts. Rows that
+  cannot take a price/date change are skipped and counted, as in the grid. A row edited on its own afterwards
+  keeps the Visible that Edit selected set.
+
+Not included: per-tier prices, quantity multiple, notes.
 
 ## Design
 
@@ -89,7 +98,7 @@ matching" link in the grid, and nothing was tried while signed in as an admin.
 
 ## Known issues / follow-ups
 
-The same panel for the import preview rows (idea 2 from the discussion) is not built yet.
+Pressing Esc in the import preview's Edit selected window closes only that window (windows now keep a stack; see `Modal`).
 
 ## Revision log
 
@@ -98,3 +107,4 @@ The same panel for the import preview rows (idea 2 from the discussion) is not b
 | 2026-12-09 | Claude | Plan written; work started. |
 | 2026-12-09 | Claude | Rows are ticked by clicking their empty space (`GridLine`, `GridLineSelect.test.tsx`, 3 tests); selected rows shaded. Front end only. |
 | 2026-12-09 | Claude | Built: Edit selected window, `catalog.updateAccessMany`, Select all N matching; `admin-dealers` deployed. |
+| 2026-12-09 | Claude | Same window in the import preview (`BulkEditDialog`, tick boxes, select all rows); import edits accept `visible`; Esc closes only the top window. Tests added; `admin-dealers` redeployed. |

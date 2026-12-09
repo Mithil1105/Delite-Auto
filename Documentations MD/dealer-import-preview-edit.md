@@ -95,3 +95,4 @@ moment per edit.
 |------------|--------|--------|
 | 2026-12-09 | Claude | Plan written; work started. |
 | 2026-12-09 | Claude | Built: server applies edits before checking, Edit button and editor, Edited mark, Undo, search; `admin-dealers` deployed. |
+| 2026-12-09 | Claude | Edits may carry `visible` ("yes"/"no"), checked like a file cell; rows can be ticked and changed together with Edit selected (see dealer-bulk-edit-selected.md). |

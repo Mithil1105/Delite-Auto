@@ -119,7 +119,7 @@ const HEADER_ALIASES: Record<string, string> = {
  * A change made to one file row in the import preview, by the row's line number. Each value is text in
  * the same format as the file, so it goes through exactly the same checks; "" clears the cell.
  */
-export type PriceRowEdit = Partial<Record<"price" | "tax" | "start" | "end" | "moq", string>>;
+export type PriceRowEdit = Partial<Record<"price" | "tax" | "start" | "end" | "moq" | "visible", string>>;
 
 export function parsePriceCsv(text: string, edits: Record<number, PriceRowEdit> = {}): { rows: PriceCsvRow[]; fatal: string | null } {
   const grid = parseCsv(text);

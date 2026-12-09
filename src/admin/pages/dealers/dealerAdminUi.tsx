@@ -20,18 +20,28 @@ export function DealerStatusBadge({ status }: { status: DealerStatus }) {
   return <span className={`inline-block text-[11.5px] font-semibold px-2 py-0.5 rounded-full capitalize ${STATUS[status]}`}>{status}</span>;
 }
 
+/** Open windows, oldest first: Esc closes only the newest, so a window opened from another leaves it open. */
+const openModals: object[] = [];
+
 export function Modal({ title, onClose, children, wide = false, size }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; size?: "full" | "xl" }) {
   const ref = useRef<HTMLDivElement>(null);
+  const close = useRef(onClose);
+  close.current = onClose;
   useEffect(() => {
+    const me = {};
+    openModals.push(me);
     const previous = document.activeElement as HTMLElement | null;
     ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && openModals[openModals.length - 1] === me) close.current();
+    };
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("keydown", onKey);
+      openModals.splice(openModals.indexOf(me), 1);
       previous?.focus?.();
     };
-  }, [onClose]);
+  }, []);
   return (
     <div className="fixed inset-0 z-[70] grid place-items-center p-4" style={ADMIN_ACCENT_STYLE}>
       <div className="absolute inset-0 bg-black/45" onClick={onClose} aria-hidden />

@@ -318,3 +318,4 @@ Template for new docs: [template.md](template.md)
 | 2026-12-09 | Claude | Added dealer-bulk-edit-selected.md: Edit selected window (price, tax, dates unsaved in the grid; MOQ and visibility live), new `catalog.updateAccessMany`, Select all N matching. `admin-dealers` deployed. Not committed. |
 | 2026-12-09 | Claude | dealer-bulk-edit-selected.md: clicking a catalogue grid row's empty space now ticks it (front end only; selected rows shaded). Not committed. |
 | 2026-12-09 | Claude | loading-and-caching.md: all loaders are now the same red (they no longer take the dealer's indigo accent); the opening screen has no sliding bar and hides the top bar. Not committed. |
+| 2026-12-09 | Claude | dealer-bulk-edit-selected.md / dealer-import-preview-edit.md: Edit selected now also works in the import preview (tick rows, same window, MOQ and Visible apply on import); import edits accept `visible`. Not committed. |

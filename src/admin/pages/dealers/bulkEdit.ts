@@ -23,9 +23,9 @@ export interface BulkFields {
   to: DateChange;
 }
 
-export interface BulkPlan {
+export interface BulkPlan<R = GridRow> {
   /** Products whose boxes change, with the boxes' new contents. */
-  edits: { row: GridRow; edit: GridEdit }[];
+  edits: { row: R; edit: GridEdit }[];
   /** Products that already say what was asked. */
   unchanged: number;
   skipped: {
@@ -47,8 +47,9 @@ const toPaise = (text: string): number | null => {
 
 const same = (a: GridEdit, b: GridEdit): boolean => Number(a.price || 0) === Number(b.price || 0) && a.basis === b.basis && a.from === b.from && a.to === b.to;
 
-export function planBulkEdit(rows: GridRow[], current: (row: GridRow) => GridEdit, fields: BulkFields): BulkPlan {
-  const plan: BulkPlan = { edits: [], unchanged: 0, skipped: { noPrice: 0, zeroPrice: 0, badDates: 0 } };
+/** `R` is a grid row or an import-preview row: the rules only need what its boxes hold. */
+export function planBulkEdit<R>(rows: R[], current: (row: R) => GridEdit, fields: BulkFields): BulkPlan<R> {
+  const plan: BulkPlan<R> = { edits: [], unchanged: 0, skipped: { noPrice: 0, zeroPrice: 0, badDates: 0 } };
   if (nothingToChange(fields)) return plan;
   const needsPrice = fields.basis !== "leave" || fields.from.mode !== "leave" || fields.to.mode !== "leave";
 

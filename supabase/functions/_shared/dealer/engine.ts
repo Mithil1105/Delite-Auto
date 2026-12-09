@@ -1962,14 +1962,14 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
    * grows with the file, not with file size times catalogue size.
    */
   /**
-   * The changes made to file rows in the import preview (`edits`: [{ line, price, tax, from, until, moq }]).
+   * The changes made to file rows in the import preview (`edits`: [{ line, price, tax, from, until, moq, visible }]).
    * They are laid over the file rows and checked exactly like file cells; the browser never decides what is valid.
    */
   function importEdits(p: Payload): Record<number, PriceRowEdit> {
     const raw = p.edits;
     if (raw === undefined || raw === null) return {};
     if (!Array.isArray(raw) || raw.length > PRICE_CSV_MAX_ROWS) throw new DealerError("VALIDATION", `Send at most ${PRICE_CSV_MAX_ROWS} edits`);
-    const names = { price: "price", tax: "tax", from: "start", until: "end", moq: "moq" } as const;
+    const names = { price: "price", tax: "tax", from: "start", until: "end", moq: "moq", visible: "visible" } as const;
     const out: Record<number, PriceRowEdit> = {};
     for (const item of raw) {
       const o = asPayload(item);

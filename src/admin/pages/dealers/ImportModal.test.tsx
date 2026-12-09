@@ -63,7 +63,7 @@ describe("import window with a big file", () => {
       box.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await act(async () => button(host, "Preview import").click());
-    await act(async () => host.querySelector<HTMLInputElement>('input[type="checkbox"]')!.click());
+    await act(async () => host.querySelector<HTMLInputElement>('label input[type="checkbox"]')!.click()); // "Skip the 2 invalid rows"
     await act(async () => button(host, /Import 450 rows/).click());
 
     expect(host.querySelector('[role="status"]')?.textContent).toContain("Saving 450 rows");

@@ -191,6 +191,8 @@ export interface ImportEdit {
   from: string;
   until: string;
   moq: string;
+  /** Set by Edit selected: show or hide the product. Left out = as in the file. */
+  visible?: "yes" | "no";
 }
 
 export interface AdminOrderRow {

@@ -1,7 +1,7 @@
 // "Edit selected": the same price / tax / dates / MOQ / visibility for every ticked product.
 // Price, tax and dates become unsaved edits in the grid (reviewed, then Save draft and Publish).
 // MOQ and visibility are live at once, as they are on a single row, and the window says so.
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ApiError } from "../../../dealer/lib/transport";
 import { btnOutline, btnPrimary, ErrorState, labelClass, Spinner, useApi } from "../../../dealer/ui";
 import { Loader } from "../../../components/ui/Loader";
@@ -32,16 +32,33 @@ export interface BulkEditResult {
   access: { updated: number; unchanged: number; notAssigned: number } | null;
 }
 
-export function BulkEditModal({ dealerId, selected, current, onClose, onApply }: {
-  dealerId: string;
-  /** The ticked products. */
-  selected: number[];
-  /** What a row's boxes hold now (unsaved edit, else draft, else live). */
-  current: (row: GridRow) => GridEdit;
+/** MOQ and visibility to set on every ticked row (null = leave as is). */
+export interface BulkValues {
+  moq: number | null;
+  visible: boolean | null;
+}
+
+/**
+ * The window itself, the same for the catalogue grid and the import preview. The caller supplies the ticked
+ * rows, what their boxes hold now, and what Apply does with the plan.
+ */
+export function BulkEditDialog<R>({ title, rows, count, error, onRetry, current, accessNote, accessWhen, onClose, onApply }: {
+  title: string;
+  /** The ticked rows; undefined while they load. */
+  rows: R[] | undefined;
+  /** Shown on the button until `rows` has loaded. */
+  count: number;
+  error?: ApiError | null;
+  onRetry?: () => void;
+  /** What a row's boxes hold now. */
+  current: (row: R) => GridEdit;
+  /** The yellow note about MOQ and Visible. */
+  accessNote: ReactNode;
+  /** When MOQ / Visible take effect, for the summary line ("now", "when you import"). */
+  accessWhen: string;
   onClose: () => void;
-  onApply: (result: BulkEditResult) => void;
+  onApply: (plan: BulkPlan<R>, values: BulkValues) => Promise<void> | void;
 }) {
-  const { data, error, reload } = useApi(() => allAssigned(dealerId), [dealerId]);
   const [priceMode, setPriceMode] = useState<PriceMode>("leave");
   const [priceValue, setPriceValue] = useState("");
   const [basis, setBasis] = useState<TaxBasis | "leave">("leave");
@@ -54,8 +71,7 @@ export function BulkEditModal({ dealerId, selected, current, onClose, onApply }:
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  const picked = useMemo(() => new Set(selected), [selected]);
-  const rows = useMemo(() => (data ?? []).filter((r) => picked.has(r.variantId)), [data, picked]);
+  const list = rows ?? [];
 
   // What is wrong with what was typed (null = fine or untouched).
   const amount = Number(priceValue);
@@ -79,20 +95,17 @@ export function BulkEditModal({ dealerId, selected, current, onClose, onApply }:
     from: (fromMode === "set" ? (fromProblem ? { mode: "leave" } : { mode: "set", day: fromDay }) : { mode: fromMode }) as DateChange,
     to: (toMode === "set" ? (toProblem ? { mode: "leave" } : { mode: "set", day: toDay }) : { mode: toMode }) as DateChange,
   };
-  const plan = useMemo(() => planBulkEdit(rows, current, fields), [rows, current, priceMode, priceValue, basis, fromMode, fromDay, toMode, toDay]); // eslint-disable-line react-hooks/exhaustive-deps
+  const plan = useMemo(() => planBulkEdit(list, current, fields), [rows, current, priceMode, priceValue, basis, fromMode, fromDay, toMode, toDay]); // eslint-disable-line react-hooks/exhaustive-deps
   const gridChange = !nothingToChange(fields);
   const accessChange = (moqChange && !moqIssue) || visible !== "leave";
   const skippedCount = plan.skipped.noPrice + plan.skipped.zeroPrice + plan.skipped.badDates;
-  const ready = !problem && (gridChange || accessChange) && rows.length > 0;
+  const ready = !problem && (gridChange || accessChange) && list.length > 0;
 
   const apply = async () => {
     setBusy(true);
     setErr(null);
     try {
-      const access = accessChange
-        ? await adminDealers.updateAccessMany(dealerId, rows.map((r) => r.variantId), { ...(moqChange ? { minQty: Number(moq) } : {}), ...(visible === "leave" ? {} : { isVisible: visible === "yes" }) })
-        : null;
-      onApply({ edits: plan.edits, skipped: plan.skipped, unchanged: plan.unchanged, access });
+      await onApply(plan, { moq: moqChange && !moqIssue ? Number(moq) : null, visible: visible === "leave" ? null : visible === "yes" });
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Couldn't apply the change");
       setBusy(false);
@@ -119,7 +132,7 @@ export function BulkEditModal({ dealerId, selected, current, onClose, onApply }:
   );
 
   return (
-    <Modal title={`Edit ${selected.length} selected product${selected.length === 1 ? "" : "s"}`} onClose={onClose} wide>
+    <Modal title={title} onClose={onClose} wide>
       <div className="space-y-4">
         <p className="text-[12.5px] text-steel-500">Only the fields you change are applied. Price, tax and dates go into the grid as <strong>unsaved changes</strong> for you to check, then Save draft and Publish.</p>
 
@@ -149,7 +162,7 @@ export function BulkEditModal({ dealerId, selected, current, onClose, onApply }:
         {dateField("be-until", "Until", toMode, setToMode, toDay, setToDay, toProblem)}
 
         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 space-y-3">
-          <p className="text-[12.5px] text-amber-900"><strong>Live straight away:</strong> MOQ and Visible are applied to the dealer as soon as you click Apply (they have no draft step). Hiding a product also removes it from open carts.</p>
+          <p className="text-[12.5px] text-amber-900">{accessNote}</p>
           <div className={row}>
             <label className={`${labelClass} pt-2`} htmlFor="be-moq">MOQ</label>
             <div>
@@ -167,9 +180,9 @@ export function BulkEditModal({ dealerId, selected, current, onClose, onApply }:
           </div>
         </div>
 
-        {error && <ErrorState error={error} onRetry={reload} />}
-        {!data && !error && <Loader label="Loading the selected products…" />}
-        {data && (
+        {error && <ErrorState error={error} onRetry={onRetry} />}
+        {!rows && !error && <Loader label="Loading the selected products…" />}
+        {rows && (
           <div role="status" className="rounded-lg bg-steel-50 px-3 py-2 text-[13px] space-y-0.5">
             {!(gridChange || accessChange) && <p className="text-steel-500">Choose what to change above.</p>}
             {gridChange && <p><strong>{plan.edits.length}</strong> of {rows.length} product{rows.length === 1 ? "" : "s"} will get unsaved price, tax or date changes{plan.unchanged > 0 ? ` (${plan.unchanged} already match)` : ""}.</p>}
@@ -178,16 +191,50 @@ export function BulkEditModal({ dealerId, selected, current, onClose, onApply }:
                 {skippedCount} skipped:{plan.skipped.noPrice > 0 ? ` ${plan.skipped.noPrice} with no price yet;` : ""}{plan.skipped.zeroPrice > 0 ? ` ${plan.skipped.zeroPrice} where the price would drop to zero;` : ""}{plan.skipped.badDates > 0 ? ` ${plan.skipped.badDates} where Until is not after From;` : ""}
               </p>
             )}
-            {accessChange && <p>MOQ / Visible will be applied to <strong>{rows.length}</strong> product{rows.length === 1 ? "" : "s"} now.</p>}
+            {accessChange && <p>MOQ / Visible will be applied to <strong>{rows.length}</strong> product{rows.length === 1 ? "" : "s"} {accessWhen}.</p>}
           </div>
         )}
         {err && <p role="alert" className="text-[13px] text-sale">{err}</p>}
 
         <div className="flex justify-end gap-2 pt-1">
           <button type="button" className={btnOutline} onClick={onClose}>Cancel</button>
-          <button type="button" className={btnPrimary} disabled={!ready || busy} onClick={apply}>{busy && <Spinner />} Apply to {rows.length || selected.length} product{(rows.length || selected.length) === 1 ? "" : "s"}</button>
+          <button type="button" className={btnPrimary} disabled={!ready || busy} onClick={apply}>{busy && <Spinner />} Apply to {list.length || count} product{(list.length || count) === 1 ? "" : "s"}</button>
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** The catalogue grid's version: loads the ticked products, and applies MOQ / Visible to the dealer at once. */
+export function BulkEditModal({ dealerId, selected, current, onClose, onApply }: {
+  dealerId: string;
+  /** The ticked products. */
+  selected: number[];
+  /** What a row's boxes hold now (unsaved edit, else draft, else live). */
+  current: (row: GridRow) => GridEdit;
+  onClose: () => void;
+  onApply: (result: BulkEditResult) => void;
+}) {
+  const { data, error, reload } = useApi(() => allAssigned(dealerId), [dealerId]);
+  const picked = useMemo(() => new Set(selected), [selected]);
+  const rows = useMemo(() => data?.filter((r) => picked.has(r.variantId)), [data, picked]);
+  return (
+    <BulkEditDialog<GridRow>
+      title={`Edit ${selected.length} selected product${selected.length === 1 ? "" : "s"}`}
+      rows={rows}
+      count={selected.length}
+      error={error}
+      onRetry={reload}
+      current={current}
+      accessWhen="now"
+      accessNote={<><strong>Live straight away:</strong> MOQ and Visible are applied to the dealer as soon as you click Apply (they have no draft step). Hiding a product also removes it from open carts.</>}
+      onClose={onClose}
+      onApply={async (plan, values) => {
+        const access = values.moq !== null || values.visible !== null
+          ? await adminDealers.updateAccessMany(dealerId, (rows ?? []).map((r) => r.variantId), { ...(values.moq !== null ? { minQty: values.moq } : {}), ...(values.visible !== null ? { isVisible: values.visible } : {}) })
+          : null;
+        onApply({ edits: plan.edits, skipped: plan.skipped, unchanged: plan.unchanged, access });
+      }}
+    />
   );
 }
