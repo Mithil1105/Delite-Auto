@@ -273,6 +273,9 @@ export class MemoryRepo implements DealerRepo {
   async deleteCartItem(dealerId: string, variantId: number) {
     this.state.cart = this.state.cart.filter((c) => !(c.dealer_id === dealerId && c.odoo_variant_id === variantId));
   }
+  async deleteCartItems(dealerId: string, variantIds: number[]) {
+    this.state.cart = this.state.cart.filter((c) => !(c.dealer_id === dealerId && variantIds.includes(c.odoo_variant_id)));
+  }
   async clearCart(dealerId: string) {
     this.state.cart = this.state.cart.filter((c) => c.dealer_id !== dealerId);
   }

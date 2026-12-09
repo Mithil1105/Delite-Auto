@@ -41,6 +41,13 @@ visit still waits on them).
   as the opening screen. `Loader`, `PageLoader` and `PageLoading` (`src/dealer/ui.tsx`) all use it,
   so use one of these for any page, tab, dialog or panel. No grey placeholder boxes, and only one
   indicator per loading area. Buttons use `Spinner`, the same ring without the letter.
+- **Always the same red.** Every loader (the ring, the in-page loader, the thin top bar, the dealer portal's
+  route bar) uses `--loader-color` (`#e11d26`, defined in `src/index.css`). They must never read
+  `--dealer-accent`: that is a dealer's brand colour, set to indigo `#10148F` on the admin dealer pages and
+  in the dealer portal, which made the same loader purple there and red elsewhere (2026-12-09). Buttons'
+  `Spinner` follows the button's text colour on purpose.
+- **The opening screen is the ring alone**, like the screen shown before JavaScript loads. It has no sliding
+  bar, and the thin top bar is hidden while it shows (`body.has-splash`), so there is never a second line.
 - `src/lib/swrCache.ts` — stale-while-revalidate cache in memory and `localStorage`, public data only.
 
 | Data | Used as is | Shown while refreshing, up to |
@@ -75,6 +82,9 @@ No new packages.
 - Preview: shop shows the progress bar and skeleton, then products; after a reload products appear
   with no catalogue request. Admin and dealer sign-in pages render.
 - Initial storefront JavaScript went from about 272 KB to 230 KB gzipped.
+- 2026-12-09: `src/components/ui/Loader.test.tsx` (4 tests) guards the colour (no loader rule may use
+  `--dealer-accent`, the HTML opening screens use the same red) and the splash (no bar, top bar hidden). Checked
+  in a real browser: a loader inside an indigo dealer area computes to `rgb(225, 29, 38)`.
 - Not exercised: signed-in admin and dealer screens (needs the user's sign-in).
 
 ## Known issues / follow-ups
@@ -91,3 +101,4 @@ No new packages.
 | 2026-12-08 | Claude | Proper opening screen and shimmer skeletons for admin and dealer portal |
 | 2026-12-08 | Claude | Removed the double loading indicator (spinner plus grey boxes): spinner only. 276 tests and type check pass; signed-in screens not viewed. |
 | 2026-12-08 | Claude | The brand "D" animation replaces every spinner and placeholder in storefront, admin and dealer portal. 276 tests, type check and build pass; signed-in screens not viewed. |
+| 2026-12-09 | Claude | Loaders no longer take the dealer accent colour: one red (`--loader-color`) everywhere; the opening screen lost its sliding bar and hides the top bar; the dealer route bar is red. Test added. |

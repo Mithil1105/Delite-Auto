@@ -50,6 +50,8 @@ export interface PriceCsvRow {
   startsAt: string | null;
   endsAt: string | null;
   note: string | null;
+  /** True when the row was changed in the import preview. */
+  edited: boolean;
   errors: string[];
 }
 
@@ -113,7 +115,13 @@ const HEADER_ALIASES: Record<string, string> = {
   "volume from": "tier",
 };
 
-export function parsePriceCsv(text: string): { rows: PriceCsvRow[]; fatal: string | null } {
+/**
+ * A change made to one file row in the import preview, by the row's line number. Each value is text in
+ * the same format as the file, so it goes through exactly the same checks; "" clears the cell.
+ */
+export type PriceRowEdit = Partial<Record<"price" | "tax" | "start" | "end" | "moq", string>>;
+
+export function parsePriceCsv(text: string, edits: Record<number, PriceRowEdit> = {}): { rows: PriceCsvRow[]; fatal: string | null } {
   const grid = parseCsv(text);
   if (grid.length < 2) return { rows: [], fatal: "The file needs a header row and at least one data row" };
   if (grid.length - 1 > PRICE_CSV_MAX_ROWS) return { rows: [], fatal: `At most ${PRICE_CSV_MAX_ROWS} rows per import` };
@@ -123,7 +131,9 @@ export function parsePriceCsv(text: string): { rows: PriceCsvRow[]; fatal: strin
   if (!columns.includes("price")) return { rows: [], fatal: 'Missing a "price" column' };
 
   const rows: PriceCsvRow[] = grid.slice(1).map((cells, idx) => {
+    const edit = edits[idx + 2];
     const get = (name: string): string => {
+      if (edit && name in edit) return (edit[name as keyof PriceRowEdit] ?? "").trim();
       const i = columns.indexOf(name);
       return i >= 0 ? (cells[i] ?? "").trim() : "";
     };
@@ -191,6 +201,7 @@ export function parsePriceCsv(text: string): { rows: PriceCsvRow[]; fatal: strin
       startsAt,
       endsAt,
       note: get("note") || null,
+      edited: !!edit,
       errors,
     };
   });

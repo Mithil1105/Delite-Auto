@@ -26,14 +26,16 @@ export function SplashLoader({ label = "Loading…", title = "Delite Auto" }: { 
     const timer = window.setTimeout(() => setSlow(true), 8000);
     return () => window.clearTimeout(timer);
   }, []);
+  // The thin top bar would be a second animation next to the ring, so it hides while a splash is up.
+  useEffect(() => {
+    document.body.classList.add("has-splash");
+    return () => document.body.classList.remove("has-splash");
+  }, []);
   return (
     <div className="splash" role="status">
       <LoaderMark />
       <p className="splash-title">{title}</p>
       <p className="splash-label">{label}</p>
-      <div className="splash-bar" aria-hidden>
-        <span />
-      </div>
       {slow && (
         <p className="splash-slow">
           This is taking longer than usual.{" "}

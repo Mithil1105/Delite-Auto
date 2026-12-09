@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState } from "react";
-import { Copy, Eye, FileDown, FileUp, History, Plus, Tags, Trash2, UploadCloud, X } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState, type MouseEvent } from "react";
+import { Copy, Eye, FileDown, FileUp, History, Pencil, Plus, Tags, Trash2, UploadCloud, X } from "lucide-react";
 import { rupeesToPaise } from "../../../../supabase/functions/_shared/dealer/pricing";
 import { ApiError } from "../../../dealer/lib/transport";
 import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, inputClass, labelClass, money, PageLoading, Spinner, useApi } from "../../../dealer/ui";
-import { adminDealers, type GridRow, type GridState, type ImportRow, type TaxBasis } from "./adminDealerApi";
+import { adminDealers, type GridRow, type GridState, type ImportEdit, type ImportRow, type TaxBasis } from "./adminDealerApi";
+import { ImportRowEditor } from "./ImportRowEditor";
 import { useDealerDetail } from "./DealerDetail";
-import { adminInput, fromDateInput, Modal, toDateInput } from "./dealerAdminUi";
+import { adminInput, fromDateInput, Modal, toDateInput, toSheetDate } from "./dealerAdminUi";
 import { PickerModal } from "./ProductPicker";
 import { ProductDialog, useProductImages } from "./GridProduct";
 import { Picture } from "./ProductGallery";
@@ -13,6 +14,7 @@ import { PreviewModal } from "./DealerPreview";
 import { PriceInput } from "./PriceInput";
 import { PriceHistory } from "./PriceHistory";
 import { BulkPricingModal } from "./BulkPricing";
+import { BulkEditModal, type BulkEditResult } from "./BulkEditModal";
 import { MoqField } from "./MoqField";
 import { buildPriceSheet, readPriceSheet } from "./priceSheet";
 import { DealerChoiceList, productCount } from "./DealerChoiceList";
@@ -51,7 +53,7 @@ export default function DealerCatalog() {
   const [tick, setTick] = useState(0);
   const [edits, setEdits] = useState<Map<number, Edit>>(new Map());
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [modal, setModal] = useState<null | "pick" | "import" | "copy" | "preview" | "bulk" | "remove" | "publish">(null);
+  const [modal, setModal] = useState<null | "pick" | "import" | "copy" | "preview" | "bulk" | "bulkEdit" | "remove" | "publish">(null);
   const [historyFor, setHistoryFor] = useState<GridRow | null>(null);
   const [productFor, setProductFor] = useState<GridRow | null>(null);
   const [busy, setBusy] = useState(false);
@@ -191,6 +193,40 @@ export default function DealerCatalog() {
     setNotice({ ok: true, text: `${changes.length} new price${changes.length === 1 ? "" : "s"} filled in. Check the Dealer price boxes, then Save draft and Publish.` });
   };
 
+  /** After "Edit selected": the price, tax and date changes become unsaved edits; MOQ / visibility are already live. */
+  const applyBulkEdit = (res: BulkEditResult) => {
+    for (const { row, edit } of res.edits) setEdit(row, edit);
+    setModal(null);
+    setSelected(new Set());
+    const skipped = res.skipped.noPrice + res.skipped.zeroPrice + res.skipped.badDates;
+    const parts = [
+      res.edits.length > 0 ? `${res.edits.length} product${res.edits.length === 1 ? "" : "s"} changed in the grid. Check them, then Save draft and Publish` : "",
+      res.access ? `MOQ / Visible applied to ${res.access.updated} product${res.access.updated === 1 ? "" : "s"} (live now)${res.access.unchanged ? `, ${res.access.unchanged} already matched` : ""}` : "",
+      skipped > 0 ? `${skipped} skipped (${[res.skipped.noPrice && `${res.skipped.noPrice} with no price`, res.skipped.zeroPrice && `${res.skipped.zeroPrice} price would reach zero`, res.skipped.badDates && `${res.skipped.badDates} Until not after From`].filter(Boolean).join(", ")})` : "",
+    ].filter(Boolean);
+    setNotice({ ok: true, text: `${parts.join(". ") || "Nothing needed changing"}.` });
+    if (res.access) refresh();
+  };
+
+  /** Ticks every product matching the search and filter, across all pages. */
+  const [selectingAll, setSelectingAll] = useState(false);
+  const selectAllMatching = async () => {
+    setSelectingAll(true);
+    try {
+      const ids: number[] = [];
+      for (let p = 1, pages = 1; p <= pages; p++) {
+        const res = await adminDealers.catalog({ dealerId, filter, q: debouncedQ || undefined, page: p, pageSize: 200, live: false });
+        ids.push(...res.rows.map((r) => r.variantId));
+        pages = res.totalPages;
+      }
+      setSelected(new Set(ids));
+    } catch (err) {
+      fail(err);
+    } finally {
+      setSelectingAll(false);
+    }
+  };
+
   const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.variantId));
   const toggleAll = () => setSelected(allSelected ? new Set() : new Set(rows.map((r) => r.variantId)));
   const toggle = (id: number) => setSelected((s) => {
@@ -224,9 +260,16 @@ export default function DealerCatalog() {
       {selected.size > 0 && (
         <div className="mb-3 flex flex-wrap items-center gap-2 bg-steel-50 border border-line rounded-lg px-3 py-2 text-[13px]">
           <strong>{selected.size} selected</strong>
+          <button type="button" className={btnPrimary} onClick={() => setModal("bulkEdit")}><Pencil className="w-4 h-4" aria-hidden /> Edit selected</button>
           <button type="button" className={btnOutline} onClick={() => setModal("bulk")}>Bulk pricing</button>
           <button type="button" className={btnOutline} onClick={discardSelected}>Discard drafts</button>
           <button type="button" className={btnDanger} onClick={() => setModal("remove")}><Trash2 className="w-4 h-4" aria-hidden /> Remove from dealer</button>
+          {data && data.total > rows.length && allSelected && selected.size < data.total && (
+            <span className="ml-auto flex items-center gap-2 text-steel-700">All {rows.length} on this page are selected.
+              <button type="button" className="font-medium underline hover:text-ink disabled:opacity-50" disabled={selectingAll} onClick={selectAllMatching}>{selectingAll ? "Selecting…" : `Select all ${data.total.toLocaleString("en-IN")} matching`}</button>
+            </span>
+          )}
+          {data && selected.size >= data.total && data.total > rows.length && <span className="ml-auto text-steel-700">All {data.total.toLocaleString("en-IN")} matching products are selected.</span>}
         </div>
       )}
       {notice && (
@@ -292,6 +335,7 @@ export default function DealerCatalog() {
       {modal === "copy" && <CopyModal dealerId={dealerId} onClose={() => setModal(null)} onDone={(text) => { setModal(null); setNotice({ ok: true, text }); refresh(); }} />}
       {modal === "preview" && <PreviewModal dealerId={dealerId} email={detail.dealer.contact_email} onClose={() => setModal(null)} />}
       {modal === "bulk" && <BulkPricingModal dealerId={dealerId} initial={[...selected]} priceOf={priceOf} onClose={() => setModal(null)} onApply={fillPrices} />}
+      {modal === "bulkEdit" && <BulkEditModal dealerId={dealerId} selected={[...selected]} current={(row) => edits.get(row.variantId) ?? baseline(row)} onClose={() => setModal(null)} onApply={applyBulkEdit} />}
       {modal === "remove" && (
         <Modal title="Remove from this dealer?" onClose={() => setModal(null)}>
           <p className="text-[13.5px] mb-4">{selected.size} product{selected.size === 1 ? "" : "s"} will disappear from {detail.dealer.display_name}'s catalogue and any carts immediately. Published price history is kept.</p>
@@ -312,11 +356,17 @@ export default function DealerCatalog() {
 
 const toolButton = "inline-flex items-center gap-1.5 h-9 px-2 border border-line rounded-md bg-white text-[12px] font-medium whitespace-nowrap hover:border-ink hover:bg-steel-50";
 
-function GridLine({ row, image, onOpen, edit, selected, onSelect, onEdit, onAccess, onHistory, onPaste }: { image: string | null; onOpen: () => void; onPaste: (text: string) => void; row: GridRow; edit: Edit | undefined; selected: boolean; onSelect: () => void; onEdit: (e: Edit) => void; onAccess: (patch: Record<string, unknown>) => void; onHistory: () => void }) {
+export function GridLine({ row, image, onOpen, edit, selected, onSelect, onEdit, onAccess, onHistory, onPaste }: { image: string | null; onOpen: () => void; onPaste: (text: string) => void; row: GridRow; edit: Edit | undefined; selected: boolean; onSelect: () => void; onEdit: (e: Edit) => void; onAccess: (patch: Record<string, unknown>) => void; onHistory: () => void }) {
   const current = edit ?? baseline(row);
   const badge = STATE_BADGE[row.state];
+  // Clicking the row's empty space ticks it; the boxes, buttons and links keep doing their own job.
+  const onRowClick = (e: MouseEvent<HTMLTableRowElement>) => {
+    if ((e.target as HTMLElement).closest("input, select, textarea, button, a, label")) return;
+    if (window.getSelection()?.toString()) return; // the admin is selecting text to copy
+    onSelect();
+  };
   return (
-    <tr className={`max-[1479px]:flex max-[1479px]:flex-wrap max-[1479px]:items-start max-[1479px]:gap-x-5 max-[1479px]:gap-y-3 max-[1479px]:p-3 ${edit ? "bg-amber-50/50" : ""} ${row.isVisible ? "" : "opacity-60"}`}>
+    <tr onClick={onRowClick} className={`cursor-pointer max-[1479px]:flex max-[1479px]:flex-wrap max-[1479px]:items-start max-[1479px]:gap-x-5 max-[1479px]:gap-y-3 max-[1479px]:p-3 ${edit ? "bg-amber-50/50" : selected ? "bg-steel-50" : ""} ${row.isVisible ? "" : "opacity-60"}`}>
       <td className="min-[1480px]:p-2"><input type="checkbox" checked={selected} onChange={onSelect} aria-label={`Select ${row.name}`} /></td>
       <td className="min-[1480px]:p-2 min-[1480px]:w-full min-[1480px]:max-w-0 max-[1479px]:basis-[calc(100%-3rem)]">
         <div className="flex items-start gap-2.5">
@@ -374,6 +424,20 @@ async function downloadPriceTemplate(dealerId: string) {
 /** How many rows of the import preview are drawn at once. */
 const SHOWN_ROWS = 200;
 
+/** The preview's columns: the Excel template's, in its order (see priceSheet.ts), then what the import will do. */
+const IMPORT_COLUMNS: { name: string; width: string; right?: boolean }[] = [
+  { name: "ID", width: "6%" },
+  { name: "Product / Variant", width: "23%" },
+  { name: "SKU", width: "9%" },
+  { name: "Public ref. (₹)", width: "9%", right: true },
+  { name: "Dealer price (₹)", width: "10%", right: true },
+  { name: "Tax", width: "7%" },
+  { name: "From", width: "8%" },
+  { name: "Until", width: "8%" },
+  { name: "MOQ", width: "5%", right: true },
+  { name: "Result", width: "15%" },
+];
+
 export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; onClose: () => void; onDone: (text: string) => void }) {
   const [csv, setCsv] = useState("");
   const [rows, setRows] = useState<ImportRow[] | null>(null);
@@ -384,6 +448,10 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
   const [preparing, setPreparing] = useState(false);
   // A chosen file is not poured into the text box: thousands of rows make it crawl.
   const [file, setFile] = useState<{ name: string; rows: number } | null>(null);
+  // Changes made in the preview, by file line. They go to the server with the file and are checked there.
+  const [edits, setEdits] = useState<Map<number, ImportEdit>>(new Map());
+  const [editing, setEditing] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
 
   const download = async () => {
     setPreparing(true);
@@ -397,25 +465,40 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
     }
   };
 
-  const preview = async () => {
+  /** Asks the server for the preview; `next` are the edits to apply (a fresh preview starts with none). */
+  const preview = async (next: Map<number, ImportEdit> = new Map(), keepRows = false) => {
     setBusy(true);
     setErr(null);
-    setRows(null);
+    if (!keepRows) setRows(null);
     try {
-      const res = await adminDealers.importPreview(dealerId, csv);
+      const res = await adminDealers.importPreview(dealerId, csv, [...next.values()]);
       setFatal(res.fatal);
       setRows(res.rows);
+      setEdits(next);
+      setEditing(null);
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Couldn't read the file");
     } finally {
       setBusy(false);
     }
   };
+  const saveEdit = (edit: ImportEdit) => preview(new Map(edits).set(edit.line, edit), true);
+  const undoEdit = (line: number) => {
+    const next = new Map(edits);
+    next.delete(line);
+    return preview(next, true);
+  };
+  const resetPreview = () => {
+    setRows(null);
+    setEdits(new Map());
+    setEditing(null);
+    setQuery("");
+  };
   const commit = async () => {
     setBusy(true);
     setErr(null);
     try {
-      const res = await adminDealers.importCommit(dealerId, csv, skipInvalid);
+      const res = await adminDealers.importCommit(dealerId, csv, skipInvalid, [...edits.values()]);
       onDone(`Imported: ${res.drafted} draft price${res.drafted === 1 ? "" : "s"}, ${res.assigned} newly assigned${res.updated ? `, ${res.updated} MOQ/visibility change${res.updated === 1 ? "" : "s"} (live now)` : ""}${res.skipped ? `, ${res.skipped} row${res.skipped === 1 ? "" : "s"} skipped` : ""}. Review, then publish.`);
     } catch (e) {
       setErr(e instanceof ApiError ? e.message : "Import failed");
@@ -425,7 +508,7 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
   const onFile = async (f: File | undefined) => {
     if (!f) return;
     setErr(null);
-    setRows(null);
+    resetPreview();
     const excel = /\.xlsx$/i.test(f.name);
     if (f.size > (excel ? 10_000_000 : 5_000_000)) return setErr(`File is too large (limit ${excel ? 10 : 5} MB)`);
     try {
@@ -440,11 +523,13 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
   // Rows that still say what the grid says are counted, not listed or imported.
   const unchanged = rows?.filter((r) => r.status !== "error" && r.action === "unchanged").length ?? 0;
   const okCount = (rows?.length ?? 0) - errorCount - unchanged;
-  const listed = rows?.filter((r) => r.action !== "unchanged" || r.status === "error") ?? [];
+  const allListed = rows?.filter((r) => r.action !== "unchanged" || r.status === "error") ?? [];
+  const q = query.trim().toLowerCase();
+  const listed = q ? allListed.filter((r) => `${r.line} ${r.sku} #${r.variantId ?? ""} ${r.productName ?? ""}`.toLowerCase().includes(q)) : allListed;
   // A long list is only partly drawn (errors first), so a big file doesn't freeze the page.
   const shown = listed.length > SHOWN_ROWS ? [...listed.filter((r) => r.status === "error"), ...listed.filter((r) => r.status !== "error")].slice(0, SHOWN_ROWS) : listed;
   return (
-    <Modal title="Import prices" onClose={onClose} wide>
+    <Modal title="Import prices" onClose={onClose} size="xl">
       <div className="space-y-3">
         <p className="text-[12.5px] text-steel-500">Download the Excel template (your products, with the price list's columns), change what you need, save, and choose the file here. Prices and dates become <strong>drafts</strong> until you publish; MOQ applies as soon as you import.</p>
         <button type="button" className={btnOutline} disabled={preparing} onClick={download}>{preparing ? <Spinner /> : <FileDown className="w-4 h-4" aria-hidden />} Download template</button>
@@ -452,34 +537,62 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
         {file ? (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 text-[13px]">
             <span className="min-w-0 truncate"><strong>{file.name}</strong> <span className="text-steel-500">· {file.rows.toLocaleString("en-IN")} row{file.rows === 1 ? "" : "s"}</span></span>
-            <button type="button" className="shrink-0 text-[12.5px] font-medium text-steel-700 underline hover:text-ink" disabled={busy} onClick={() => { setFile(null); setCsv(""); setRows(null); setFatal(null); }}>Remove</button>
+            <button type="button" className="shrink-0 text-[12.5px] font-medium text-steel-700 underline hover:text-ink" disabled={busy} onClick={() => { setFile(null); setCsv(""); resetPreview(); setFatal(null); }}>Remove</button>
           </div>
         ) : (
           <>
             <label className="sr-only" htmlFor="csv-text">CSV contents</label>
-            <textarea id="csv-text" value={csv} onChange={(e) => { setCsv(e.target.value); setRows(null); }} rows={6} className={`${inputClass} h-auto py-2 font-mono text-[12px]`} placeholder={CSV_EXAMPLE} />
+            <textarea id="csv-text" value={csv} onChange={(e) => { setCsv(e.target.value); resetPreview(); }} rows={6} className={`${inputClass} h-auto py-2 font-mono text-[12px]`} placeholder={CSV_EXAMPLE} />
           </>
         )}
-        <button type="button" className={btnOutline} disabled={!csv.trim() || busy} onClick={preview}>{busy && !rows && <Spinner />} Preview import</button>
+        <button type="button" className={btnOutline} disabled={!csv.trim() || busy} onClick={() => preview()}>{busy && !rows && <Spinner />} Preview import</button>
         {fatal && <p role="alert" className="text-[13px] text-sale">{fatal}</p>}
         {rows && !fatal && (
           <>
             <p className="text-[13px]"><strong className="text-emerald-700">{okCount} to import</strong>{unchanged > 0 && <span className="text-steel-500"> · {unchanged} unchanged</span>}{errorCount > 0 && <> · <strong className="text-sale">{errorCount} with errors</strong></>}</p>
-            <div className="border border-line rounded-lg max-h-[34vh] overflow-auto">
-              <table className="w-full text-[12px]">
-                <thead className="text-left text-[11px] uppercase tracking-wide text-steel-500 border-b border-line sticky top-0 bg-white"><tr><th className="p-2 font-medium">Line</th><th className="p-2 font-medium">SKU / ID</th><th className="p-2 font-medium">Product</th><th className="p-2 font-medium text-right">Current</th><th className="p-2 font-medium text-right">New</th><th className="p-2 font-medium">Result</th></tr></thead>
-                <tbody className="divide-y divide-line">
+            <div className="flex items-center justify-between gap-3">
+              <label className="sr-only" htmlFor="import-search">Search the preview</label>
+              <input id="import-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by product, SKU or line" className={`${adminInput} w-full max-w-xs`} />
+              {edits.size > 0 && <span className="text-[12.5px] text-steel-500">{edits.size} row{edits.size === 1 ? "" : "s"} edited here</span>}
+            </div>
+            {/* The template's columns, in its order. Fixed widths and wrapping keep it from scrolling sideways. */}
+            <div className="border border-line rounded-lg max-h-[46vh] overflow-y-auto overflow-x-hidden">
+              <table className="w-full table-fixed text-[12px]">
+                <colgroup>{IMPORT_COLUMNS.map((c) => <col key={c.name} style={{ width: c.width }} />)}</colgroup>
+                <thead className="text-left text-[11px] tracking-wide text-steel-500 border-b border-line sticky top-0 z-10 bg-white">
+                  <tr>{IMPORT_COLUMNS.map((c) => <th key={c.name} className={`px-1.5 py-2 font-medium ${c.right ? "text-right" : ""}`}>{c.name}</th>)}</tr>
+                </thead>
+                <tbody className="divide-y divide-line [&_td]:px-1.5 [&_td]:py-2 [&_td]:align-top [&_td]:break-words">
                   {shown.map((r) => (
-                    <tr key={r.line} className={r.status === "error" ? "bg-sale/5" : ""}>
-                      <td className="p-2">{r.line}</td><td className="p-2 font-mono">{r.sku || (r.variantId ? `#${r.variantId}` : "")}</td><td className="p-2">{r.productName ?? "—"}</td>
-                      <td className="p-2 text-right price">{r.currentPricePaise !== null ? money(r.currentPricePaise) : "—"}</td><td className="p-2 text-right price">{r.newPricePaise !== null ? money(r.newPricePaise) : "—"}</td>
-                      <td className="p-2">{r.status === "error" ? <span className="text-sale">{r.errors.join("; ")}</span> : <span className="text-emerald-700"><span className="capitalize">{r.action}</span>{r.changes?.length ? `: ${r.changes.join(", ")}` : ""}{!r.assigned ? " + assign" : ""}</span>}</td>
-                    </tr>
+                    <Fragment key={r.line}>
+                      <tr className={r.status === "error" ? "bg-sale/5" : ""}>
+                        <td><span className="font-mono">{r.variantId ? `#${r.variantId}` : "—"}</span><div className="text-[10.5px] text-steel-500">line {r.line}</div></td>
+                        <td>{r.productName ?? "—"}{(r.edited || edits.has(r.line)) && <span className="ml-1.5 rounded bg-steel-100 px-1.5 py-0.5 text-[10.5px] font-medium text-steel-700">Edited</span>}</td>
+                        <td className="font-mono">{r.productSku || r.sku || "—"}</td>
+                        <td className="text-right price text-steel-500">{r.publicPricePaise != null ? money(r.publicPricePaise) : "—"}</td>
+                        <td className="text-right price">{r.newPricePaise !== null ? money(r.newPricePaise) : "—"}{r.currentPricePaise !== null && r.currentPricePaise !== r.newPricePaise && <div className="text-[10.5px] text-steel-500">was {money(r.currentPricePaise)}</div>}</td>
+                        <td>{r.taxBasis === "inclusive" ? "incl. tax" : "excl. tax"}</td>
+                        <td>{toSheetDate(r.startsAt) || "—"}</td>
+                        <td>{toSheetDate(r.endsAt) || "—"}</td>
+                        <td className="text-right">{r.minQty ?? "—"}</td>
+                        <td>
+                          {r.status === "error" ? <span className="text-sale">{r.errors.join("; ")}</span> : <span className="text-emerald-700"><span className="capitalize">{r.action}</span>{r.changes?.length ? `: ${r.changes.join(", ")}` : ""}{!r.assigned ? " + assign" : ""}</span>}
+                          <div className="mt-1 flex flex-wrap items-center gap-x-2">
+                            {r.productName !== null && editing !== r.line && (
+                              <button type="button" aria-label={`Edit line ${r.line}`} className="inline-flex items-center gap-1 text-[12px] font-medium text-steel-700 underline hover:text-ink disabled:opacity-50" disabled={busy} onClick={() => setEditing(r.line)}><Pencil className="h-3 w-3" aria-hidden /> Edit</button>
+                            )}
+                            {edits.has(r.line) && editing !== r.line && <button type="button" className="text-[12px] text-steel-500 underline hover:text-ink disabled:opacity-50" disabled={busy} onClick={() => undoEdit(r.line)}>Undo edit</button>}
+                          </div>
+                        </td>
+                      </tr>
+                      {editing === r.line && <ImportRowEditor row={r} columns={IMPORT_COLUMNS.length} onSave={saveEdit} onCancel={() => setEditing(null)} />}
+                    </Fragment>
                   ))}
                 </tbody>
               </table>
             </div>
-            {listed.length > shown.length && <p className="text-[12.5px] text-steel-500">Showing {shown.length.toLocaleString("en-IN")} of {listed.length.toLocaleString("en-IN")} rows{errorCount > 0 ? ", errors first" : ""}. The rest are imported the same way.</p>}
+            {q && listed.length === 0 && <p className="text-[12.5px] text-steel-500">No rows match "{query.trim()}".</p>}
+            {listed.length > shown.length && <p className="text-[12.5px] text-steel-500">Showing {shown.length.toLocaleString("en-IN")} of {listed.length.toLocaleString("en-IN")} rows{errorCount > 0 ? ", errors first" : ""}. Search to find the others; all of them are imported the same way.</p>}
             {busy && <p role="status" className="flex items-center gap-2 text-[13px] text-steel-500"><Spinner /> Saving {okCount.toLocaleString("en-IN")} row{okCount === 1 ? "" : "s"}…</p>}
             {errorCount > 0 && <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={skipInvalid} onChange={(e) => setSkipInvalid(e.target.checked)} /> Skip the {errorCount} invalid row{errorCount === 1 ? "" : "s"} and import the rest</label>}
           </>

@@ -66,7 +66,7 @@ function RouteProgress() {
   }, [pathname, search]);
   return (
     <div className="fixed top-0 inset-x-0 h-0.5 z-[60] pointer-events-none" aria-hidden>
-      <div className={`h-full bg-[var(--dealer-accent)] origin-left transition-transform ease-out ${active ? "scale-x-75 duration-300" : "scale-x-0 opacity-0 duration-200"} motion-reduce:transition-none`} />
+      <div className={`h-full bg-[var(--loader-color)] origin-left transition-transform ease-out ${active ? "scale-x-75 duration-300" : "scale-x-0 opacity-0 duration-200"} motion-reduce:transition-none`} />
     </div>
   );
 }

@@ -28,7 +28,7 @@ export function bulkPrice(paise: number, mode: BulkMode, value: number): number 
   return next > 0 ? next : null;
 }
 
-async function allAssigned(dealerId: string): Promise<GridRow[]> {
+export async function allAssigned(dealerId: string): Promise<GridRow[]> {
   const rows: GridRow[] = [];
   for (let page = 1, pages = 1; page <= pages; page++) {
     const res = await adminDealers.catalog({ dealerId, live: false, page, pageSize: 200 });

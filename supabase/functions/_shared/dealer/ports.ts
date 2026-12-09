@@ -86,6 +86,8 @@ export interface DealerRepo {
   upsertCartItem(dealerId: string, variantId: number, quantity: number, quotedPricePaise: number | null): Promise<void>;
   setCartQuotedPrices(dealerId: string, prices: Map<number, number>): Promise<void>;
   deleteCartItem(dealerId: string, variantId: number): Promise<void>;
+  /** Many cart lines in one call. */
+  deleteCartItems(dealerId: string, variantIds: number[]): Promise<void>;
   clearCart(dealerId: string): Promise<void>;
 
   /** Returns the existing order when (dealer_id, idempotency_key) already exists (created=false). */

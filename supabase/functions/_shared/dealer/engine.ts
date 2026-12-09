@@ -10,7 +10,7 @@ import { matchesSearch } from "../search.ts";
 import { DealerError } from "./errors.ts";
 import { isMobileLoginEmail, mobileLoginEmail, normalizeMobile } from "./mobile.ts";
 import { activeTiers, adjustPaiseByPercent, checkReadiness, planPublish, resolveActiveRule, rupeesToPaise, validatePriceInput } from "./pricing.ts";
-import { parsePriceCsv, istDay, PRICE_CSV_MAX_CHARS } from "./csv.ts";
+import { parsePriceCsv, istDay, PRICE_CSV_MAX_CHARS, PRICE_CSV_MAX_ROWS, type PriceRowEdit } from "./csv.ts";
 import { buildDealerQuote, computeLineMoney, type DealerQuote, type DealerQuoteLine } from "./quote.ts";
 import {
   asPayload,
@@ -119,7 +119,7 @@ const PENDING_STALE_MS = 15 * 60 * 1000;
 
 /** Actions whose `id` payload field IS a dealer id (everything else uses `dealerId`). */
 /** Admin changes a signed-in dealer should see at once. Drafts are left out: the dealer can't see them. */
-const CHANGES_DEALER_VIEW = new Set(["catalog.assign", "catalog.unassign", "catalog.updateAccess", "prices.publish", "prices.revert", "prices.removeTier", "prices.copyFrom", "prices.importCommit", "offers.save", "offers.delete", "dealers.update", "dealers.branding", "dealers.setStatus", "dealers.bulkSuspend"]);
+const CHANGES_DEALER_VIEW = new Set(["catalog.assign", "catalog.unassign", "catalog.updateAccess", "catalog.updateAccessMany", "prices.publish", "prices.revert", "prices.removeTier", "prices.copyFrom", "prices.importCommit", "offers.save", "offers.delete", "dealers.update", "dealers.branding", "dealers.setStatus", "dealers.bulkSuspend"]);
 
 const ID_IS_DEALER = new Set(["dealers.get", "dealers.update", "dealers.branding", "dealers.setStatus", "dealers.invite", "dealers.addUser", "dealers.setUserStatus", "dealers.setUserName", "dealers.editUser", "dealers.sendReset", "dealers.whatsappDraft", "dealers.revokeSessions"]);
 
@@ -835,6 +835,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "catalog.assign": "pricing.manage",
     "catalog.unassign": "pricing.manage",
     "catalog.updateAccess": "pricing.manage",
+    "catalog.updateAccessMany": "pricing.manage",
     "prices.saveDraft": "pricing.manage",
     "prices.saveDrafts": "pricing.manage",
     "prices.discardDraft": "pricing.manage",
@@ -1357,6 +1358,26 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       return { ok: true };
     },
 
+    // The same MOQ and/or visibility for many products: one read, one write, one activity entry.
+    "catalog.updateAccessMany": async (a, p) => {
+      const dealer = await mustDealer(reqUuid(p, "dealerId"));
+      const variantIds = intArray(p, "variantIds", 2000, "Products");
+      const minQty = optInt(p, "minQty", 1, 100_000, "MOQ");
+      const isVisible = optBool(p, "isVisible");
+      if (minQty === null && isVisible === undefined) throw new DealerError("VALIDATION", "Choose an MOQ or visibility to apply");
+      const wanted = new Set(variantIds);
+      const rows = (await repo.listAccess(dealer.id)).filter((x) => wanted.has(x.odoo_variant_id));
+      const changed = rows.filter((x) => (minQty !== null && x.minimum_quantity !== minQty) || (isVisible !== undefined && x.is_visible !== isVisible));
+      const next = changed.map((x) => ({ ...x, minimum_quantity: minQty ?? x.minimum_quantity, is_visible: isVisible ?? x.is_visible, updated_by: a.id }));
+      for (let i = 0; i < next.length; i += 500) {
+        await repo.upsertAccess(next.slice(i, i + 500).map(({ id: _id, updated_at: _u, ...rest }) => rest));
+      }
+      // A hidden product leaves open carts, as when a single row is hidden.
+      if (isVisible === false) await repo.deleteCartItems(dealer.id, next.map((x) => x.odoo_variant_id));
+      if (next.length > 0) await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "access.updated", entity: "product_access", oldValue: changed.map(snapshotAccess), newValue: next.map(snapshotAccess), requestId: a.requestId });
+      return { updated: next.length, unchanged: rows.length - next.length, notAssigned: variantIds.length - rows.length };
+    },
+
     "prices.saveDraft": async (a, p) => {
       const dealer = await mustDealer(reqUuid(p, "dealerId"));
       const variantId = reqInt(p, "variantId");
@@ -1515,7 +1536,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
 
     "prices.importPreview": async (_a, p) => {
       const dealer = await mustDealer(reqUuid(p, "dealerId"));
-      return (await resolveImportContext(dealer.id, reqStr(p, "csv", PRICE_CSV_MAX_CHARS, "CSV"))).result;
+      return (await resolveImportContext(dealer.id, reqStr(p, "csv", PRICE_CSV_MAX_CHARS, "CSV"), importEdits(p))).result;
     },
 
     "prices.importCommit": async (a, p) => {
@@ -1524,7 +1545,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       // One look at the dealer's products, prices and Odoo; the file is then saved in a SINGLE database call
       // (new assignments, MOQ changes and draft prices together, all or nothing). Never save row by row here:
       // the database is far from this function and a big file would run out of time part-way.
-      const { result: preview, access, infos } = await resolveImportContext(dealer.id, reqStr(p, "csv", PRICE_CSV_MAX_CHARS, "CSV"));
+      const { result: preview, access, infos } = await resolveImportContext(dealer.id, reqStr(p, "csv", PRICE_CSV_MAX_CHARS, "CSV"), importEdits(p));
       if (preview.fatal) throw new DealerError("VALIDATION", preview.fatal);
       const bad = preview.rows.filter((r) => r.status === "error");
       if (bad.length > 0 && !skipInvalid) throw new DealerError("VALIDATION", `${bad.length} row${bad.length === 1 ? " has" : "s have"} errors — fix the file or choose to skip invalid rows`, { errorRows: bad.map((r) => r.line).slice(0, 200) });
@@ -1940,8 +1961,33 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
    * (`access`, `infos`) so the commit does not have to ask again. Lookups go through Maps, so the work
    * grows with the file, not with file size times catalogue size.
    */
-  async function resolveImportContext(dealerId: string, csv: string) {
-    const parsed = parsePriceCsv(csv);
+  /**
+   * The changes made to file rows in the import preview (`edits`: [{ line, price, tax, from, until, moq }]).
+   * They are laid over the file rows and checked exactly like file cells; the browser never decides what is valid.
+   */
+  function importEdits(p: Payload): Record<number, PriceRowEdit> {
+    const raw = p.edits;
+    if (raw === undefined || raw === null) return {};
+    if (!Array.isArray(raw) || raw.length > PRICE_CSV_MAX_ROWS) throw new DealerError("VALIDATION", `Send at most ${PRICE_CSV_MAX_ROWS} edits`);
+    const names = { price: "price", tax: "tax", from: "start", until: "end", moq: "moq" } as const;
+    const out: Record<number, PriceRowEdit> = {};
+    for (const item of raw) {
+      const o = asPayload(item);
+      const line = reqInt(o, "line", 2, PRICE_CSV_MAX_ROWS + 1, "Line");
+      const edit: PriceRowEdit = {};
+      for (const [key, column] of Object.entries(names)) {
+        if (!(key in o)) continue;
+        const v = o[key];
+        if (typeof v !== "string" || v.length > 40) throw new DealerError("VALIDATION", `Line ${line}: ${key} must be text of at most 40 characters`);
+        edit[column] = v;
+      }
+      out[line] = { ...out[line], ...edit };
+    }
+    return out;
+  }
+
+  async function resolveImportContext(dealerId: string, csv: string, edits: Record<number, PriceRowEdit> = {}) {
+    const parsed = parsePriceCsv(csv, edits);
     if (parsed.fatal) return { result: { fatal: parsed.fatal, rows: [] as ImportRow[], summary: { total: 0, ok: 0, errors: 0 } }, access: [] as AccessRow[], infos: new Map<number, OdooVariantInfo>() };
     const [access, rules] = await Promise.all([repo.listAccess(dealerId), repo.listRules(dealerId, { statuses: ["active", "draft"] })]);
     const t = now();
@@ -2007,6 +2053,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         status: errors.length ? "error" : "ok",
         errors,
         productName: variant?.name ?? accessRow?.product_name ?? null,
+        productSku: variant?.sku ?? (r.sku || null),
+        publicPricePaise: variant?.publicPricePaise ?? null,
         variantId,
         assigned,
         currentPricePaise: shown?.unit_price_paise ?? null,
@@ -2021,6 +2069,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         startsAt: r.startsAt,
         endsAt: r.endsAt,
         note: r.note,
+        edited: r.edited,
         action,
       };
     });
@@ -2543,6 +2592,10 @@ interface ImportRow {
   status: "ok" | "error";
   errors: string[];
   productName: string | null;
+  /** The product's own SKU (the file's SKU cell is often empty). */
+  productSku: string | null;
+  /** The catalogue's public reference price, as in the template's "Public ref." column. */
+  publicPricePaise: number | null;
   variantId: number | null;
   assigned: boolean;
   currentPricePaise: number | null;
@@ -2558,6 +2611,8 @@ interface ImportRow {
   /** Whether the commit saves a draft price for this row. */
   priceChanged: boolean;
   changes: string[];
+  /** Changed in the import preview before this check. */
+  edited: boolean;
   action: "create" | "update" | "unchanged" | "error";
 }
 

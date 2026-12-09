@@ -171,7 +171,26 @@ export interface ImportRow {
   tierQty: number;
   /** Optional: an older deployed function does not send it. */
   changes?: string[];
+  /** Optional: an older deployed function does not send these two. */
+  productSku?: string | null;
+  publicPricePaise?: number | null;
+  /** The minimum order quantity the row sets, or null when it leaves it alone. */
+  minQty?: number | null;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  /** The row was changed in the preview. */
+  edited?: boolean;
   action: "create" | "update" | "unchanged" | "error";
+}
+
+/** A change to one row of the import preview, by its line. Text in the file's own format; "" clears. */
+export interface ImportEdit {
+  line: number;
+  price: string;
+  tax: TaxBasis;
+  from: string;
+  until: string;
+  moq: string;
 }
 
 export interface AdminOrderRow {
@@ -266,6 +285,8 @@ export const adminDealers = {
   assign: (dealerId: string, variantIds: number[]) => a<{ assigned: number }>("catalog.assign", { dealerId, variantIds }),
   unassign: (dealerId: string, variantIds: number[]) => a<{ removed: number }>("catalog.unassign", { dealerId, variantIds }),
   updateAccess: (p: Record<string, unknown>) => a<{ ok: boolean }>("catalog.updateAccess", p),
+  /** The same MOQ and/or visibility for many products at once (live immediately). */
+  updateAccessMany: (dealerId: string, variantIds: number[], patch: { minQty?: number; isVisible?: boolean }) => a<{ updated: number; unchanged: number; notAssigned: number }>("catalog.updateAccessMany", { dealerId, variantIds, ...patch }),
 
   saveDraft: (p: { dealerId: string; variantId: number; pricePaise: number; taxBasis: TaxBasis; startsAt?: string | null; endsAt?: string | null; note?: string | null; minQuantity?: number }) => a<unknown>("prices.saveDraft", p),
   saveDrafts: (dealerId: string, items: { variantId: number; pricePaise: number; taxBasis: TaxBasis; startsAt: string | null; endsAt: string | null }[]) => a<{ drafted: number }>("prices.saveDrafts", { dealerId, items }),
@@ -277,8 +298,8 @@ export const adminDealers = {
   revert: (dealerId: string, ruleId: string) => a<{ published: number }>("prices.revert", { dealerId, ruleId }),
   bulkAdjust: (dealerId: string, variantIds: number[], percent: number) => a<{ drafted: number; skipped: number[] }>("prices.bulkAdjust", { dealerId, variantIds, percent, confirm: true }),
   copyFrom: (dealerId: string, fromDealerId: string, withPrices: boolean) => a<{ assigned: number; drafted: number }>("prices.copyFrom", { dealerId, fromDealerId, withPrices }),
-  importPreview: (dealerId: string, csv: string) => a<{ fatal: string | null; rows: ImportRow[]; summary: { total: number; ok: number; errors: number } }>("prices.importPreview", { dealerId, csv }),
-  importCommit: (dealerId: string, csv: string, skipInvalid: boolean) => a<{ drafted: number; assigned: number; skipped: number; updated?: number }>("prices.importCommit", { dealerId, csv, skipInvalid }),
+  importPreview: (dealerId: string, csv: string, edits: ImportEdit[] = []) => a<{ fatal: string | null; rows: ImportRow[]; summary: { total: number; ok: number; errors: number } }>("prices.importPreview", { dealerId, csv, edits }),
+  importCommit: (dealerId: string, csv: string, skipInvalid: boolean, edits: ImportEdit[] = []) => a<{ drafted: number; assigned: number; skipped: number; updated?: number }>("prices.importCommit", { dealerId, csv, skipInvalid, edits }),
   previewCatalog: (dealerId: string, p: { q?: string; page?: number; pageSize?: number } = {}) => a<{ preview: true; dealer: { displayName: string }; branding: BrandingRecord | null; catalog: CatalogPage }>("preview.catalog", { dealerId, ...p }),
 
   orders: (p: { dealerId?: string; status?: string; page?: number; pageSize?: number }) => a<{ rows: AdminOrderRow[]; total: number; page: number; pageSize: number }>("orders.list", p),

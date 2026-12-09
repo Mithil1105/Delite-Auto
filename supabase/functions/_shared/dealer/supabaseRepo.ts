@@ -222,6 +222,10 @@ export class SupabaseDealerRepo implements DealerRepo {
       check(await this.db.from("dealer_cart_items").update({ quoted_price_paise: paise }).eq("dealer_id", dealerId).eq("odoo_variant_id", variantId), "setCartQuotedPrices");
     }
   }
+  async deleteCartItems(dealerId: string, variantIds: number[]) {
+    if (variantIds.length === 0) return;
+    check(await this.db.from("dealer_cart_items").delete().eq("dealer_id", dealerId).in("odoo_variant_id", variantIds), "deleteCartItems");
+  }
   async deleteCartItem(dealerId: string, variantId: number) {
     check(await this.db.from("dealer_cart_items").delete().eq("dealer_id", dealerId).eq("odoo_variant_id", variantId), "deleteCartItem");
   }

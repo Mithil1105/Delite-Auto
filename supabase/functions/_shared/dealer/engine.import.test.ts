@@ -182,3 +182,57 @@ describe("other bulk changes", () => {
     expect(count("insertRule")).toBe(0);
   });
 });
+
+describe("edits made in the preview", () => {
+  const priceOf = async (dealerId: string, variantId: number) => (await repo.listRules(dealerId, { statuses: ["draft"] })).find((r) => r.odoo_variant_id === variantId)?.unit_price_paise;
+
+  it("changes the price that the preview shows and the import saves", async () => {
+    const ids = addProducts(5);
+    const d = await newDealer("Edited");
+    const edits = [{ line: 3, price: "999.50", tax: "inclusive", from: "", until: "", moq: "6" }];
+    const preview = await admin("prices.importPreview", { dealerId: d.id, csv: sheet(ids), edits });
+    const row = preview.rows.find((r: any) => r.line === 3);
+    expect(row).toMatchObject({ newPricePaise: 99950, taxBasis: "inclusive", minQty: 6, edited: true, status: "ok" });
+    expect(preview.rows.filter((r: any) => r.edited)).toHaveLength(1);
+
+    await admin("prices.importCommit", { dealerId: d.id, csv: sheet(ids), skipInvalid: false, edits });
+    expect(await priceOf(d.id, ids[1])).toBe(99950);
+    expect(await priceOf(d.id, ids[0])).toBe(10000);
+  });
+
+  it("checks an edit like a file cell: a bad price is an error naming the line, and nothing is saved", async () => {
+    const ids = addProducts(3);
+    const d = await newDealer("BadEdit");
+    const edits = [{ line: 2, price: "abc" }];
+    const preview = await admin("prices.importPreview", { dealerId: d.id, csv: sheet(ids), edits });
+    expect(preview.rows[0]).toMatchObject({ status: "error", edited: true });
+    await expect(admin("prices.importCommit", { dealerId: d.id, csv: sheet(ids), skipInvalid: false, edits })).rejects.toBeInstanceOf(DealerError);
+    expect(await repo.listRules(d.id, { statuses: ["draft"] })).toEqual([]);
+  });
+
+  it("ignores an edit for a line the file does not have", async () => {
+    const ids = addProducts(2);
+    const d = await newDealer("Ghost");
+    const res = await admin("prices.importPreview", { dealerId: d.id, csv: sheet(ids), edits: [{ line: 50, price: "1.00" }] });
+    expect(res.rows).toHaveLength(2);
+    expect(res.rows.some((r: any) => r.edited)).toBe(false);
+  });
+
+  it("rejects edits that are not a list of text values", async () => {
+    const ids = addProducts(1);
+    const d = await newDealer("Junk");
+    await expect(admin("prices.importPreview", { dealerId: d.id, csv: sheet(ids), edits: "x" })).rejects.toBeInstanceOf(DealerError);
+    await expect(admin("prices.importPreview", { dealerId: d.id, csv: sheet(ids), edits: [{ line: 2, price: 5 }] })).rejects.toBeInstanceOf(DealerError);
+    await expect(admin("prices.importPreview", { dealerId: d.id, csv: sheet(ids), edits: [{ line: 1, price: "5" }] })).rejects.toBeInstanceOf(DealerError);
+  });
+});
+
+describe("preview columns", () => {
+  it("sends the product's SKU and public reference price on every row", async () => {
+    const ids = addProducts(2);
+    const d = await newDealer("Columns");
+    const preview = await admin("prices.importPreview", { dealerId: d.id, csv: sheet(ids) });
+    expect(preview.rows[0]).toMatchObject({ productSku: "BULK-0", publicPricePaise: 50000 });
+    expect(preview.rows[1]).toMatchObject({ productSku: "BULK-1", publicPricePaise: 50000 });
+  });
+});

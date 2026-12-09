@@ -267,10 +267,13 @@
   .strip-rotate-in { animation: none; }
 }
 
-/* Loading indicators (Documentations MD/loading-and-caching.md) */
+/* Loading indicators (Documentations MD/loading-and-caching.md).
+ * One colour everywhere: they never read --dealer-accent, which is a dealer's brand colour and is set to
+ * indigo on the admin dealer pages and in the dealer portal. */
+:root { --loader-color: #e11d26; }
 .top-progress { position: fixed; inset: 0 0 auto 0; height: 3px; z-index: 9999; overflow: hidden; pointer-events: none; }
-.top-progress > span { display: block; height: 100%; width: 40%; background: var(--dealer-accent, #e11d26); border-radius: 0 3px 3px 0; animation: top-progress 1.1s ease-in-out infinite; }
-.loader-ring { width: 18px; height: 18px; flex: none; border-radius: 9999px; border: 2px solid rgba(0, 0, 0, 0.12); border-top-color: var(--dealer-accent, #e11d26); animation: loader-spin 0.7s linear infinite; }
+.top-progress > span { display: block; height: 100%; width: 40%; background: var(--loader-color); border-radius: 0 3px 3px 0; animation: top-progress 1.1s ease-in-out infinite; }
+.loader-ring { width: 18px; height: 18px; flex: none; border-radius: 9999px; border: 2px solid rgba(0, 0, 0, 0.12); border-top-color: var(--loader-color); animation: loader-spin 0.7s linear infinite; }
 .loader-ring-current { width: 16px; height: 16px; display: inline-block; border-color: color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; }
 @keyframes top-progress { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 @keyframes loader-spin { to { transform: rotate(360deg); } }
@@ -281,7 +284,7 @@
 
 .splash { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; }
 .splash-mark { position: relative; width: 72px; height: 72px; display: grid; place-items: center; }
-.splash-mark > span { position: absolute; inset: 0; border-radius: 50%; border: 4px solid #e5e7eb; border-top-color: var(--dealer-accent, #e11d26); animation: loader-spin 0.8s linear infinite; }
+.splash-mark > span { position: absolute; inset: 0; border-radius: 50%; border: 4px solid #e5e7eb; border-top-color: var(--loader-color); animation: loader-spin 0.8s linear infinite; }
 .splash-mark > b { font-size: 26px; font-weight: 700; color: #14171a; }
 /* Same animation, sized for a page section, tab or dialog. */
 .loader-mark { width: 56px; height: 56px; flex: none; }
@@ -289,11 +292,10 @@
 .loader-mark > b { font-size: 20px; }
 .splash-title { margin-top: 8px; font-size: 15px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #14171a; }
 .splash-label { font-size: 13.5px; color: #5f6b76; }
-.splash-bar { width: 180px; height: 4px; margin-top: 4px; border-radius: 4px; overflow: hidden; background: #e5e7eb; }
-.splash-bar > span { display: block; width: 40%; height: 100%; border-radius: 4px; background: var(--dealer-accent, #e11d26); animation: top-progress 1.1s ease-in-out infinite; }
+/* The splash is the ring alone, like the pre-JavaScript screen; the thin top bar is hidden behind it. */
+.has-splash .top-progress { display: none; }
 .splash-slow { margin-top: 12px; font-size: 13px; color: #5f6b76; }
 .splash-slow button { font-weight: 600; text-decoration: underline; color: #14171a; }
 @media (prefers-reduced-motion: reduce) {
-  .splash-bar > span { animation: none; }
   .splash-mark > span { animation-duration: 2s; }
 }
