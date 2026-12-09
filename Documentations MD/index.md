@@ -321,3 +321,4 @@ Template for new docs: [template.md](template.md)
 | 2026-12-09 | Claude | dealer-bulk-edit-selected.md / dealer-import-preview-edit.md: Edit selected now also works in the import preview (tick rows, same window, MOQ and Visible apply on import); import edits accept `visible`. Not committed. |
 | 2026-12-09 | Claude | dealer-password-links.md: the Access tab's Invitation step now also offers "Activate & invite on WhatsApp" (owner login created without an email, WhatsApp draft opens). `admin-dealers` deployed. Not committed. |
 | 2026-12-09 | Claude | dealer-password-links.md: all WhatsApp buttons on the Access tab are now green. Front end only. Not committed. |
+| 2026-12-09 | Claude | dealer-portal.md: admin dealer page tabs reordered (Branding before Catalogue & Pricing) to match the setup steps. Front end only. Not committed. |

@@ -10,7 +10,7 @@
 | Owner          | Claude (for Jay) |
 | Status         | **Code complete for all spec phases (1–4) plus Accept/Reject.** Production portal route is `https://www.deliteauto.com/dealer`; no dealer wildcard DNS or second Vercel project is required. Live Supabase migrations/functions and the newer tracking UI have separate deployment statuses in [dealer-order-tracking.md](dealer-order-tracking.md). The slug migration is only needed if the live API requires that optional per-dealer address field; live-Odoo price proof remains pending. |
 | Created        | 2026-10-27 |
-| Last updated   | 2026-12-07 |
+| Last updated   | 2026-12-09 |
 
 ## Summary
 
@@ -299,3 +299,4 @@ The `dealers.deliteauto.com` DNS and wildcard-domain steps elsewhere in this doc
 | 2026-12-07 | Claude | Dealer portal served at www.deliteauto.com/dealer by the main website build; separate dealer session key. Local only. |
 | 2026-12-07 | Claude | Live secret `DEALER_PORTAL_URL` set to https://www.deliteauto.com/dealer. Auth redirect URL and a test invite still to be done in the dashboard/admin. |
 | 2026-12-07 | Codex | Clarified that wildcard DNS and a second Vercel project are obsolete for the selected `/dealer` route; called out `DEALER_PORTAL_BASE_DOMAIN` as a setting to verify/unset so invite links do not unexpectedly use dealer subdomains. |
+| 2026-12-09 | Claude | Admin dealer page: the section tabs now run Overview, Branding, Catalogue & Pricing, Access, Orders, Activity, the same order as the setup steps (Details, Branding, Products & Pricing, Review & Invite). Front end only; `DealerTabOrder.test.tsx`. |

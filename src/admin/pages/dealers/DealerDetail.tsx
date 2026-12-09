@@ -16,8 +16,8 @@ export const useDealerDetail = () => useOutletContext<DetailContext>();
 
 const TABS = [
   ["overview", "Overview"],
-  ["catalog", "Catalogue & Pricing"],
   ["branding", "Branding"],
+  ["catalog", "Catalogue & Pricing"],
   ["access", "Access"],
   ["orders", "Orders"],
   ["activity", "Activity"],
