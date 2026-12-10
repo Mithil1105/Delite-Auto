@@ -8,7 +8,7 @@ import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
 import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { TRUST_STRIP_SECTION_KEY, TrustStrip, type TrustStripContent, type TrustStripIcon, type TrustStripItem } from "../../../components/product/TrustStrip";
-import { PageLoader } from "../../../components/ui/Loader";
+import { PageLoader, InlineLoader } from "../../../components/ui/Loader";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -121,8 +121,8 @@ export default function TrustStripEditor() {
       </div>
 
       <div className="flex items-center gap-3 mb-8">
-        <button type="button" onClick={onSaveDraft} disabled={saving || !dirty} className="btn-outline disabled:opacity-50">{saving ? "Saving…" : "Save Draft"}</button>
-        <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">{publishing ? "Publishing…" : "Publish"}</button>
+        <button type="button" onClick={onSaveDraft} disabled={saving || !dirty} className="btn-outline disabled:opacity-50">{saving ? <><InlineLoader /> Saving…</> : "Save Draft"}</button>
+        <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">{publishing ? <><InlineLoader /> Publishing…</> : "Publish"}</button>
       </div>
 
       <PreviewFrame>

@@ -9,7 +9,7 @@ import { DEALER_NAV } from "./lib/nav";
 import { ApiError, dataChanged, isDealerPreview } from "./lib/transport";
 import { useDealerOrderRealtime, useDealerPortalRealtime } from "./lib/realtime";
 import { ORDER_STATUS, btnOutline, btnPrimary, ErrorState, PageLoading, Spinner } from "./ui";
-import { SplashLoader } from "../components/ui/Loader";
+import { LoaderChip, SplashLoader } from "../components/ui/Loader";
 import { DealerToastProvider, useDealerToast } from "./components/DealerToastProvider";
 import { CartButton } from "../components/cart/CartButton";
 import { DealerCartProvider } from "./cart/DealerCartProvider";
@@ -55,7 +55,7 @@ export function useMe(): MeContextValue {
   return ctx;
 }
 
-/** Top-of-page progress bar on every route change (spec §5.5: visible route-transition indicator). */
+/** The loading animation at the top of the page on every route change (spec §5.5: visible route-transition indicator). */
 function RouteProgress() {
   const { pathname, search } = useLocation();
   const [active, setActive] = useState(false);
@@ -65,9 +65,7 @@ function RouteProgress() {
     return () => clearTimeout(t);
   }, [pathname, search]);
   return (
-    <div className="fixed top-0 inset-x-0 h-0.5 z-[60] pointer-events-none" aria-hidden>
-      <div className={`h-full bg-[var(--loader-color)] origin-left transition-transform ease-out ${active ? "scale-x-75 duration-300" : "scale-x-0 opacity-0 duration-200"} motion-reduce:transition-none`} />
-    </div>
+    active ? <LoaderChip /> : null
   );
 }
 

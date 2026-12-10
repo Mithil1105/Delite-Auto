@@ -5,7 +5,7 @@ import { Upload, ImageOff, X } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../context/AuthContext";
 import { useActivityLog } from "../hooks/useActivityLog";
-import { Loader } from "../../components/ui/Loader";
+import { Loader, InlineLoader } from "../../components/ui/Loader";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 const MAX_SIZE_BYTES = 8 * 1024 * 1024;
@@ -79,7 +79,7 @@ export function AdminMediaPicker({ open, onClose, onSelect }: { open: boolean; o
         <div className="p-4 border-b border-line flex items-center gap-3">
           <input placeholder="Search…" value={query} onChange={(e) => setQuery(e.target.value)} className="flex-1 h-9 px-3 border border-line text-[13px]" />
           <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading} className="btn-outline !px-3 !py-1.5 text-[12.5px] inline-flex items-center gap-1.5">
-            <Upload className="w-3.5 h-3.5" /> {uploading ? "Uploading…" : "Upload New"}
+            <Upload className="w-3.5 h-3.5" /> {uploading ? <><InlineLoader /> Uploading…</> : "Upload New"}
           </button>
           <input ref={fileInputRef} type="file" accept={ALLOWED_TYPES.join(",")} className="hidden" onChange={(e) => e.target.files?.[0] && uploadAndSelect(e.target.files[0])} />
         </div>

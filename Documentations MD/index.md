@@ -85,6 +85,7 @@ Template for new docs: [template.md](template.md)
 | [dealer-default-cover-banner.md](dealer-default-cover-banner.md) | Dealers without their own cover see the website's hero banner, responsive | `jay/features/dealer-portal-and-security-order-tracking` | Done (local only; not committed) | 2026-12-08 |
 | [expired-session-handling.md](expired-session-handling.md) | Dealer/admin-dealers requests report an expired sign-in instead of "Couldn't reach the server" | main | Done (local only) | 2026-12-07 |
 | [loading-and-caching.md](loading-and-caching.md) | Loading animations on every request and page, browser cache for catalogue/CMS, in-memory cache for dealer reads, lazy storefront pages | main | Done (local only) | 2026-12-09 |
+| [delite-writing-loader.md](delite-writing-loader.md) | Written Delite logo replaces every loading animation | jay/feature/loader-animation | Done (not merged) | 2026-12-10 |
 | [dealer-request-speed.md](dealer-request-speed.md) | Database-only dealer requests run next to the database; admin price grid shows before Odoo answers | main | Server live; website not published | 2026-12-08 |
 | [server-side-search.md](server-side-search.md) | Case-insensitive, any-word-order search done by the server | main | Server live; website not published | 2026-12-08 |
 | [dealer-whatsapp-cta-setup.md](dealer-whatsapp-cta-setup.md) | Dealer invite/reset links shared as a WhatsApp draft | `jay/features/dealer-portal-and-security-order-tracking` | Server deployed; link needs the website published | 2026-12-08 |
@@ -340,3 +341,4 @@ Template for new docs: [template.md](template.md)
 | 2026-12-09 | Claude | Added database-move-to-mumbai.md: one-page proposal for seniors to move the database from Tokyo to Mumbai. Proposal only. |
 | 2026-12-09 | Claude | Added site-wide-caching.md: private screens (admin lists, dealer portal, customer orders) now show the last answer at once and refresh behind it; session storage only. Front end only. |
 | 2026-12-10 | Claude | site-wide-caching.md: cache extended to customer addresses and order detail, admin users and media library. Front end only. |
+| 2026-12-10 | Claude | Added delite-writing-loader.md: the written Delite logo replaces every loading animation in storefront, admin and dealer portal. |

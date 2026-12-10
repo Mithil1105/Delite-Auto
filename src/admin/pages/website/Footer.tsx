@@ -9,7 +9,7 @@ import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
 import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { Footer as RealFooter } from "../../../components/Footer";
-import { PageLoader } from "../../../components/ui/Loader";
+import { PageLoader, InlineLoader } from "../../../components/ui/Loader";
 
 interface FooterLink {
   label: string;
@@ -115,10 +115,10 @@ export default function Footer() {
         <h2 className="font-display uppercase text-[13.5px]">Footer</h2>
         <EditorToolbar dirty={dirty} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo}>
           <button type="button" onClick={onSaveDraft} disabled={saving || !dirty} className="btn-outline disabled:opacity-50">
-            {saving ? "Saving…" : "Save Draft"}
+            {saving ? <><InlineLoader /> Saving…</> : "Save Draft"}
           </button>
           <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">
-            {publishing ? "Publishing…" : "Publish"}
+            {publishing ? <><InlineLoader /> Publishing…</> : "Publish"}
           </button>
         </EditorToolbar>
       </div>

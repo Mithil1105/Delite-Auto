@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { Loader } from "../components/ui/Loader";
+import { InlineLoader, Loader } from "../components/ui/Loader";
 import { AlertTriangle, Inbox } from "lucide-react";
 import { formatPaise } from "../../supabase/functions/_shared/dealer/pricing";
 import { ApiError, captureReads, onDataChanged, readCache } from "./lib/transport";
@@ -111,7 +111,7 @@ export function EmptyState({ title, children, action }: { title: string; childre
 
 /** In-button spinner. For a page or section use `PageLoading`. */
 export function Spinner() {
-  return <span className="loader-ring loader-ring-current" aria-hidden />;
+  return <InlineLoader />;
 }
 
 export const ORDER_STATUS: Record<string, { label: string; cls: string }> = {

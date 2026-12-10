@@ -10,7 +10,7 @@ import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { HomeSectionPreview } from "../../components/HomeSectionPreview";
 import { SectionInspector, sectionFields } from "../../components/SectionInspector";
-import { PageLoader } from "../../../components/ui/Loader";
+import { PageLoader, InlineLoader } from "../../../components/ui/Loader";
 
 export default function HomeSectionEditor() {
   const { sectionKey = "" } = useParams();
@@ -70,7 +70,7 @@ export default function HomeSectionEditor() {
     <div className="grid lg:grid-cols-[1fr_1.1fr] gap-6">
       <div className="card-surface p-5 space-y-4">
         <SectionInspector sectionKey={sectionKey} content={content} onChange={update} />
-        <div className="flex gap-3 pt-2"><button className="btn-outline" onClick={save} disabled={!dirty || saving}>{saving ? "Saving…" : "Save Draft"}</button><button className="btn-dark" onClick={publish}>Publish Homepage</button></div>
+        <div className="flex gap-3 pt-2"><button className="btn-outline" onClick={save} disabled={!dirty || saving}>{saving ? <><InlineLoader /> Saving…</> : "Save Draft"}</button><button className="btn-dark" onClick={publish}>Publish Homepage</button></div>
       </div>
       <div>
         <PreviewFrame>

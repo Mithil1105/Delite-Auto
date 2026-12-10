@@ -8,7 +8,7 @@ import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { EditorToolbar } from "../../components/EditorToolbar";
-import { PageLoader } from "../../../components/ui/Loader";
+import { PageLoader, InlineLoader } from "../../../components/ui/Loader";
 
 interface SeoContent {
   metaTitle?: string;
@@ -110,7 +110,7 @@ export default function Seo() {
           <h2 className="font-display uppercase text-[13.5px]">SEO</h2>
           <EditorToolbar dirty={dirty} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo}>
             <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">
-              {publishing ? "Publishing…" : "Publish"}
+              {publishing ? <><InlineLoader /> Publishing…</> : "Publish"}
             </button>
           </EditorToolbar>
         </div>
@@ -159,7 +159,7 @@ export default function Seo() {
         </div>
 
         <button type="button" onClick={onSaveDraft} disabled={saving || !dirty} className="btn-outline disabled:opacity-50 mt-6">
-          {saving ? "Saving…" : "Save Draft"}
+          {saving ? <><InlineLoader /> Saving…</> : "Save Draft"}
         </button>
       </div>
 

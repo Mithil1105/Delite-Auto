@@ -4,7 +4,7 @@ import { supabase } from "../../lib/supabaseClient";
 import { clearPrivateReads, readPrivate, writePrivate } from "../../lib/sessionReadCache";
 import { formatINR } from "../../lib/format";
 import { RETURNS_WINDOW_DAYS } from "../../lib/policy";
-import { Loader } from "../../components/ui/Loader";
+import { Loader, InlineLoader } from "../../components/ui/Loader";
 
 interface OrderLine {
   odooVariantId: number;
@@ -210,7 +210,7 @@ function ReturnForm({ orderId, variantId, maxQty, onDone }: { orderId: string; v
       {type === "exchange" && <p className="text-[11.5px] text-steel-500">A team member will follow up to confirm the replacement variant.</p>}
       {error && <p className="text-sale text-[12px]">{error}</p>}
       <button type="button" disabled={submitting} onClick={submit} className="btn-dark !py-2 !text-[12.5px] disabled:opacity-50">
-        {submitting ? "Submitting…" : "Submit request"}
+        {submitting ? <><InlineLoader /> Submitting…</> : "Submit request"}
       </button>
     </div>
   );

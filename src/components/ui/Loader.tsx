@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { isBusy, subscribeActivity } from "../../lib/progress";
 
-/** Thin animated bar at the top of the window while anything is loading or saving. Waits a moment
+/** Small loading animation at the top of the window while anything is loading or saving. Waits a moment
  * before appearing so instant (cached) responses don't make it flicker. */
 export function TopProgressBar() {
   const busy = useSyncExternalStore(subscribeActivity, isBusy, () => false);
@@ -12,8 +12,15 @@ export function TopProgressBar() {
   }, [busy]);
   if (!visible) return null;
   return (
-    <div className="top-progress" role="progressbar" aria-label="Loading">
-      <span />
+    <LoaderChip />
+  );
+}
+
+/** The loading animation as a small tag at the top of the window, for route changes and saves. */
+export function LoaderChip() {
+  return (
+    <div className="loader-chip" role="progressbar" aria-label="Loading">
+      <LoaderMark />
     </div>
   );
 }
@@ -26,7 +33,7 @@ export function SplashLoader({ label = "Loading…", title = "Delite Auto" }: { 
     const timer = window.setTimeout(() => setSlow(true), 8000);
     return () => window.clearTimeout(timer);
   }, []);
-  // The thin top bar would be a second animation next to the ring, so it hides while a splash is up.
+  // The thin top bar would be a second animation next to the splash one, so it hides while a splash is up.
   useEffect(() => {
     document.body.classList.add("has-splash");
     return () => document.body.classList.remove("has-splash");
@@ -48,14 +55,20 @@ export function SplashLoader({ label = "Loading…", title = "Delite Auto" }: { 
   );
 }
 
-/** The brand loading animation: the "D" inside a spinning ring. */
+/** The brand loading animation: "Delite" being written. Every loader in the website is this one image
+ * (transparent animated WebP made from the supplied video), with a still logo for reduced motion. */
 export function LoaderMark({ className = "" }: { className?: string }) {
   return (
-    <div className={`splash-mark ${className}`} aria-hidden>
-      <span />
-      <b>D</b>
-    </div>
+    <picture className={`delite-loader ${className}`} aria-hidden>
+      <source media="(prefers-reduced-motion: reduce)" srcSet="/images/brand/delite-loader-still.png" />
+      <img src="/images/brand/delite-loader.webp" alt="" width={330} height={135} />
+    </picture>
   );
+}
+
+/** The same animation, small enough to sit inside a button or a line of text. */
+export function InlineLoader() {
+  return <LoaderMark className="delite-loader-inline" />;
 }
 
 /** The brand animation with a label, for a page, panel, table cell or section. */

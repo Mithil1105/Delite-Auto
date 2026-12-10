@@ -9,7 +9,7 @@ import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { AnnouncementBar, ANNOUNCEMENT_DEFAULT_BG, ANNOUNCEMENT_DEFAULT_TEXT, type AnnouncementContentOverride, type AnnouncementIcon, type AnnouncementItem } from "../../../components/AnnouncementBar";
 import { AdminColorPicker, contrastRatio, suggestedTextColor } from "../../components/AdminColorPicker";
-import { PageLoader } from "../../../components/ui/Loader";
+import { PageLoader, InlineLoader } from "../../../components/ui/Loader";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -142,10 +142,10 @@ export default function AnnouncementEditor() {
 
       <div className="flex items-center gap-3 mb-8">
         <button type="button" onClick={onSaveDraft} disabled={saving || !dirty} className="btn-outline disabled:opacity-50">
-          {saving ? "Saving…" : "Save Draft"}
+          {saving ? <><InlineLoader /> Saving…</> : "Save Draft"}
         </button>
         <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">
-          {publishing ? "Publishing…" : "Publish"}
+          {publishing ? <><InlineLoader /> Publishing…</> : "Publish"}
         </button>
       </div>
 

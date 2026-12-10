@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "../../lib/supabaseClient";
 import { clearPrivateReads, readPrivate, writePrivate } from "../../lib/sessionReadCache";
-import { Loader } from "../../components/ui/Loader";
+import { Loader, InlineLoader } from "../../components/ui/Loader";
 
 interface SavedAddress {
   id: number;
@@ -121,7 +121,7 @@ function NewAddressForm({ onDone, onCancel }: { onDone: () => void; onCancel: ()
       </div>
       {error && <p className="sm:col-span-2 text-sale text-[12.5px]">{error}</p>}
       <div className="sm:col-span-2 flex gap-2">
-        <button type="submit" disabled={saving} className="btn-dark !py-2 !text-[12.5px] disabled:opacity-50">{saving ? "Saving…" : "Save address"}</button>
+        <button type="submit" disabled={saving} className="btn-dark !py-2 !text-[12.5px] disabled:opacity-50">{saving ? <><InlineLoader /> Saving…</> : "Save address"}</button>
         <button type="button" onClick={onCancel} className="btn-ghost !py-2 !text-[12.5px]">Cancel</button>
       </div>
     </form>

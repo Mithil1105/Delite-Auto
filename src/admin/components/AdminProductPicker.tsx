@@ -3,6 +3,7 @@ import { Search, X, ChevronUp, ChevronDown, AlertTriangle } from "lucide-react";
 import { catalogService } from "../../services/catalog/catalogService";
 import type { Product } from "../../data/types";
 import { formatINR } from "../../lib/format";
+import { InlineLoader } from "../../components/ui/Loader";
 
 const SEARCH_PAGE_SIZE = 12;
 
@@ -101,7 +102,7 @@ export function AdminProductPicker({
           />
         </div>
         <div className="border border-line divide-y divide-line max-h-[420px] overflow-y-auto">
-          {searching && <div className="p-4 text-[12.5px] text-steel-500">Searching…</div>}
+          {searching && <div className="p-4 text-[12.5px] text-steel-500"><InlineLoader /> Searching…</div>}
           {!searching && results.length === 0 && <div className="p-4 text-[12.5px] text-steel-500">No products found.</div>}
           {!searching &&
             results.map((p) => {
@@ -167,7 +168,7 @@ export function AdminProductPicker({
                     </div>
                   ) : (
                     <>
-                      <div className="text-[12.5px] font-medium line-clamp-1">{product?.name ?? "Loading…"}</div>
+                      <div className="text-[12.5px] font-medium line-clamp-1">{product?.name ?? <><InlineLoader /> Loading…</>}</div>
                       <div className="text-[11px] text-steel-500">{product ? formatINR(product.price) : ""}</div>
                     </>
                   )}

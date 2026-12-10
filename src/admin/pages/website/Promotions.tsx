@@ -23,7 +23,7 @@ import { ImagePositionControl } from "../../components/ImagePositionControl";
 import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { PromoBannerPair } from "../../../components/home/PromoBannerPair";
-import { PageLoader } from "../../../components/ui/Loader";
+import { PageLoader, InlineLoader } from "../../../components/ui/Loader";
 
 const inputClass = "w-full h-10 px-3 border border-line text-[13.5px] focus:outline-none focus:border-ink";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -293,7 +293,7 @@ export default function Promotions() {
             </div>
           </div>
           <button type="button" onClick={onSave} disabled={saving || !form.internalName || !form.heading} className="btn-dark disabled:opacity-50">
-            {saving ? "Saving…" : "Save"}
+            {saving ? <><InlineLoader /> Saving…</> : "Save"}
           </button>
           </div>
 

@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { useAuth } from "../../context/AuthContext";
 import { matchNavLocation } from "../services/adminAuth";
 import { useOdooHealth } from "../hooks/useOdooHealth";
+import { InlineLoader } from "../../components/ui/Loader";
 
 interface AdminTopBarProps {
   onOpenMobileMenu: () => void;
@@ -51,7 +52,7 @@ export function AdminTopBar({ onOpenMobileMenu }: AdminTopBarProps) {
           title={health?.odooServerVersion ? `Odoo ${health.odooServerVersion}` : undefined}
         >
           <span className={clsx("w-1.5 h-1.5 rounded-full", loading ? "bg-steel-300" : odooOk ? "bg-badge-new" : "bg-sale")} />
-          {loading ? "Checking…" : odooOk ? "Odoo Connected" : "Odoo Error"}
+          {loading ? <><InlineLoader /> Checking…</> : odooOk ? "Odoo Connected" : "Odoo Error"}
         </div>
 
         <div className="relative">

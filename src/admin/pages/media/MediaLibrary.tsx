@@ -8,7 +8,7 @@ import { supabase } from "../../../lib/supabaseClient";
 import { useAuth } from "../../../context/AuthContext";
 import { useActivityLog } from "../../hooks/useActivityLog";
 import { useAdminToast } from "../../components/AdminToastProvider";
-import { Loader } from "../../../components/ui/Loader";
+import { Loader, InlineLoader } from "../../../components/ui/Loader";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 const MAX_SIZE_BYTES = 8 * 1024 * 1024; // 8MB
@@ -219,7 +219,7 @@ export default function MediaLibrary() {
         <Upload className="w-6 h-6 text-steel-300 mx-auto mb-2" />
         <p className="text-[13.5px] text-steel-500 mb-3">Drag & drop JPG/PNG/WebP here, up to 8MB each</p>
         <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading} className="btn-outline">
-          {uploading ? "Uploading…" : "Choose Files"}
+          {uploading ? <><InlineLoader /> Uploading…</> : "Choose Files"}
         </button>
         <input
           ref={fileInputRef}
@@ -265,7 +265,7 @@ export default function MediaLibrary() {
       {hasMore && (
         <div className="flex justify-center mt-6">
           <button type="button" onClick={loadMore} disabled={loadingMore} className="btn-outline disabled:opacity-50">
-            {loadingMore ? "Loading…" : "Load more"}
+            {loadingMore ? <><InlineLoader /> Loading…</> : "Load more"}
           </button>
         </div>
       )}

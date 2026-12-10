@@ -5,7 +5,7 @@ import { Download } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { Badge } from "../../analytics/ui";
-import { Loader } from "../../../components/ui/Loader";
+import { Loader, InlineLoader } from "../../../components/ui/Loader";
 
 type StatusFilter = "all" | "sent" | "failed" | "queued";
 
@@ -131,7 +131,7 @@ export default function EmailDelivery() {
       <div className="flex items-center justify-between mb-4 gap-4 flex-wrap">
         <h2 className="font-display uppercase text-[13.5px]">Email Delivery</h2>
         <button type="button" onClick={exportCsv} disabled={exporting} className="btn-outline !px-3 !py-1.5 text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-50">
-          <Download className="w-3.5 h-3.5" /> {exporting ? "Exporting…" : "Export CSV"}
+          <Download className="w-3.5 h-3.5" /> {exporting ? <><InlineLoader /> Exporting…</> : "Export CSV"}
         </button>
       </div>
 
@@ -193,7 +193,7 @@ export default function EmailDelivery() {
                 <td className="p-3">
                   {row.status === "failed" && RETRYABLE_TYPES.has(row.email_type) ? (
                     <button type="button" disabled={retryingId === row.id} onClick={() => retry(row)} className="btn-outline !px-3 !py-1.5 text-[12px] disabled:opacity-50">
-                      {retryingId === row.id ? "Retrying…" : "Retry"}
+                      {retryingId === row.id ? <><InlineLoader /> Retrying…</> : "Retry"}
                     </button>
                   ) : (
                     <span className="text-steel-300">—</span>

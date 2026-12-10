@@ -4,6 +4,7 @@ import { Check, X } from "lucide-react";
 import { dealerApi, type CatalogProduct } from "../lib/dealerApi";
 import { ApiError } from "../lib/transport";
 import { btnOutline, btnPrimary, inputClass, labelClass } from "../ui";
+import { InlineLoader } from "../../components/ui/Loader";
 
 type Variant = CatalogProduct["variants"][number];
 
@@ -101,7 +102,7 @@ function RequestDialog({ product, variant, quantity, onClose }: Props & { onClos
             {error && <p role="alert" className="mt-2 text-[12.5px] text-sale">{error}</p>}
             <div className="mt-4 flex justify-end gap-2">
               <button type="button" onClick={onClose} className={btnOutline}>Cancel</button>
-              <button type="submit" disabled={busy} className={btnPrimary}>{busy ? "Sending…" : "Send request"}</button>
+              <button type="submit" disabled={busy} className={btnPrimary}>{busy ? <><InlineLoader /> Sending…</> : "Send request"}</button>
             </div>
           </form>
         )}

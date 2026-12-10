@@ -5,7 +5,7 @@ import { supabase } from "../../../lib/supabaseClient";
 import { formatINR } from "../../../lib/format";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { Panel, KeyValue, Badge } from "../../analytics/ui";
-import { Loader } from "../../../components/ui/Loader";
+import { Loader, InlineLoader } from "../../../components/ui/Loader";
 
 interface OrderRow {
   id: string;
@@ -164,7 +164,7 @@ export default function OrderDetail() {
           />
           {attempt.odoo_sync_pending && (
             <button type="button" disabled={retryingOdoo} onClick={retryOdoo} className="btn-outline !px-3 !py-1.5 text-[12.5px] mt-3 disabled:opacity-50">
-              {retryingOdoo ? "Retrying…" : "Retry Odoo sync"}
+              {retryingOdoo ? <><InlineLoader /> Retrying…</> : "Retry Odoo sync"}
             </button>
           )}
         </Panel>
@@ -179,7 +179,7 @@ export default function OrderDetail() {
               <Badge tone={e.status === "sent" ? "good" : e.status === "failed" ? "bad" : "neutral"}>{e.status}</Badge>
               {e.status === "failed" && (
                 <button type="button" disabled={retryingEmail === e.id} onClick={() => retryEmail(e.id)} className="btn-outline !px-2.5 !py-1 text-[12px] disabled:opacity-50">
-                  {retryingEmail === e.id ? "Retrying…" : "Retry"}
+                  {retryingEmail === e.id ? <><InlineLoader /> Retrying…</> : "Retry"}
                 </button>
               )}
             </div>

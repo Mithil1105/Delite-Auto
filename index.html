@@ -34,19 +34,18 @@
       />
     </noscript>
     <title>Delite Auto Accessories — Delite-fy Your Ride</title>
+    <link rel="preload" as="image" href="/images/brand/delite-loader.webp" />
   </head>
   <body>
     <div id="root">
       <style>
         body { margin: 0; }
         .boot { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; font-family: system-ui, sans-serif; }
-        .boot-mark { position: relative; width: 72px; height: 72px; display: grid; place-items: center; font-size: 26px; font-weight: 700; color: #14171a; }
-        .boot-mark i { position: absolute; inset: 0; border-radius: 50%; border: 4px solid #e5e7eb; border-top-color: #e11d26; animation: boot-spin .8s linear infinite; }
+        .boot img { display: block; width: 220px; max-width: 80vw; height: auto; }
         .boot p { margin: 8px 0 0; font-size: 15px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #14171a; }
         .boot small { font-size: 13.5px; color: #5f6b76; }
-        @keyframes boot-spin { to { transform: rotate(360deg); } }
       </style>
-      <div class="boot" role="status"><div class="boot-mark"><i></i>D</div><p>Delite Auto</p><small>Loading…</small></div>
+      <div class="boot" role="status"><picture><source media="(prefers-reduced-motion: reduce)" srcset="/images/brand/delite-loader-still.png"><img src="/images/brand/delite-loader.webp" alt="" width="330" height="135"></picture><p>Delite Auto</p><small>Loading…</small></div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

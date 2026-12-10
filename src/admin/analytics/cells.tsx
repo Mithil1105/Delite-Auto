@@ -3,6 +3,7 @@ import { useProductInfo } from "./hooks";
 import type { Identity } from "./api";
 import { Badge } from "./ui";
 import { shortId } from "./format";
+import { InlineLoader } from "../../components/ui/Loader";
 
 /** Product name + image resolved LIVE from Odoo by id (analytics only stores the stable id). */
 export function ProductCell({ id, info }: { id: number; info: ReturnType<typeof useProductInfo> }) {
@@ -12,7 +13,7 @@ export function ProductCell({ id, info }: { id: number; info: ReturnType<typeof 
       <div className="w-9 h-9 shrink-0 bg-steel-50 overflow-hidden">{p?.image && <img src={p.image} alt="" className="w-full h-full object-cover" loading="lazy" />}</div>
       <div className="min-w-0">
         <div className="font-medium truncate max-w-[240px]" title={p?.name}>
-          {p ? p.name : p === null ? <span className="text-steel-500">Product #{id} (no longer in catalog)</span> : info.loading ? <span className="text-steel-300">Loading…</span> : `Product #${id}`}
+          {p ? p.name : p === null ? <span className="text-steel-500">Product #{id} (no longer in catalog)</span> : info.loading ? <span className="text-steel-300"><InlineLoader /> Loading…</span> : `Product #${id}`}
         </div>
         <div className="text-[11px] text-steel-500">Odoo #{id}{p?.sku ? ` · ${p.sku}` : ""}</div>
       </div>

@@ -5,7 +5,7 @@ import { useActivityLog } from "../../hooks/useActivityLog";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { AdminCategoryPicker } from "../../components/AdminCategoryPicker";
 import type { CategorySelection } from "../../../hooks/useMerchandisingCms";
-import { PageLoader } from "../../../components/ui/Loader";
+import { PageLoader, InlineLoader } from "../../../components/ui/Loader";
 
 /**
  * Homepage Categories merchandising. Drives the existing `CategoryIconStrip` component (currently
@@ -71,10 +71,10 @@ export default function Categories() {
         <div className="flex items-center gap-3">
           <span className="text-[11.5px] text-steel-500">{dirty ? "Unsaved changes" : "Saved"}</span>
           <button type="button" onClick={onSaveDraft} disabled={saving || !dirty} className="btn-outline disabled:opacity-50">
-            {saving ? "Saving…" : "Save Draft"}
+            {saving ? <><InlineLoader /> Saving…</> : "Save Draft"}
           </button>
           <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">
-            {publishing ? "Publishing…" : "Publish"}
+            {publishing ? <><InlineLoader /> Publishing…</> : "Publish"}
           </button>
         </div>
       </div>

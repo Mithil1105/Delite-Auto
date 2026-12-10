@@ -14,7 +14,7 @@ import { catalogService } from "../../../services/catalog/catalogService";
 import type { Category } from "../../../data/types";
 import { DEALS_SECTIONS, DEALS_SETTINGS_KEY, dealsSectionDef, type DealsField } from "../../../data/dealsSections";
 import { asIdList } from "../../../lib/deals/helpers";
-import { PageLoader } from "../../../components/ui/Loader";
+import { PageLoader, InlineLoader } from "../../../components/ui/Loader";
 
 const MIGRATION_FILE = "supabase/migrations/20261022120000_deals_page_cms.sql";
 const inputClass = "w-full rounded-xl border border-line bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none";
@@ -84,7 +84,7 @@ function CategorySelect({ value, onChange }: { value: unknown; onChange: (id: nu
   const current = Number(value);
   return (
     <select className={inputClass} value={Number.isSafeInteger(current) && current > 0 ? String(current) : ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : undefined)}>
-      <option value="">{categories === null ? "Loading categories…" : "— Choose a category —"}</option>
+      <option value="">{categories === null ? <><InlineLoader /> Loading categories…</> : "— Choose a category —"}</option>
       {(categories ?? []).filter((c) => typeof c.odooId === "number").map((c) => (
         <option key={c.odooId} value={c.odooId}>
           {c.name}{c.role === "brand" ? " (brand)" : c.role === "vehicle" ? " (vehicle)" : ""}
@@ -336,7 +336,7 @@ export default function DealsAdmin() {
             View page <ExternalLink className="h-3.5 w-3.5" />
           </Link>
           <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">
-            {publishing ? "Publishing…" : "Publish"}
+            {publishing ? <><InlineLoader /> Publishing…</> : "Publish"}
           </button>
         </div>
       </div>
@@ -387,7 +387,7 @@ export default function DealsAdmin() {
                   ))}
                   <div className="flex gap-3 pt-1">
                     <button type="button" className="btn-outline disabled:opacity-50" disabled={!isDirty || savingKey === row.sectionKey} onClick={() => saveRow(row)}>
-                      {savingKey === row.sectionKey ? "Saving…" : "Save draft"}
+                      {savingKey === row.sectionKey ? <><InlineLoader /> Saving…</> : "Save draft"}
                     </button>
                     {isDirty && <button type="button" className="text-sm text-steel-500 hover:text-ink" onClick={() => discardRow(row)}>Discard changes</button>}
                   </div>

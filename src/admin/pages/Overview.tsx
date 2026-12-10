@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
 import { useOdooHealth } from "../hooks/useOdooHealth";
 import { getLastPublication, getPageSections } from "../services/cmsService";
-import { Loader } from "../../components/ui/Loader";
+import { Loader, InlineLoader } from "../../components/ui/Loader";
 
 interface Stats {
   sectionsVisible: number;
@@ -134,7 +134,7 @@ export default function Overview() {
 
         <Card title="Odoo">
           {odooLoading ? (
-            <p className="text-[13px] text-steel-500">Checking…</p>
+            <p className="text-[13px] text-steel-500"><InlineLoader /> Checking…</p>
           ) : (
             <>
               <Row label="Connection" value={odooOk ? "Connected" : "Error"} />

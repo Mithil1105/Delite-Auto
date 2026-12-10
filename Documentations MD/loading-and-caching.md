@@ -10,7 +10,7 @@
 | Owner          | Claude                                   |
 | Status         | Done (local only)                        |
 | Created        | 2026-12-08                               |
-| Last updated   | 2026-12-08                               |
+| Last updated   | 2026-12-10                               |
 
 ## Summary
 
@@ -102,3 +102,4 @@ No new packages.
 | 2026-12-08 | Claude | Removed the double loading indicator (spinner plus grey boxes): spinner only. 276 tests and type check pass; signed-in screens not viewed. |
 | 2026-12-08 | Claude | The brand "D" animation replaces every spinner and placeholder in storefront, admin and dealer portal. 276 tests, type check and build pass; signed-in screens not viewed. |
 | 2026-12-09 | Claude | Loaders no longer take the dealer accent colour: one red (`--loader-color`) everywhere; the opening screen lost its sliding bar and hides the top bar; the dealer route bar is red. Test added. |
+| 2026-12-10 | Claude | The ring/bar animations were replaced by the written Delite logo; see delite-writing-loader.md. |
