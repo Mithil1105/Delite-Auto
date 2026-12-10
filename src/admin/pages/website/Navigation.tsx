@@ -9,7 +9,7 @@ import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
 import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { Header } from "../../../components/Header";
-import { PageLoader, InlineLoader } from "../../../components/ui/Loader";
+import { PageLoader } from "../../../components/ui/Loader";
 
 export interface NavItem {
   label: string;
@@ -103,10 +103,10 @@ export default function Navigation() {
         <h2 className="font-display uppercase text-[13.5px]">Navigation</h2>
         <EditorToolbar dirty={dirty} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo}>
           <button type="button" onClick={onSaveDraft} disabled={saving || !dirty || hasUnsafeUrl} className="btn-outline disabled:opacity-50">
-            {saving ? <><InlineLoader /> Saving…</> : "Save Draft"}
+            {saving ? "Saving…" : "Save Draft"}
           </button>
           <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">
-            {publishing ? <><InlineLoader /> Publishing…</> : "Publish"}
+            {publishing ? "Publishing…" : "Publish"}
           </button>
         </EditorToolbar>
       </div>

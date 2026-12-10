@@ -14,7 +14,7 @@ import { EditorToolbar } from "../../components/EditorToolbar";
 import { FullHomePreview } from "../../components/FullHomePreview";
 import { SectionInspector, sectionFields } from "../../components/SectionInspector";
 import type { HeroContentOverride } from "../../../components/Hero";
-import { PageLoader, InlineLoader } from "../../../components/ui/Loader";
+import { PageLoader } from "../../../components/ui/Loader";
 
 /** Hero has its own materially different, already-fully-featured dedicated editor (see
  * SectionInspector's doc comment) — the inspector shows a summary + "Open full editor" link for
@@ -187,7 +187,7 @@ export default function Homepage() {
           <p className="text-[12.5px] text-steel-500">Select a section to edit it — the preview updates as you type.</p>
         </div>
         <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">
-          {publishing ? <><InlineLoader /> Publishing…</> : "Publish"}
+          {publishing ? "Publishing…" : "Publish"}
         </button>
       </div>
 
@@ -291,7 +291,7 @@ export default function Homepage() {
               </div>
               <SectionInspector sectionKey={selected.sectionKey} content={liveContent} onChange={updateLive} />
               <button type="button" onClick={saveSelected} disabled={!dirty || saving} className="btn-outline disabled:opacity-50 mt-4">
-                {saving ? <><InlineLoader /> Saving…</> : "Save Draft"}
+                {saving ? "Saving…" : "Save Draft"}
               </button>
             </div>
           )}

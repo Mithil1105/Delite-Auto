@@ -4,7 +4,7 @@ import { RefreshCw } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
 import { useOdooHealth } from "../../hooks/useOdooHealth";
 import { Panel, Badge } from "../../analytics/ui";
-import { Loader, InlineLoader } from "../../../components/ui/Loader";
+import { Loader } from "../../../components/ui/Loader";
 
 interface Issue {
   key: string;
@@ -103,7 +103,7 @@ export default function Integrations() {
           disabled={loading || odooLoading}
           className="btn-ghost !px-3 !py-1.5 text-[12.5px] gap-1.5"
         >
-          {loading || odooLoading ? <InlineLoader /> : <RefreshCw className="w-3.5 h-3.5" />} Refresh
+          <RefreshCw className={loading || odooLoading ? "w-3.5 h-3.5 animate-spin" : "w-3.5 h-3.5"} /> Refresh
         </button>
       </div>
 
@@ -132,7 +132,7 @@ export default function Integrations() {
       <Panel title="Odoo" subtitle={`Last checked: ${checkedAt ? checkedAt.toLocaleString() : "—"}`}>
         <div className="flex items-center justify-between py-2 border-b border-line text-[13px]">
           <span className="text-steel-500">Status</span>
-          <Badge tone={odooOk === null ? "neutral" : odooOk ? "good" : "bad"}>{odooOk === null ? <><InlineLoader /> Checking…</> : odooOk ? "Connected" : "Error"}</Badge>
+          <Badge tone={odooOk === null ? "neutral" : odooOk ? "good" : "bad"}>{odooOk === null ? "Checking…" : odooOk ? "Connected" : "Error"}</Badge>
         </div>
         <div className="flex items-center justify-between py-2 border-b border-line text-[13px]">
           <span className="text-steel-500">Version</span>

@@ -1,6 +1,6 @@
 import { Suspense, useEffect } from "react";
 import { lazyPage, prefetchIdle } from "./lib/progress";
-import { PageLoader, TopProgressBar } from "./components/ui/Loader";
+import { PageLoader } from "./components/ui/Loader";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { CartProvider } from "./context/CartContext";
@@ -140,7 +140,6 @@ export default function App() {
           <AdminToastProvider>
             <BrowserRouter>
               <RouteTracker />
-              <TopProgressBar />
               <Suspense fallback={<PageLoader />}>
               <Routes>
                 <Route path="admin/login" element={<AdminLogin />} />

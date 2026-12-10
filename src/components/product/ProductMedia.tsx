@@ -1,7 +1,6 @@
 import { useState } from "react";
 import clsx from "clsx";
 import { ProductPlaceholder } from "./ProductPlaceholder";
-import { LoaderMark } from "../ui/Loader";
 
 /**
  * Real product photo renderer — neutral white background, object-contain, no mandatory
@@ -36,7 +35,7 @@ export function ProductMedia({
     <div className={clsx("relative overflow-hidden bg-white", className)}>
       {showImage ? (
         <>
-          {!loaded && <div className="absolute inset-0 grid place-items-center bg-steel-50" aria-hidden><LoaderMark className="!w-1/2" /></div>}
+          {!loaded && <div className="absolute inset-0 animate-pulse bg-steel-50" aria-hidden />}
           <img
             src={src}
             alt={alt}

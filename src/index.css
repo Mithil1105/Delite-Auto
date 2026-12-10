@@ -271,17 +271,12 @@
 .delite-loader { display: block; width: 220px; max-width: 100%; flex: none; line-height: 0; }
 .delite-loader img { display: block; width: 100%; height: auto; }
 .loader-mark { width: 130px; }
-.delite-loader-inline { display: inline-block; width: 40px; vertical-align: middle; }
-/* On filled buttons the blue logo would disappear, so it is drawn in white there. */
-.text-white .delite-loader-inline, .btn-primary .delite-loader-inline, .btn-dark .delite-loader-inline,
-.btn-pill-dark .delite-loader-inline { filter: brightness(0) invert(1); }
-.loader-chip { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 9999; pointer-events: none; padding: 3px 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 9999px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.1); }
-.loader-chip .delite-loader { width: 64px; }
+/* Inside a button only a small quiet ring, in the button's own text colour. */
+.loader-ring { width: 16px; height: 16px; display: inline-block; flex: none; border-radius: 9999px; border: 2px solid color-mix(in srgb, currentColor 25%, transparent); border-top-color: currentColor; animation: loader-spin 0.7s linear infinite; }
+@keyframes loader-spin { to { transform: rotate(360deg); } }
 
 .splash { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; }
 .splash-title { margin-top: 8px; font-size: 15px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #14171a; }
 .splash-label { font-size: 13.5px; color: #5f6b76; }
-/* The splash shows the animation alone; the small top tag is hidden behind it. */
-.has-splash .loader-chip { display: none; }
 .splash-slow { margin-top: 12px; font-size: 13px; color: #5f6b76; }
 .splash-slow button { font-weight: 600; text-decoration: underline; color: #14171a; }

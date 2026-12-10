@@ -14,8 +14,9 @@
 
 ## Summary
 
-Every loading indicator in the storefront, admin panel and dealer portal is now one animation: the
-word "Delite" being written, made from a video Jay supplied.
+Waiting screens in the storefront, admin panel and dealer portal show one animation: the word "Delite"
+being written, made from a video Jay supplied. It is used only while a whole page or portal loads;
+cards, tables and dialogs show the text "Loading…".
 
 ## Why
 
@@ -23,9 +24,9 @@ Jay asked for this exact animation everywhere, replacing the red ring with a "D"
 
 ## Scope
 
-Included: the pre-JavaScript screen, splash screens, page/section loaders, in-button spinners, busy
-labels ("Saving…", "Publishing…" and similar), the top-of-window indicator, the dealer route
-indicator and product-image placeholders. Not included: no change to what loads or when.
+Included: the pre-JavaScript screen, splash screens and page loaders. Removed after feedback
+that the site looked glitchy: the top-of-window bar/tag, the dealer route indicator, and the logo in
+buttons, busy labels and image placeholders (those are as before; buttons keep a small ring).
 
 ## Implementation notes
 
@@ -33,16 +34,17 @@ indicator and product-image placeholders. Not included: no change to what loads 
   from the supplied MP4. White paper removed; the tip of the D's cross stroke that stuck out past the
   bowl was erased from the frames. Plays the writing, then the finished logo with its shine.
 - `public/images/brand/delite-loader-still.png`: finished logo, used when reduced motion is requested.
-- `src/components/ui/Loader.tsx`: `LoaderMark` (the image), `InlineLoader` (button size), `LoaderChip`
-  (top tag, replaces the sliding bar), used by `Loader`, `PageLoader`, `SplashLoader`.
-- `src/dealer/ui.tsx` `Spinner` is now `InlineLoader`. `src/dealer/DealerShell.tsx` route bar uses `LoaderChip`.
-- `src/index.css`: old ring/bar styles removed. On filled buttons the inline logo is drawn white.
+- `src/components/ui/Loader.tsx`: `LoaderMark` (the image), `Loader`, `PageLoader`, `SplashLoader`.
+  `Loader` is plain text. `PageLoader` waits 300 ms (`LOADER_DELAY_MS`) and only the first on screen is
+  visible. A splash screen always takes priority.
+- `src/App.tsx`, `src/dealer/DealerApp.tsx`, `src/dealer/DealerShell.tsx`: top bar and route bar removed.
+- `src/dealer/ui.tsx` `Spinner`: small `.loader-ring` in the button's text colour.
 - `index.html`, `dealer.html`: same image before JavaScript loads, preloaded.
 - An image was chosen over `<video>`: no autoplay rules, transparent background, any size.
 
 ## Interfaces / data
 
-New exports `InlineLoader`, `LoaderChip`. `--loader-color` removed.
+New export `LOADER_DELAY_MS`. `TopProgressBar` and `--loader-color` removed.
 
 ## Dependencies
 
@@ -51,8 +53,8 @@ None.
 ## Testing / verification
 
 `npx tsc -b` passes; `npm run build` passes; vitest 531 passed, 1 skipped, 3 failed
-(`odooCheckoutHandoff.test.ts`, failing before this change). Loader sizes and buttons viewed on a
-temporary page in the browser. Signed-in admin and dealer screens not viewed.
+(`odooCheckoutHandoff.test.ts`, failing before this change). Three loaders plus a button viewed on a
+temporary page: one animation showed. Signed-in admin and dealer screens not viewed.
 
 ## Known issues / follow-ups
 
@@ -65,3 +67,5 @@ temporary page in the browser. Signed-in admin and dealer screens not viewed.
 | Date       | Author | Change          |
 |------------|--------|-----------------|
 | 2026-12-10 | Claude | Initial version |
+| 2026-12-10 | Claude | One loader at a time after a 300 ms wait; removed the top tag, route bar and the logo in buttons, labels and image placeholders. |
+| 2026-12-10 | Claude | Cards, tables and dialogs show plain "Loading…" text; the animation is for whole pages only. |

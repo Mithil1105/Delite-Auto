@@ -10,7 +10,7 @@ import { EditorToolbar } from "../../components/EditorToolbar";
 import { AdminMediaField, mediaPublicUrl } from "../../components/AdminMediaPicker";
 import { ImagePositionControl } from "../../components/ImagePositionControl";
 import { Hero as HeroPreview, type HeroContentOverride } from "../../../components/Hero";
-import { PageLoader, InlineLoader } from "../../../components/ui/Loader";
+import { PageLoader } from "../../../components/ui/Loader";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -148,10 +148,10 @@ export default function HeroEditor() {
 
         <div className="flex items-center gap-3 mt-6">
           <button type="button" onClick={onSaveDraft} disabled={saving || !dirty} className="btn-outline disabled:opacity-50">
-            {saving ? <><InlineLoader /> Saving…</> : "Save Draft"}
+            {saving ? "Saving…" : "Save Draft"}
           </button>
           <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">
-            {publishing ? <><InlineLoader /> Publishing…</> : "Publish"}
+            {publishing ? "Publishing…" : "Publish"}
           </button>
         </div>
         <p className="text-[11.5px] text-steel-500 mt-3">

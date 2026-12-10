@@ -1,7 +1,7 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 
 /**
- * One counter for "something is loading", read by <TopProgressBar/>. Every network request is
+ * One counter for "something is loading", kept for anything that needs to know. Every network request is
  * counted by wrapping `fetch` (supabase-js and the catalogue both look `fetch` up per call), and
  * page code downloads are counted by `lazyPage`. See Documentations MD/loading-and-caching.md.
  */

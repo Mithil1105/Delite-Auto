@@ -6,7 +6,7 @@ import { dealerBasename } from "./lib/media";
 import { PortalBrandProvider } from "./lib/portalBrand";
 import { DealerNotFound, ForgotPassword, Landing, Login, PublicContact, SetPassword } from "./pages/public";
 import { lazyPage, prefetchIdle } from "../lib/progress";
-import { SplashLoader, TopProgressBar } from "../components/ui/Loader";
+import { SplashLoader } from "../components/ui/Loader";
 
 const Dashboard = lazyPage(() => import("./pages/Dashboard"));
 const Catalog = lazyPage(() => import("./pages/Catalog").then((m) => ({ default: m.Catalog })));
@@ -35,7 +35,6 @@ export default function DealerApp() {
     <BrowserRouter basename={dealerBasename() || "/"}>
       <PortalBrandProvider>
       <DealerAuthProvider>
-        <TopProgressBar />
         <Suspense fallback={<SplashLoader label="Opening your dealer portal…" />}>
           <Routes>
             <Route index element={<Landing />} />

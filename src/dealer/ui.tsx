@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { InlineLoader, Loader } from "../components/ui/Loader";
+import { PageLoader } from "../components/ui/Loader";
 import { AlertTriangle, Inbox } from "lucide-react";
 import { formatPaise } from "../../supabase/functions/_shared/dealer/pricing";
 import { ApiError, captureReads, onDataChanged, readCache } from "./lib/transport";
@@ -79,9 +79,9 @@ export function useApi<T>(loader: () => Promise<T>, deps: unknown[]): { data: T 
   return { data, error, loading, reload };
 }
 
-/** The one loading indicator for a page, tab or dialog: the brand animation, with no placeholder boxes. */
+/** First load of a page or tab: the brand animation, with no placeholder boxes. */
 export function PageLoading() {
-  return <Loader className="w-full py-12" />;
+  return <PageLoader />;
 }
 
 export function ErrorState({ error, onRetry }: { error: ApiError; onRetry?: () => void }) {
@@ -111,7 +111,7 @@ export function EmptyState({ title, children, action }: { title: string; childre
 
 /** In-button spinner. For a page or section use `PageLoading`. */
 export function Spinner() {
-  return <InlineLoader />;
+  return <span className="loader-ring" aria-hidden />;
 }
 
 export const ORDER_STATUS: Record<string, { label: string; cls: string }> = {

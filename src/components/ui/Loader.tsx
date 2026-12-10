@@ -1,28 +1,22 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { isBusy, subscribeActivity } from "../../lib/progress";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
-/** Small loading animation at the top of the window while anything is loading or saving. Waits a moment
- * before appearing so instant (cached) responses don't make it flicker. */
-export function TopProgressBar() {
-  const busy = useSyncExternalStore(subscribeActivity, isBusy, () => false);
-  const [visible, setVisible] = useState(false);
-  useEffect(() => {
-    const timer = window.setTimeout(() => setVisible(busy), busy ? 120 : 200);
-    return () => window.clearTimeout(timer);
-  }, [busy]);
-  if (!visible) return null;
-  return (
-    <LoaderChip />
-  );
-}
+/** Waits shorter than this show no animation at all, so quick loads don't flash. */
+export const LOADER_DELAY_MS = 300;
 
-/** The loading animation as a small tag at the top of the window, for route changes and saves. */
-export function LoaderChip() {
-  return (
-    <div className="loader-chip" role="progressbar" aria-label="Loading">
-      <LoaderMark />
-    </div>
-  );
+// Loaders on screen, in the order they take the stage. Only the first one animates.
+let stage: symbol[] = [];
+const watchers = new Set<() => void>();
+const watch = (fn: () => void) => { watchers.add(fn); return () => { watchers.delete(fn); }; };
+const setStage = (next: symbol[]) => { stage = next; watchers.forEach((fn) => fn()); };
+
+function useOnlyOne(ready: boolean, first = false): boolean {
+  const [id] = useState(() => Symbol("loader"));
+  useLayoutEffect(() => {
+    if (!ready) return;
+    setStage(first ? [id, ...stage] : [...stage, id]);
+    return () => setStage(stage.filter((x) => x !== id));
+  }, [id, ready, first]);
+  return useSyncExternalStore(watch, () => stage[0] === id, () => false);
 }
 
 /** Whole-window loading screen shown while a portal opens. Looks the same as the pre-JavaScript
@@ -33,14 +27,10 @@ export function SplashLoader({ label = "Loading…", title = "Delite Auto" }: { 
     const timer = window.setTimeout(() => setSlow(true), 8000);
     return () => window.clearTimeout(timer);
   }, []);
-  // The thin top bar would be a second animation next to the splash one, so it hides while a splash is up.
-  useEffect(() => {
-    document.body.classList.add("has-splash");
-    return () => document.body.classList.remove("has-splash");
-  }, []);
+  const shown = useOnlyOne(true, true);
   return (
     <div className="splash" role="status">
-      <LoaderMark />
+      <LoaderMark className={shown ? "" : "invisible"} />
       <p className="splash-title">{title}</p>
       <p className="splash-label">{label}</p>
       {slow && (
@@ -66,22 +56,28 @@ export function LoaderMark({ className = "" }: { className?: string }) {
   );
 }
 
-/** The same animation, small enough to sit inside a button or a line of text. */
-export function InlineLoader() {
-  return <LoaderMark className="delite-loader-inline" />;
-}
-
-/** The brand animation with a label, for a page, panel, table cell or section. */
+/** Loading inside a card, table, panel or dialog: quiet text only, so a screen full of cards never fills
+ * up with animations. */
 export function Loader({ label = "Loading…", className = "py-6" }: { label?: string; className?: string }) {
   return (
-    <div role="status" className={`flex flex-col items-center justify-center gap-3 text-[13.5px] text-steel-500 ${className}`}>
-      <LoaderMark className="loader-mark" />
-      <span>{label}</span>
+    <div role="status" className={`text-center text-[13.5px] text-steel-500 ${className}`}>
+      {label}
     </div>
   );
 }
 
-/** Centred spinner for a whole page or route. */
-export function PageLoader({ label }: { label?: string }) {
-  return <Loader label={label} className="min-h-[50vh] w-full" />;
+/** Loading a whole page or route: the brand animation. It appears only if the wait lasts. */
+export function PageLoader({ label = "Loading…" }: { label?: string }) {
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setWaited(true), LOADER_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+  const shown = useOnlyOne(waited);
+  return (
+    <div role="status" className={`flex min-h-[50vh] w-full flex-col items-center justify-center gap-3 text-[13.5px] text-steel-500 ${shown ? "" : "invisible"}`}>
+      <LoaderMark className="loader-mark" />
+      <span>{label}</span>
+    </div>
+  );
 }

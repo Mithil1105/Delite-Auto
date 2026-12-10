@@ -9,7 +9,7 @@ import { DEALER_NAV } from "./lib/nav";
 import { ApiError, dataChanged, isDealerPreview } from "./lib/transport";
 import { useDealerOrderRealtime, useDealerPortalRealtime } from "./lib/realtime";
 import { ORDER_STATUS, btnOutline, btnPrimary, ErrorState, PageLoading, Spinner } from "./ui";
-import { LoaderChip, SplashLoader } from "../components/ui/Loader";
+import { SplashLoader } from "../components/ui/Loader";
 import { DealerToastProvider, useDealerToast } from "./components/DealerToastProvider";
 import { CartButton } from "../components/cart/CartButton";
 import { DealerCartProvider } from "./cart/DealerCartProvider";
@@ -53,20 +53,6 @@ export function useMe(): MeContextValue {
   const ctx = useContext(MeContext);
   if (!ctx) throw new Error("useMe must be used inside the dealer shell");
   return ctx;
-}
-
-/** The loading animation at the top of the page on every route change (spec §5.5: visible route-transition indicator). */
-function RouteProgress() {
-  const { pathname, search } = useLocation();
-  const [active, setActive] = useState(false);
-  useEffect(() => {
-    setActive(true);
-    const t = setTimeout(() => setActive(false), 450);
-    return () => clearTimeout(t);
-  }, [pathname, search]);
-  return (
-    active ? <LoaderChip /> : null
-  );
 }
 
 function BlockingState({ title, body, signOutLabel = "Sign out" }: { title: string; body: string; signOutLabel?: string }) {
@@ -249,7 +235,6 @@ export function DealerShell() {
       {!preview && <OrderUpdateToast dealerId={me.dealer.id} />}
       <div className="min-h-screen bg-paper text-ink flex flex-col print:bg-white" style={style}>
         <CartScope preview={preview} lines={cartLines} onLines={setCartLines}>
-        <RouteProgress />
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3">Skip to content</a>
         <header className="bg-white border-b border-line sticky top-0 z-40 print:hidden">
           <div className="h-16 px-4 lg:px-6 flex items-center gap-4">

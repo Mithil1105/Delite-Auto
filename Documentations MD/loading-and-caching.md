@@ -103,3 +103,4 @@ No new packages.
 | 2026-12-08 | Claude | The brand "D" animation replaces every spinner and placeholder in storefront, admin and dealer portal. 276 tests, type check and build pass; signed-in screens not viewed. |
 | 2026-12-09 | Claude | Loaders no longer take the dealer accent colour: one red (`--loader-color`) everywhere; the opening screen lost its sliding bar and hides the top bar; the dealer route bar is red. Test added. |
 | 2026-12-10 | Claude | The ring/bar animations were replaced by the written Delite logo; see delite-writing-loader.md. |
+| 2026-12-10 | Claude | Top progress bar and dealer route bar removed; one delayed loader at a time (delite-writing-loader.md). |

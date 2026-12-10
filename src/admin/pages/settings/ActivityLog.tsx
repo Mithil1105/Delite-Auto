@@ -3,7 +3,7 @@ import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
 import { Pager } from "../../../components/ui/Pager";
 import { Download } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
-import { Loader, InlineLoader } from "../../../components/ui/Loader";
+import { Loader } from "../../../components/ui/Loader";
 
 interface ActivityRow {
   id: string;
@@ -120,7 +120,7 @@ export default function ActivityLog() {
       <div className="flex items-center justify-between mb-4 gap-4 flex-wrap">
         <h2 className="font-display uppercase text-[13.5px]">Activity Log</h2>
         <button type="button" onClick={exportCsv} disabled={exporting} className="btn-outline !px-3 !py-1.5 text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-50">
-          <Download className="w-3.5 h-3.5" /> {exporting ? <><InlineLoader /> Exporting…</> : "Export CSV"}
+          <Download className="w-3.5 h-3.5" /> {exporting ? "Exporting…" : "Export CSV"}
         </button>
       </div>
 

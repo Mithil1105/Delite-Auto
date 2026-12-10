@@ -5,7 +5,7 @@ import { supabase } from "../../../lib/supabaseClient";
 import { formatINR } from "../../../lib/format";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { Panel, Badge, Drawer, KeyValue } from "../../analytics/ui";
-import { Loader, InlineLoader } from "../../../components/ui/Loader";
+import { Loader } from "../../../components/ui/Loader";
 
 type PaymentStatus = "created" | "pending" | "authorized" | "paid" | "failed" | "expired" | "refunded";
 type SyncState = "not_applicable" | "pending" | "syncing" | "synced" | "failed";
@@ -279,7 +279,7 @@ export default function Payments() {
                 <td className="p-3" onClick={(e) => e.stopPropagation()}>
                   {row.odoo_sync_pending ? (
                     <button type="button" disabled={retrying} onClick={() => retry(row)} className="btn-outline !px-3 !py-1.5 text-[12px] disabled:opacity-50">
-                      {retrying ? <><InlineLoader /> Retrying…</> : "Retry"}
+                      {retrying ? "Retrying…" : "Retry"}
                     </button>
                   ) : (
                     <span className="text-steel-300">—</span>
@@ -331,7 +331,7 @@ export default function Payments() {
               />
               {selected.odoo_sync_pending && (
                 <button type="button" disabled={retrying} onClick={() => retry(selected)} className="btn-outline !px-3 !py-1.5 text-[12.5px] mt-3 disabled:opacity-50">
-                  {retrying ? <><InlineLoader /> Retrying…</> : "Retry Odoo sync"}
+                  {retrying ? "Retrying…" : "Retry Odoo sync"}
                 </button>
               )}
             </Panel>

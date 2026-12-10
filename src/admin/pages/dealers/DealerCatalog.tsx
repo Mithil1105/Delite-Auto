@@ -20,7 +20,6 @@ import type { BulkPlan } from "./bulkEdit";
 import { MoqField } from "./MoqField";
 import { buildPriceSheet, readPriceSheet } from "./priceSheet";
 import { DealerChoiceList, productCount } from "./DealerChoiceList";
-import { InlineLoader } from "../../../components/ui/Loader";
 
 interface Edit {
   price: string;
@@ -290,7 +289,7 @@ export default function DealerCatalog() {
           <button type="button" className={btnDanger} onClick={() => setModal("remove")}><Trash2 className="w-4 h-4" aria-hidden /> Remove from dealer</button>
           {data && data.total > rows.length && allSelected && selected.size < data.total && (
             <span className="ml-auto flex items-center gap-2 text-steel-700">All {rows.length} on this page are selected.
-              <button type="button" className="font-medium underline hover:text-ink disabled:opacity-50" disabled={selectingAll} onClick={selectAllMatching}>{selectingAll ? <><InlineLoader /> Selecting…</> : `Select all ${data.total.toLocaleString("en-IN")} matching`}</button>
+              <button type="button" className="font-medium underline hover:text-ink disabled:opacity-50" disabled={selectingAll} onClick={selectAllMatching}>{selectingAll ? "Selecting…" : `Select all ${data.total.toLocaleString("en-IN")} matching`}</button>
             </span>
           )}
           {data && selected.size >= data.total && data.total > rows.length && <span className="ml-auto text-steel-700">All {data.total.toLocaleString("en-IN")} matching products are selected.</span>}

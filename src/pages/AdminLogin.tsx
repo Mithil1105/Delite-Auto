@@ -4,7 +4,6 @@ import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabaseClient";
 import { useCaptcha } from "../components/auth/useCaptcha";
 import { PasswordInput } from "../components/ui/PasswordInput";
-import { InlineLoader } from "../components/ui/Loader";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -105,7 +104,7 @@ export default function AdminLogin() {
               </div>
               {error && <p className="text-[13px] text-sale">{error}</p>}
               <button type="submit" disabled={submitting || mfaCode.length !== 6} className="btn-dark justify-center disabled:opacity-50 disabled:pointer-events-none">
-                {submitting ? <><InlineLoader /> Verifying…</> : "Verify"}
+                {submitting ? "Verifying…" : "Verify"}
               </button>
             </form>
           ) : (
@@ -121,7 +120,7 @@ export default function AdminLogin() {
               {error && <p className="text-[13px] text-sale">{error}</p>}
               {captcha.widget}
               <button type="submit" disabled={submitting || !configured || !captcha.ready} className="btn-dark justify-center disabled:opacity-50 disabled:pointer-events-none">
-                {submitting ? <><InlineLoader /> Signing in…</> : "Sign In"}
+                {submitting ? "Signing in…" : "Sign In"}
               </button>
               <Link to="/forgot-password" className="text-[12.5px] text-steel-500 hover:text-ink text-center">Forgot password?</Link>
             </form>
