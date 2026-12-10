@@ -1,6 +1,7 @@
 import { filterWords } from "../../../lib/search";
 import { uploadMedia } from "../../../lib/uploadMedia";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { clearPrivateReads, readPrivate, writePrivate } from "../../../lib/sessionReadCache";
 import { Upload, Copy, Trash2, ImageOff, Search } from "lucide-react";
 import clsx from "clsx";
 import { supabase } from "../../../lib/supabaseClient";
@@ -76,15 +77,19 @@ export default function MediaLibrary() {
           setItems((prev) => (append ? [...(prev ?? []), ...rows] : rows));
           setHasMore(rows.length === PAGE_SIZE);
           setLoadingMore(false);
+          // Only the first page is remembered; "Load more" always asks.
+          if (data && !append && page === 0) writePrivate(`admin:media:${JSON.stringify([debouncedSearch, filter])}`, rows);
         });
     },
     [debouncedSearch, filter]
   );
 
   useEffect(() => {
-    setItems(null);
+    const remembered = readPrivate<MediaRow[]>(`admin:media:${JSON.stringify([debouncedSearch, filter])}`);
+    setItems(remembered ?? null);
+    if (remembered) setHasMore(remembered.length === PAGE_SIZE);
     load(0, false);
-  }, [load]);
+  }, [load, debouncedSearch, filter]);
 
   const loadMore = () => {
     const nextPage = Math.floor((items?.length ?? 0) / PAGE_SIZE);
@@ -131,7 +136,10 @@ export default function MediaLibrary() {
     } finally {
       setUploading(false);
     }
-    if (uploadedCount > 0) load(0, false);
+    if (uploadedCount > 0) {
+      clearPrivateReads("admin:media:");
+      load(0, false);
+    }
     if (failedCount === 0) showToast(`Upload complete — ${uploadedCount} file${uploadedCount === 1 ? "" : "s"} uploaded`);
     else if (uploadedCount > 0) showToast(`Upload finished: ${uploadedCount} uploaded, ${failedCount} failed`, "error");
     else showToast(`Upload failed: none of ${selected.length} file${selected.length === 1 ? "" : "s"} uploaded`, "error");
@@ -154,6 +162,7 @@ export default function MediaLibrary() {
     logActivity("media.removed", "cms_media", item.storage_path, { filename: item.filename, hadReferences: confirmDelete.references.length > 0 });
     setConfirmDelete(null);
     showToast("Removed");
+    clearPrivateReads("admin:media:");
     load(0, false);
   };
 

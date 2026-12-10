@@ -10,7 +10,7 @@
 | Owner          | Jay |
 | Status         | Done (front end only); not yet seen on the live site; not committed |
 | Created        | 2026-12-09 |
-| Last updated   | 2026-12-09 |
+| Last updated   | 2026-12-10 |
 
 ## Summary
 
@@ -30,8 +30,11 @@ request runs behind it and replaces it.
   Each keeps the last answer per filter and page. After an admin changes something (approve a review,
   retry an email, change an enquiry status, retry a payment) the list loads fresh, so old values never flash.
 - Customer account: order list (My Orders and the account overview share one entry).
-- Not covered: the admin product browser and storefront already use the public cache; customer
-  addresses/profile/order detail, admin users, media library and integrations still load fresh.
+- Added 2026-12-10: customer Addresses and Order detail (per order; cleared when a return is requested
+  or the order is no longer available), admin Users and Media library (first page per search/filter;
+  cleared after an upload or delete).
+- Left fresh on purpose: Integrations (an old "connected" status would mislead). Customer Profile makes no
+  request of its own. The admin product browser and storefront already use the public cache.
 
 ## Safety notes
 
@@ -40,7 +43,8 @@ paint: every screen still fetches the real data and replaces it, so nothing stay
 
 ## Testing / verification
 
-`src/lib/sessionReadCache.test.ts` (write/read, session storage only, survives a refresh, 15-minute expiry,
+`src/lib/rememberedScreens.test.tsx` (addresses, order detail, admin users, media library show the
+remembered answer before the server replies). `src/lib/sessionReadCache.test.ts` (write/read, session storage only, survives a refresh, 15-minute expiry,
 clear by prefix). Type check clean; `src` and `supabase/functions/_shared` tests pass except the 3 old
 `odooCheckoutHandoff` failures. Not measured on the live site.
 
@@ -49,3 +53,4 @@ clear by prefix). Type check clean; `src` and `supabase/functions/_shared` tests
 | Date       | Author | Change |
 |------------|--------|--------|
 | 2026-12-09 | Claude | Added the private read cache and applied it to the dealer portal, admin lists and customer orders. |
+| 2026-12-10 | Claude | Extended the cache to customer addresses and order detail, admin users and media library. Integrations left fresh. |

@@ -339,3 +339,4 @@ Template for new docs: [template.md](template.md)
 | 2026-12-09 | Claude | Added site-wide-speed.md: idle prefetch of page code (storefront and dealer portal) and Supabase preconnect. Front end only. |
 | 2026-12-09 | Claude | Added database-move-to-mumbai.md: one-page proposal for seniors to move the database from Tokyo to Mumbai. Proposal only. |
 | 2026-12-09 | Claude | Added site-wide-caching.md: private screens (admin lists, dealer portal, customer orders) now show the last answer at once and refresh behind it; session storage only. Front end only. |
+| 2026-12-10 | Claude | site-wide-caching.md: cache extended to customer addresses and order detail, admin users and media library. Front end only. |

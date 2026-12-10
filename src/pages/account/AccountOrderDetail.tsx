@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { supabase } from "../../lib/supabaseClient";
+import { clearPrivateReads, readPrivate, writePrivate } from "../../lib/sessionReadCache";
 import { formatINR } from "../../lib/format";
 import { RETURNS_WINDOW_DAYS } from "../../lib/policy";
 import { Loader } from "../../components/ui/Loader";
@@ -61,13 +62,21 @@ export default function AccountOrderDetail() {
   useEffect(() => {
     if (!supabase) return;
     let cancelled = false;
+    const cacheKey = `customer:order:${id}`;
+    const remembered = readPrivate<OrderDetail>(cacheKey);
+    setOrder(remembered ?? null);
+    setError(null);
     supabase.functions
       .invoke<OrderDetail | { error: string }>("customer-order-detail", { method: "POST", body: { orderId: realOrderId, odooSaleOrderId } })
       .then(({ data }) => {
         if (cancelled) return;
         if (!data || "error" in data) {
+          // No answer at all: keep what is on screen. An answer that says no replaces it.
+          if (!data && remembered) return;
+          clearPrivateReads(cacheKey);
           setError((data as { error?: string })?.error ?? "Order not found");
         } else {
+          writePrivate(cacheKey, data);
           setOrder(data);
         }
       });
@@ -127,7 +136,7 @@ export default function AccountOrderDetail() {
                   </button>
                 )}
                 {returnLine === l.odooVariantId && (
-                  <ReturnForm orderId={realOrderId ?? ""} variantId={l.odooVariantId} maxQty={remaining} onDone={() => setReturnLine(null)} />
+                  <ReturnForm orderId={realOrderId ?? ""} variantId={l.odooVariantId} maxQty={remaining} onDone={() => { clearPrivateReads(`customer:order:${id}`); setReturnLine(null); }} />
                 )}
               </div>
             );

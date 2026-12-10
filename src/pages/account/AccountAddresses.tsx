@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { supabase } from "../../lib/supabaseClient";
+import { clearPrivateReads, readPrivate, writePrivate } from "../../lib/sessionReadCache";
 import { Loader } from "../../components/ui/Loader";
 
 interface SavedAddress {
@@ -22,14 +23,19 @@ export default function AccountAddresses() {
   const [addresses, setAddresses] = useState<SavedAddress[] | null>(null);
   const [adding, setAdding] = useState(false);
 
-  const load = () => {
+  // `fresh` skips the remembered list, after an address was added.
+  const load = (fresh = false) => {
     if (!supabase) return;
+    const remembered = fresh ? undefined : readPrivate<SavedAddress[]>("customer:addresses");
+    if (remembered) setAddresses(remembered);
     supabase.functions.invoke<{ addresses: SavedAddress[] }>("customer-addresses", { method: "POST", body: { action: "list" } }).then(({ data }) => {
-      setAddresses(data?.addresses ?? []);
+      if (data?.addresses) writePrivate("customer:addresses", data.addresses);
+      // A refresh that failed leaves the remembered list on screen.
+      setAddresses((shown) => data?.addresses ?? shown ?? []);
     });
   };
 
-  useEffect(load, []);
+  useEffect(() => load(), []);
 
   return (
     <div>
@@ -42,7 +48,7 @@ export default function AccountAddresses() {
         )}
       </div>
 
-      {adding && <NewAddressForm onDone={() => { setAdding(false); load(); }} onCancel={() => setAdding(false)} />}
+      {adding && <NewAddressForm onDone={() => { setAdding(false); clearPrivateReads("customer:addresses"); load(true); }} onCancel={() => setAdding(false)} />}
 
       {addresses === null && <Loader />}
       {addresses !== null && addresses.length === 0 && !adding && <p className="text-[13.5px] text-steel-500">No saved addresses yet.</p>}

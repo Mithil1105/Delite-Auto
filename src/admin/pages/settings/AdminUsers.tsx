@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { clearPrivateReads, readPrivate, writePrivate } from "../../../lib/sessionReadCache";
 import { UserPlus } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
 import { useAuth, type AdminRole } from "../../../context/AuthContext";
@@ -35,15 +36,18 @@ export default function AdminUsers() {
   const [inviteRole, setInviteRole] = useState<AdminRole>("support");
   const [busy, setBusy] = useState(false);
 
-  const load = async () => {
+  const load = async (fresh = false) => {
     if (!supabase) return;
     setError(null);
+    const remembered = fresh ? undefined : readPrivate<AdminUserRow[]>("admin:users");
+    if (remembered) setRows(remembered);
     const { data, error: invokeError } = await supabase.functions.invoke("admin-users-manage", { body: { action: "list" } });
     if (invokeError || data?.error) {
       setError(data?.error ?? "Could not load admin users");
-      setRows([]);
+      setRows((shown) => shown ?? []);
       return;
     }
+    writePrivate("admin:users", data.users);
     setRows(data.users as AdminUserRow[]);
   };
 
@@ -62,7 +66,8 @@ export default function AdminUsers() {
       return false;
     }
     showToast(successMessage);
-    await load();
+    clearPrivateReads("admin:users");
+    await load(true);
     return true;
   };
 
