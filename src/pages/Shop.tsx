@@ -15,6 +15,10 @@ import { SeoHead } from "../components/SeoHead";
 import clsx from "clsx";
 import { track } from "../lib/analytics/client";
 import { Reveal, staggerDelay } from "../components/motion/Reveal";
+import { resolveVehicle } from "../lib/vehicles/match";
+import { getProductsByIds } from "../lib/vehicles/client";
+import { useVehicleIndex } from "../lib/vehicles/useVehicleIndex";
+import { useCarMatIds } from "../lib/vehicles/useCarMatIds";
 const MAX_PRICE = 70000;
 const PAGE_SIZE = 9;
 
@@ -42,9 +46,9 @@ function useCategories() {
  * Real, server-side paginated/filtered fetch — filter-in-Odoo-domain-then-paginate (see
  * Documentations MD/odoo-real-catalog.md). `page 1` replaces the accumulated mobile list; a later
  * page appends to it (Load More), tracked via `lastAppendedPageRef` so a re-render/retry of the
- * SAME page never double-appends.
+ * SAME page never double-appends. A null query means "not ready to ask yet" and stays loading.
  */
-function useCatalogPage(query: PagedProductQuery) {
+function useCatalogPage(query: PagedProductQuery | null) {
   const [result, setResult] = useState<PagedProductResult | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
   const [accumulated, setAccumulated] = useState<Product[]>([]);
@@ -54,8 +58,8 @@ function useCatalogPage(query: PagedProductQuery) {
   useEffect(() => {
     let cancelled = false;
     setStatus("loading");
-    catalogService
-      .getProductsPage(query)
+    if (!query) return;
+    getProductsByIds(catalogService, query)
       .then((r) => {
         if (cancelled) return;
         setResult(r);
@@ -108,6 +112,35 @@ export default function Shop() {
   const onlySale = params.get("sale") === "1";
   const view: "grid" | "list" = params.get("view") === "list" ? "list" : "grid";
 
+  // "Find your fit" view: ?vtype=car, optionally &make=Hyundai&vmodel=Creta. See Documentations MD/vehicle-finder.md.
+  const vtypeParam = params.get("vtype") ?? "";
+  const fitView = IS_REAL_CATALOG && (vtypeParam === "car" || vtypeParam === "bike");
+  const vtype = vtypeParam === "bike" ? "Bike" : "Car";
+  const make = fitView ? (params.get("make") ?? "") : "";
+  const vmodel = make ? (params.get("vmodel") ?? "") : "";
+  const { index: vehicleIndex, failed: vehicleFailed, retry: retryVehicles } = useVehicleIndex(fitView);
+  // The model's products, else the make's, else everything for Car or Bike.
+  const fit = useMemo(
+    () => (fitView && vehicleIndex ? resolveVehicle(vehicleIndex, { type: vtype, make, model: vmodel }) : null),
+    [fitView, vehicleIndex, vtype, make, vmodel]
+  );
+  // "Shop carpets" view: ?collection=car-mats. See Documentations MD/vehicle-finder.md.
+  const matsView = IS_REAL_CATALOG && params.get("collection") === "car-mats";
+  const { ids: matIds, failed: matsFailed, retry: retryMats } = useCarMatIds(matsView);
+  const withoutVehicle = () => {
+    const next = new URLSearchParams(params);
+    ["collection", "make", "vmodel", "vtype"].forEach((key) => next.delete(key));
+    return next;
+  };
+  // The Car/Bike filter replaces a picked vehicle rather than narrowing it.
+  const setVehicleType = (value: string) => {
+    const next = withoutVehicle();
+    if (value) next.set("vehicle", value);
+    else next.delete("vehicle");
+    setParams(next, { replace: true });
+    setPage(1);
+  };
+
   const setParam = (key: string, value: string | null) => {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -128,6 +161,7 @@ export default function Shop() {
       pageSize: PAGE_SIZE,
       q: q || model || undefined,
       sort,
+      ids: fit?.ids.length ? fit.ids : matIds ?? undefined,
       vehicle: vehicle || undefined,
       categoryId: IS_REAL_CATALOG && category ? Number(category) : undefined,
       brandCategoryId: IS_REAL_CATALOG && brand ? Number(brand) : undefined,
@@ -138,12 +172,12 @@ export default function Shop() {
       tag: !IS_REAL_CATALOG && tag ? tag : undefined,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [page, q, model, sort, vehicle, category, brand, fitment, tag]
+    [page, q, model, sort, vehicle, category, brand, fitment, tag, fit, matIds]
   );
 
-  useEffect(() => setPage(1), [q, model, sort, vehicle, category, brand, fitment, tag]);
+  useEffect(() => setPage(1), [q, model, sort, vehicle, category, brand, fitment, tag, vtypeParam, make, vmodel, matsView]);
 
-  const { result, status, accumulated, retry } = useCatalogPage(query);
+  const { result, status, accumulated, retry } = useCatalogPage((fitView && !fit) || (matsView && !matIds) ? null : query);
   // Search analytics: recorded once per distinct query per visit, when results have loaded (so the
   // result count is real). Clicking a result records the time from search to click.
   const searchState = useRef({ q: "", at: 0 });
@@ -191,6 +225,8 @@ export default function Shop() {
   const activeCount = [
     category,
     vehicle,
+    fitView ? "v" : "",
+    matsView ? "m" : "",
     brand,
     model,
     fitment,
@@ -253,8 +289,8 @@ export default function Shop() {
       <FilterGroup title={t("shop.vehicleType")}>
         <Segmented
           label={t("shop.vehicleType")}
-          value={vehicle}
-          onChange={(v) => setParam("vehicle", v || null)}
+          value={fitView ? vtypeParam : matsView ? "car" : vehicle}
+          onChange={setVehicleType}
           options={[
             { value: "", label: t("shop.all") },
             { value: "car", label: t("shop.car") },
@@ -406,6 +442,12 @@ export default function Shop() {
   const brandLabel = brand ? (brandOptions.find((b) => b.value === brand)?.label ?? brand) : "";
   const fmtINR = (n: number) => `₹${n.toLocaleString("en-IN")}`;
   const chips: { key: string; label: string; onRemove: () => void }[] = [];
+  const typeName = vtype === "Bike" ? t("shop.bike") : t("shop.car");
+  // Chips widen the view one step at a time: model, then brand, then Car/Bike.
+  if (fitView) chips.push({ key: "vtype", label: typeName, onRemove: () => { setParams(withoutVehicle(), { replace: true }); setPage(1); } });
+  if (make) chips.push({ key: "make", label: make, onRemove: () => setParam("make", null) });
+  if (vmodel) chips.push({ key: "vmodel", label: vmodel, onRemove: () => setParam("vmodel", null) });
+  if (matsView) chips.push({ key: "collection", label: t("shop.carMats"), onRemove: () => setParam("collection", null) });
   if (vehicle) chips.push({ key: "vehicle", label: vehicle === "car" ? t("shop.car") : t("shop.bike"), onRemove: () => setParam("vehicle", null) });
   if (category) chips.push({ key: "category", label: categoryLabel ?? realCategoryLabel ?? category, onRemove: () => setParam("category", null) });
   if (brand) chips.push({ key: "brand", label: brandLabel, onRemove: () => setParam("brand", null) });
@@ -429,7 +471,21 @@ export default function Shop() {
   if (color) chips.push({ key: "color", label: color, onRemove: () => setParam("color", null) });
   if (tag) chips.push({ key: "tag", label: tag, onRemove: () => setParam("tag", null) });
 
-  if (status === "error") {
+  const fitName = fit?.level === "model" ? `${make} ${vmodel}` : fit?.level === "make" ? make : "";
+  const typeTitle = t("shop.vehicleTypeTitle", { vehicle: typeName });
+  const fitNotice =
+    fit?.level === "make" && vmodel
+      ? t("shop.vehicleMakeFallback", { model: vmodel, make })
+      : fit?.level === "none"
+        ? t("shop.vehicleNoneFallback", { make, vehicle: typeName.toLowerCase() })
+        : "";
+  const listingTitle = fitName
+    ? t("shop.vehicleTitle", { vehicle: fitName })
+    : fitView
+      ? typeTitle
+      : (categoryLabel ?? realCategoryLabel ?? (matsView ? t("shop.carMats") : t("shop.shopAllTitle")));
+
+  if (status === "error" || (fitView && vehicleFailed) || matsFailed) {
     return (
       <div className="bg-white">
         <SeoHead routeKey="shop" />
@@ -437,7 +493,7 @@ export default function Shop() {
           <TriangleAlert className="w-10 h-10 text-steel-300 mb-4" />
           <h1 className="font-display uppercase text-xl mb-2">{t("shop.catalogUnavailableTitle")}</h1>
           <p className="text-steel-500 text-[14px] mb-6 max-w-[40ch]">{t("shop.catalogUnavailableDesc")}</p>
-          <button onClick={retry} className="btn-dark">{t("shop.retry")}</button>
+          <button onClick={vehicleFailed ? retryVehicles : matsFailed ? retryMats : retry} className="btn-dark">{t("shop.retry")}</button>
         </div>
       </div>
     );
@@ -461,7 +517,7 @@ export default function Shop() {
         <nav className="flex items-center gap-1.5 text-[12.5px] text-steel-500 mb-4">
           <Link to="/" className="hover:text-ink">{t("shop.breadcrumbHome")}</Link>
           <ChevronRight className="w-3 h-3" />
-          <span className="text-ink">{categoryLabel ?? realCategoryLabel ?? t("shop.shopAllTitle")}</span>
+          <span className="text-ink">{listingTitle}</span>
         </nav>
 
         <div className={clsx("mt-1 grid gap-6", sidebarOpen ? "lg:grid-cols-[280px_1fr] lg:items-start" : "lg:grid-cols-1")}>
@@ -483,13 +539,19 @@ export default function Shop() {
             <ListingToolbar
               title={
                 <h1 className="heading text-2xl sm:text-3xl leading-tight">
-                  {onlyWishlist ? t("shop.savedItems") : categoryLabel ?? realCategoryLabel ?? t("shop.shopAllTitle")}
+                  {onlyWishlist ? t("shop.savedItems") : listingTitle}
                 </h1>
               }
               subtitle={
                 <p className="mt-1 text-[13px] text-steel-500" aria-live="polite">
                   {t("shop.productsCount", { count: total })}
                   {q && <> · {t("shop.showingResultsFor", { query: q })}</>}
+                  {fitView && (
+                    <>
+                      {" · "}
+                      <a href="/#finder" className="underline underline-offset-2 hover:text-ink">{t("shop.changeVehicle")}</a>
+                    </>
+                  )}
                 </p>
               }
               filtersLabel={t("shop.filterToggle")}
@@ -530,6 +592,12 @@ export default function Shop() {
                   </button>
                 ))}
               </div>
+            )}
+
+            {fitNotice && (
+              <p role="status" className="mb-5 rounded-xl border border-line bg-steel-100 px-4 py-3 text-[13.5px] text-ink">
+                {fitNotice}
+              </p>
             )}
 
             {total === 0 ? (

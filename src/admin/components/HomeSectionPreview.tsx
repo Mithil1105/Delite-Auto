@@ -12,6 +12,7 @@ import { HomeImageBanner } from "../../components/home/HomeImageBanner";
 import { HomeBlogLatest } from "../../components/home/HomeBlogLatest";
 import { HomeFeatureBlock } from "../../components/home/HomeFeatureBlock";
 import { useMerchandisingCms, useMerchandisedProducts, useResolvedCategorySelections, type CategorySelection } from "../../hooks/useMerchandisingCms";
+import { useTrendingIds } from "../../hooks/useTrendingIds";
 import { mediaPublicUrl } from "./AdminMediaPicker";
 import { supabase } from "../../lib/supabaseClient";
 import type { Breakpoint } from "./PreviewFrame";
@@ -199,11 +200,8 @@ function MerchandisedRailPreview({
   const { bySectionKey, loading: merchLoading } = useMerchandisingCms();
   const [retryKey, setRetryKey] = useState(0);
 
-  const idsForTab = (tabIndex: 0 | 1): number[] => {
-    const key = Array.isArray(merchKey) ? merchKey[tabIndex] : merchKey;
-    return (bySectionKey.get(key)?.content.productIds as number[] | undefined) ?? [];
-  };
-  const ids = idsForTab(active === tabs[0].value ? 0 : 1);
+  const key = Array.isArray(merchKey) ? merchKey[active === tabs[0].value ? 0 : 1] : merchKey;
+  const ids = useTrendingIds(bySectionKey.get(key)?.content) ?? []; // follows the Trending automatic switch
   const { products, error, loading } = useMerchandisedProducts(ids);
 
   return (

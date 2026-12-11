@@ -4,13 +4,15 @@ import { useMerchandisingCms } from '../../hooks/useMerchandisingCms';
 import { CAR_BRANDS, BIKE_BRANDS } from '../data/brands.js';
 import { useContent } from '../content.jsx';
 import { safeHref } from '../../data/landingContent';
-import { useShop } from '../shopStore.js';
+import { useTrendingIds } from '../../hooks/useTrendingIds';
+import { carModels } from '../../data/carModels';
 import { Icon, Stars, ProductCard, CountUp } from '../components/Bits.jsx';
+import { LOGO } from '../config.js';
 
 const Tag = ({ children }) => <span className="tag reveal">{children}</span>;
 
 /* 6 · TRENDING — the car has slid away, full-width product grid ------------- */
-// Real store categories (Odoo ids). "Trending" is what the admin picked in Merchandising, else Odoo's trending category.
+// Real store categories (Odoo ids). With nothing set in Merchandising, "Trending" is Odoo's trending category.
 const TRENDING_CATEGORY = 18;
 const TABS = [
   { label: 'Trending' },
@@ -37,25 +39,22 @@ function useColumns() {
 export function Trending() {
   const c = useContent('trending');
   const [tab, setTab] = useState('Trending');
-  const vehicle = useShop((s) => s.vehicle);
   const cols = useColumns();
   const { bySectionKey, loading: cmsLoading } = useMerchandisingCms();
-  const [cmsLate, setCmsLate] = useState(false); // never wait more than 3 s for the admin's hand-picked list
+  const [cmsLate, setCmsLate] = useState(false); // never wait more than 3 s for the admin's choice
   useEffect(() => {
     const t = setTimeout(() => setCmsLate(true), 3000);
     return () => clearTimeout(t);
   }, []);
-  const picked = c.products.length > 0 ? c.products : bySectionKey.get('trending')?.content.productIds || [];
-  const trendingQuery = picked.length > 0 ? { ids: picked.slice(0, 8) } : { categoryId: TRENDING_CATEGORY };
-  const waiting = cmsLoading && !cmsLate && c.products.length === 0;
-  const tabQuery = TABS.find((t) => t.label === tab).query || (waiting ? null : trendingQuery);
-  const general = useProducts(tabQuery && { pageSize: 8, ...tabQuery });
-  // Odoo carries no vehicle fitment tags yet, so the chosen vehicle is matched on the model name
-  const forModel = vehicle && tab === 'Trending';
-  const matched = useProducts(forModel ? { pageSize: 8, q: vehicle.model } : null);
-  const useMatched = forModel && matched.items?.length > 0;
-  const pending = forModel && matched.items === null;
-  const items = pending ? null : useMatched ? matched.items : general.items;
+  // Admin → Merchandising → Trending: the hand-picked list, or Odoo's best sellers
+  const picked = useTrendingIds(bySectionKey.get('trending')?.content, cmsLoading && !cmsLate);
+  const trendingQuery = picked === null ? null : picked.length > 0 ? { ids: picked, pageSize: picked.length } : { categoryId: TRENDING_CATEGORY };
+  const isTrending = tab === 'Trending';
+  const general = useProducts(isTrending ? trendingQuery && { pageSize: 8, ...trendingQuery } : { pageSize: 8, ...TABS.find((t) => t.label === tab).query });
+  // the server returns them in its own order: put them back in the admin's, or the sales ranking
+  const items = isTrending && picked?.length && general.items
+    ? [...general.items].sort((a, b) => picked.indexOf(a.odooId) - picked.indexOf(b.odooId))
+    : general.items;
   const failed = general.failed;
   // two rows, always (a single column would be a very long list, so phones get four cards)
   const list = (items || []).slice(0, cols === 1 ? 4 : cols * 2);
@@ -66,15 +65,7 @@ export function Trending() {
         <header className="shead">
           <div>
             <Tag>{c.tag}</Tag>
-            <h2 className="h2 reveal">
-              {vehicle ? <>Trending for your <span className="accent">{vehicle.brand} {vehicle.model}</span></> : c.title}
-            </h2>
-            {vehicle && (
-              <p className="lead">
-                {pending ? 'Looking for your parts…' : useMatched ? `Parts listed for the ${vehicle.model}.` : `Popular picks. Nothing is listed for the ${vehicle.model} yet.`}{' '}
-                <a href="#finder" className="link">Change vehicle</a>
-              </p>
-            )}
+            <h2 className="h2 reveal">{c.heading}</h2>
           </div>
           <div className="tabs reveal" role="tablist" aria-label="Category filter">
             {TABS.map(({ label: t }) => (
@@ -95,6 +86,34 @@ export function Trending() {
         )}
         <div className="shop__more reveal">
           <a className="btn btn--outline-dark" href="/shop">{c.buttonLabel} <Icon name="arrow" size={18} /></a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* SHOP BY YOUR CAR — one tile per model, each opening that model's accessories page (/cars/:slug) --- */
+export function CarsByModel() {
+  const c = useContent('cars');
+  if (!c.visible) return null;
+  return (
+    <section id="cars" data-dot className="sec sec--light sec--shop sec--cars">
+      <div className="wrap">
+        <header className="shead">
+          <div>
+            <Tag>{c.tag}</Tag>
+            <h2 className="h2 reveal">{c.title}</h2>
+          </div>
+          <a className="btn btn--outline-dark reveal" href="/cars">{c.buttonLabel} <Icon name="arrow" size={18} /></a>
+        </header>
+        <div className="cargrid reveal">
+          {carModels.map((m) => (
+            <a key={m.slug} className="ctile" href={`/cars/${m.slug}`}>
+              <img src={m.image} alt="" loading="lazy" decoding="async" />
+              <small>{m.make}</small>
+              <strong>{m.name}</strong>
+            </a>
+          ))}
         </div>
       </div>
     </section>
@@ -289,7 +308,7 @@ export function Footer() {
 
         <div className="foot2__grid">
           <div className="foot2__about">
-            <a className="foot2__logo" href="#home">Delite</a>
+            <a className="foot2__logo" href="#home"><img src={LOGO.white} width="720" height="290" alt="Delite" loading="lazy" /></a>
             <p>{c.about}</p>
           </div>
           <nav aria-label="Shop"><h3>Shop</h3>

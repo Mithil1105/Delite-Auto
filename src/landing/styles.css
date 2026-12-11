@@ -19,7 +19,6 @@
   --mute-l: rgba(11, 11, 12, 0.62);
 
   --font-display: 'Syne', 'Helvetica Neue', Arial, sans-serif;
-  --font-logo: 'Cormorant Garamond', 'Cormorant', Georgia, 'Times New Roman', serif; /* top-left wordmark only */
   --font-ui: 'Inter', system-ui, -apple-system, 'Segoe UI', Arial, sans-serif;
 
   --maxw: 1280px;
@@ -150,23 +149,26 @@ svg {
   gap: 24px;
   height: 72px;
 }
-/* The wordmark: a high-contrast Garamond in spaced capitals. Colour follows the nav theme, nothing else. */
-.nav__logo {
-  font-family: var(--font-logo);
-  font-weight: 600;
-  font-size: 1.7rem;
-  line-height: 1;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  font-kerning: normal;
-  -webkit-font-smoothing: antialiased;
-  white-space: nowrap;
-  padding-top: 0.12em; /* optical centring: capitals sit high in the line box */
+/* The logo: white over dark sections, blue over light ones, cross-fading as the nav theme changes. */
+.logo {
+  display: grid;
+}
+.logo img {
+  grid-area: 1 / 1;
+  width: auto;
+  height: 46px;
+  transition: opacity 0.35s var(--ease);
+}
+.logo__blue,
+.nav[data-theme='light'] .logo__white {
+  opacity: 0;
+}
+.nav[data-theme='light'] .logo__blue {
+  opacity: 1;
 }
 @media (max-width: 560px) {
-  .nav__logo {
-    font-size: 1.45rem;
-    letter-spacing: 0.24em;
+  .logo img {
+    height: 38px;
   }
 }
 .nav__links {
@@ -252,9 +254,6 @@ svg {
   display: inline-flex;
   align-items: center;
   gap: 9px;
-  padding: 7px 12px;
-  border: 1px solid color-mix(in srgb, currentColor 32%, transparent);
-  border-radius: 6px;
   font-size: 0.72rem;
   font-weight: 600;
   letter-spacing: 0.14em;
@@ -373,12 +372,11 @@ svg {
   height: 42px;
   padding: 0 16px;
   gap: 8px;
-  border-color: color-mix(in srgb, currentColor 35%, transparent);
   font-size: 0.9rem;
   color: inherit;
 }
 .cartbtn:hover {
-  border-color: currentColor;
+  background: color-mix(in srgb, currentColor 12%, transparent);
 }
 .cartbtn__n {
   min-width: 20px;
@@ -433,7 +431,7 @@ svg {
 }
 .finder__grid {
   display: grid;
-  grid-template-columns: 1.1fr 1.1fr 0.8fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 .finder label {
@@ -471,7 +469,9 @@ svg {
   color: #fff;
 }
 .finder .btn--solid {
-  height: 54px;
+  min-height: 54px;
+  height: auto;
+  white-space: normal;
   border: 0;
   font-size: 0.98rem;
   font-weight: 600;
@@ -479,16 +479,10 @@ svg {
   box-shadow: 0 10px 28px rgba(229, 64, 28, 0.38);
   transition: transform 0.2s, box-shadow 0.2s, filter 0.2s;
 }
-.finder .btn--solid:hover:not(:disabled) {
+.finder .btn--solid:hover {
   transform: translateY(-2px);
   filter: brightness(1.08);
   box-shadow: 0 16px 34px rgba(229, 64, 28, 0.5);
-}
-/* before a vehicle is picked: still clearly the main button, just softer */
-.finder .btn--solid:disabled {
-  background: rgba(229, 64, 28, 0.2);
-  box-shadow: inset 0 0 0 1px rgba(255, 106, 66, 0.55);
-  color: #ffd9cf;
 }
 .chips {
   display: flex;
@@ -785,6 +779,10 @@ svg {
 .h2--xl {
   font-size: clamp(2.1rem, 4vw, 3.5rem);
 }
+/* the GPS banner's heading starts its column (it has no label above it) */
+.sec--gps .h2 {
+  margin-top: 0;
+}
 .gps__price {
   display: flex;
   align-items: baseline;
@@ -858,9 +856,8 @@ svg {
   pointer-events: none;
 }
 .loader__brand {
-  font-family: var(--font-display);
-  font-size: 1.5rem;
-  font-weight: 700;
+  width: auto;
+  height: 64px;
 }
 .loader__bar {
   width: 200px;
@@ -963,14 +960,139 @@ svg {
   .cats {
     grid-template-columns: 1fr;
   }
-  .finder__grid {
-    grid-template-columns: 1fr 1fr;
-  }
-  .finder__grid label:last-child {
-    grid-column: 1 / -1;
-  }
+  /* dark behind the GPS text and buttons, clear in between so the dash display is seen as it is */
   .veil::after {
-    background: linear-gradient(180deg, rgba(11, 11, 12, 0.92) 0%, rgba(11, 11, 12, 0.7) 55%, rgba(11, 11, 12, 0) 100%);
+    --clear-from: calc(var(--gps-top, 45%) - var(--gps-past, 0) * 100%);
+    --clear-to: calc(var(--gps-bottom, 80%) - var(--gps-past, 0) * 100%);
+    background: linear-gradient(180deg,
+      rgba(11, 11, 12, 0.95) 0%,
+      rgba(11, 11, 12, 0.85) var(--clear-from),
+      rgba(11, 11, 12, 0) calc(var(--clear-from) + 5%),
+      rgba(11, 11, 12, 0) calc(var(--clear-to) - 5%),
+      rgba(11, 11, 12, 0.94) var(--clear-to),
+      rgba(11, 11, 12, 0.98) 100%);
+  }
+}
+/* phones: the page scrolls under the top bar, so without its own background text prints over the logo */
+@media (max-width: 900px) {
+  .nav--story {
+    background: var(--dark);
+  }
+  .nav--story[data-theme='light'] {
+    background: var(--light);
+  }
+}
+/* phones, "Find your fit": heading on top, the car in the middle, a compact form below it */
+@media (max-width: 900px) {
+  .sec--finder {
+    align-items: stretch;
+    padding-bottom: 16px;
+  }
+  .sec--finder .copy {
+    display: flex;
+    flex-direction: column;
+  }
+  .sec--finder .finder {
+    max-width: none;
+    margin: auto 0 0;
+    padding: 14px;
+    gap: 10px;
+    border: 0;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55);
+    opacity: 1;
+    transform: none;
+  }
+  .sec--finder .finder__tabs button {
+    height: 34px;
+  }
+  .sec--finder .finder select {
+    height: 44px;
+  }
+  .sec--finder .finder .btn--solid {
+    min-height: 48px;
+  }
+  .sec--finder .chips {
+    display: none;
+  }
+}
+@media (max-width: 900px) and (max-height: 740px) {
+  .sec--finder {
+    padding-top: 84px;
+  }
+  .sec--finder .lead {
+    display: none;
+  }
+  .sec--finder .h2 {
+    margin-top: 12px;
+    font-size: 1.7rem;
+  }
+}
+/* phones, GPS banner: text on top, the dash display in the middle, price and buttons below it */
+@media (max-width: 900px) {
+  .sec--gps {
+    align-items: stretch;
+    padding-bottom: 20px;
+  }
+  .sec--gps .copy {
+    display: flex;
+    flex-direction: column;
+  }
+  .sec--gps .h2 {
+    font-size: clamp(1.7rem, 8vw, 2.6rem);
+  }
+  .sec--gps .lead {
+    margin-top: 12px;
+    font-size: 0.95rem;
+    line-height: 1.55;
+  }
+  .sec--gps .gps__foot {
+    margin-top: auto;
+    padding-top: 12px;
+  }
+  .sec--gps .gps__price {
+    margin-top: 0;
+  }
+  .sec--gps .hero__actions {
+    flex-wrap: nowrap;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .sec--gps .hero__actions .btn {
+    flex: 1;
+    min-width: 0;
+    height: 48px;
+    gap: 6px;
+    padding: 0 8px;
+    font-size: 0.86rem;
+  }
+}
+@media (max-width: 900px) and (max-height: 740px) {
+  .sec--gps {
+    padding-top: 84px;
+  }
+  .sec--gps .h2 {
+    font-size: 1.7rem;
+  }
+  .sec--gps .lead {
+    font-size: 0.86rem;
+  }
+}
+@media (max-width: 360px) {
+  .sec--finder .finder {
+    padding: 12px;
+  }
+  .sec--finder .finder__grid {
+    gap: 8px;
+  }
+  .sec--finder .finder select {
+    padding: 0 20px 0 8px;
+    background-position: right 7px center;
+    font-size: 0.8rem;
+  }
+  .sec--finder .finder .btn--solid {
+    gap: 6px;
+    padding: 0 8px;
+    font-size: 0.84rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {

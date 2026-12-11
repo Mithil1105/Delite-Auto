@@ -14,7 +14,7 @@ export function CarModelGrid({ models = carModels }: { models?: CarModel[] }) {
         <Reveal key={m.slug} delay={staggerDelay(i, 50, 4)} className="h-full">
           <Link
             to={`/cars/${m.slug}`}
-            className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-1 hover:border-brand-600 hover:shadow-card motion-reduce:hover:translate-y-0"
+            className="group flex h-full flex-col overflow-hidden rounded-2xl bg-white transition-[box-shadow,transform] duration-300 hover:-translate-y-1 hover:shadow-card motion-reduce:hover:translate-y-0"
           >
             <div className="grid place-items-center aspect-[4/3] bg-gradient-to-b from-steel-50 to-white p-3">
               <img

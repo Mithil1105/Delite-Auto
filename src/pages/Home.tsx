@@ -28,6 +28,7 @@ import { useLang } from "../i18n/LanguageContext";
 import { useHomepageCms } from "../hooks/useHomepageCms";
 import { useMerchandisingCms, useMerchandisedProducts, useResolvedCategorySelections, type CategorySelection } from "../hooks/useMerchandisingCms";
 import { usePromotions } from "../hooks/usePromotions";
+import { useTrendingIds } from "../hooks/useTrendingIds";
 import { Reveal } from "../components/motion/Reveal";
 
 /** Matches the `homepage` cms_page's section_key rows, in the same order Home.tsx has always
@@ -135,7 +136,8 @@ export default function Home() {
 
   const featuredIds = (merchSections.get("featured")?.content.productIds as number[] | undefined) ?? [];
   const newArrivalIds = (merchSections.get("new-arrivals")?.content.productIds as number[] | undefined) ?? [];
-  const trendingIds = (merchSections.get("trending")?.content.productIds as number[] | undefined) ?? [];
+  const trendingPick = useTrendingIds(merchSections.get("trending")?.content); // null while best sellers load
+  const trendingIds = trendingPick ?? [];
   const categorySelections = (merchSections.get("categories")?.content.categorySelections as CategorySelection[] | undefined) ?? [];
 
   const { products: featuredCmsProducts } = useMerchandisedProducts(featuredIds);
@@ -168,6 +170,7 @@ export default function Home() {
   const [catVehicle, setCatVehicle] = useState<"car" | "bike">("car");
 
   const trending = useMemo(() => {
+    if (trendingPick === null) return [];
     if (trendingIds.length > 0) {
       if (!trendingCmsProducts) return [];
       const byVehicle = trendingCmsProducts.filter((p) => !p.vehicleTypes || p.vehicleTypes.length === 0 || p.vehicleTypes.includes(trendingVehicle));
@@ -176,7 +179,7 @@ export default function Home() {
     const base = products.filter((p) => p.vehicle === trendingVehicle);
     const tagged = base.filter((p) => p.tag === "trending" || p.tag === "bestseller");
     return (tagged.length >= 6 ? tagged : base).slice(0, 8);
-  }, [products, trendingVehicle, trendingCmsProducts, trendingIds.length]);
+  }, [products, trendingVehicle, trendingCmsProducts, trendingIds.length, trendingPick === null]);
 
   // `categorySlug`/`tag` are mock-catalog-only concepts — always "" / undefined on real
   // Odoo-backed products (see Documentations MD/odoo-real-catalog.md), so every branch below

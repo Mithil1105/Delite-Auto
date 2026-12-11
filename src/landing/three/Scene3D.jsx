@@ -3,7 +3,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { store } from '../store.js';
-import { sampleKeys, clamp, D } from '../config.js';
+import { sampleKeys, clamp, D, KEYS, SCREEN } from '../config.js';
 import CarModel from './CarModel.jsx';
 import { setXray, xrayAmount } from './xray.js';
 import Floor from './Floor.jsx';
@@ -34,6 +34,15 @@ function Studio() {
 const POS = new THREE.Vector3();
 const TGT = new THREE.Vector3();
 const PIN = new THREE.Vector3();
+const FINDER = 1; // "Find your fit" among the [data-section] sections
+const GPS = 4; // the Smart GPS banner
+// how fully a section's own phone framing applies: completely near it, not at all 0.7 of a screen away
+const near = (past) => clamp((0.7 - Math.abs(past)) / 0.45, 0, 1);
+// size of the dashboard display, from its corners (top-left, top-right, bottom-right)
+const [TL, TR, BR] = SCREEN.corners;
+const DISPLAY = { width: Math.hypot(...TL.map((v, i) => v - TR[i])), height: Math.hypot(...TR.map((v, i) => v - BR[i])) };
+// the display's middle sits a little below and left of the GPS key's target; phones aim at the middle
+const AIM = { down: 0.027, left: 0.007 };
 const sph = (out, az, el) =>
   out.set(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
 
@@ -43,7 +52,7 @@ function Rig() {
   const { camera, size, invalidate, scene } = useThree();
   const perf = useThree((st) => st.performance);
   const cabin = useRef();
-  const m = useRef({ s: store.section });
+  const m = useRef({ s: store.section, fy: store.clear.finder.y, gy: store.clear.gps.y });
   const k = useRef({});
 
   useEffect(() => {
@@ -90,15 +99,31 @@ function Rig() {
     // on-screen placement: side-by-side on desktop, car low + text on top on phones
     const sideK = clamp((aspect - 1) / 0.6, 0, 1);
     const sx = kk.sx * sideK;
-    const sy = kk.sy * sideK + -0.25 * (1 - inside) * (1 - sideK);
+    // On phones "Find your fit" has the car between its heading and its form, and the GPS banner has the
+    // dash display between its text and its buttons. Around those sections the subject moves with the
+    // page, so stopping the scroll a little early or late does not put it over either block.
+    const phone = 1 - sideK;
+    s.fy = damp(s.fy, store.clear.finder.y, 9, Math.min(dt, 1 / 30));
+    s.gy = damp(s.gy, store.clear.gps.y, 9, Math.min(dt, 1 / 30));
+    const pastFinder = s.s - FINDER; // in screens: sections here are one screen tall
+    const pastGps = s.s - GPS;
+    const phoneY = lerp(-0.25, s.fy + pastFinder, near(pastFinder));
+    const wide = near(pastGps) * phone; // the share of the phone GPS framing: placement, aim and zoom
+    const sy = kk.sy * sideK + phoneY * (1 - inside) * phone + (s.gy + pastGps) * wide;
 
-    TGT.set(kk.tx, kk.ty, kk.tz);
+    TGT.set(kk.tx, kk.ty - AIM.down * wide, kk.tz - AIM.left * wide);
 
     // camera orbits the car; the interior pose is just the last keyframe
     sph(POS, kk.az * D, clamp(kk.el, -4, 88) * D).multiplyScalar(dist).add(TGT);
     camera.position.copy(POS);
     camera.lookAt(TGT);
-    camera.fov = kk.fov;
+    // a narrow screen cuts the display off: widen the view until all of it fits, across and in its space
+    let fov = kk.fov;
+    if (wide > 0) {
+      const visible = Math.max(DISPLAY.width / (0.88 * aspect), DISPLAY.height / (0.92 * store.clear.gps.height));
+      fov = lerp(kk.fov, Math.max(kk.fov, (2 * Math.atan(visible / (2 * KEYS[GPS].dist))) / D), wide);
+    }
+    camera.fov = fov;
     camera.setViewOffset(size.width, size.height, -sx * size.width, sy * size.height, size.width, size.height);
     camera.updateProjectionMatrix();
 
@@ -110,6 +135,7 @@ function Rig() {
     const rootStyle = document.documentElement.style;
     rootStyle.setProperty('--veil-int', (inside * (1 - toGps)).toFixed(3));
     rootStyle.setProperty('--veil-gps', (inside * toGps).toFixed(3));
+    rootStyle.setProperty('--gps-past', pastGps.toFixed(3)); // phones: the veil's clear band follows the page
 
     // shop-the-interior pins: project each 3D anchor through the live camera
     if (store.hot.length) {
@@ -129,7 +155,8 @@ function Rig() {
       }
     }
 
-    if (Math.abs(s.s - store.section) > 0.0005) invalidate();
+    const settling = Math.abs(s.fy - store.clear.finder.y) > 0.0005 || Math.abs(s.gy - store.clear.gps.y) > 0.0005;
+    if (Math.abs(s.s - store.section) > 0.0005 || settling) invalidate();
   });
 
   return <pointLight ref={cabin} position={[0.1, 1.45, 0]} intensity={0} distance={4.5} color="#ffd9a8" />;

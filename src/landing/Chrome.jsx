@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { BRAND } from './config.js';
+import { BRAND, LOGO } from './config.js';
 import { useShop } from './shopStore.js';
 import { useContent } from './content.jsx';
-import { Icon } from './components/Bits.jsx';
+import { Icon, Logo } from './components/Bits.jsx';
 import { PagesMenu } from './components/PagesMenu.jsx';
 
 // the menu holds the bar's links (it is the only navigation on narrow screens) plus the rest of the store
@@ -30,7 +30,7 @@ export function NavLinks() {
   );
 }
 
-export const SECTION_IDS = ['home', 'finder', 'categories', 'interior', 'gps', 'trending', 'stats', 'reviews', 'services', 'brands', 'footer'];
+export const SECTION_IDS = ['home', 'finder', 'categories', 'interior', 'gps', 'trending', 'cars', 'stats', 'reviews', 'services', 'brands', 'footer'];
 
 // Sets data-theme="light|dark" on `ref` from the section under a probe line, so the nav and
 // dots always have the right contrast. (Replaces the old blend-mode trick, which tinted
@@ -91,9 +91,9 @@ export function Nav() {
   useTheme(ref, 36, onTick);
 
   return (
-    <header className="nav" ref={ref} data-theme="dark">
+    <header className="nav nav--story" ref={ref} data-theme="dark">
       <div className="nav__bar">
-        <a className="nav__logo" href="#home">{brand}</a>
+        <a className="nav__logo" href="#home"><Logo label={brand} /></a>
         <NavLinks />
         <div className="nav__right">
           <a className="btn btn--outline cartbtn" href="/cart" aria-label={`Cart, ${count} items`}>
@@ -114,7 +114,7 @@ export function SideDots() {
   const ref = useRef(null);
   useTheme(ref, 0.5);
   // sections switched off in the admin get no dot (these content groups share their ids with the sections)
-  const toggles = { stats: useContent('stats'), reviews: useContent('reviews'), services: useContent('services'), brands: useContent('brands') };
+  const toggles = { cars: useContent('cars'), stats: useContent('stats'), reviews: useContent('reviews'), services: useContent('services'), brands: useContent('brands') };
   const ids = SECTION_IDS.filter((id) => toggles[id]?.visible !== false);
   useEffect(() => {
     const els = SECTION_IDS.map((id) => document.getElementById(id)).filter(Boolean);
@@ -141,7 +141,7 @@ export function Loader({ model }) {
   const pct = Math.round((model.progress || 0) * 100);
   return (
     <div className={`loader ${done ? 'is-done' : ''}`} aria-hidden={done}>
-      <span className="loader__brand">{BRAND}</span>
+      <img className="loader__brand" src={LOGO.white} width="720" height="290" alt={BRAND} />
       <span className="loader__bar">
         <i style={{ transform: `scaleX(${model.progress || 0.08})` }} />
       </span>

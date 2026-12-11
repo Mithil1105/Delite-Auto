@@ -253,6 +253,12 @@ export const hi: Translations = {
     catalogUnavailableTitle: "कैटलॉग अभी उपलब्ध नहीं है",
     catalogUnavailableDesc: "हम अभी उत्पाद कैटलॉग लोड नहीं कर सके। कृपया थोड़ी देर में फिर से प्रयास करें।",
     retry: "पुनः प्रयास करें",
+    vehicleTitle: "{{vehicle}} के लिए एक्सेसरीज़",
+    vehicleMakeFallback: "{{model}} के लिए अभी कुछ उपलब्ध नहीं है, इसलिए {{make}} के सभी उत्पाद दिखाए जा रहे हैं।",
+    vehicleNoneFallback: "{{make}} के लिए अभी कुछ उपलब्ध नहीं है, इसलिए {{vehicle}} की सभी एक्सेसरीज़ दिखाई जा रही हैं।",
+    vehicleTypeTitle: "{{vehicle}} एक्सेसरीज़",
+    changeVehicle: "वाहन बदलें",
+    carMats: "कार मैट",
   },
   product: {
     addToCart: "कार्ट में डालें",

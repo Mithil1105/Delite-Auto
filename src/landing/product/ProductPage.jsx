@@ -4,7 +4,7 @@ import './product.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ProductScene, { CARD } from './ProductScene.jsx';
 import PinCard from '../components/PinCard.jsx';
-import { Icon } from '../components/Bits.jsx';
+import { Icon, Logo } from '../components/Bits.jsx';
 import { Loader, Toast, NavLinks, useStorePages } from '../Chrome.jsx';
 import { ContentProvider, useContent } from '../content.jsx';
 import { PagesMenu } from '../components/PagesMenu.jsx';
@@ -153,7 +153,7 @@ function Explorer() {
 
       <header className="nav" data-theme="light">
         <div className="nav__bar">
-          <a className="nav__logo" href="/">{brand}</a>
+          <a className="nav__logo" href="/"><Logo label={brand} /></a>
           <NavLinks />
           <div className="nav__right">
             <a className="btn btn--outline cartbtn" href="/cart" aria-label={`Cart, ${count} items`}>

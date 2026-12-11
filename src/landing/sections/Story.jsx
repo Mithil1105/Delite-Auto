@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { VEHICLES, YEARS, POPULAR } from '../data/vehicles.js';
+import { useVehicleIndex } from '../../lib/vehicles/useVehicleIndex';
+import { listMakes, listModels, popularVehicles, resolveVehicle } from '../../lib/vehicles/match';
 import { inr, productUrl, useProduct } from '../data/live.js';
 import { shop } from '../shopStore.js';
 import { store } from '../store.js';
 import { HOTSPOTS } from '../config.js';
 import { Icon } from '../components/Bits.jsx';
 import { useContent } from '../content.jsx';
+import { useClearSpace } from '../interaction.js';
 import { safeHref } from '../../data/landingContent';
 import PinCard from '../components/PinCard.jsx';
 
@@ -29,6 +31,7 @@ export function Hero() {
 }
 
 /* 2 · FIND YOUR FIT — front view -------------------------------------------- */
+// Brands and models come from the listed products (src/lib/vehicles), never from a fixed list.
 export function Finder() {
   const c = useContent('finder');
   const saved = useMemo(() => {
@@ -41,32 +44,43 @@ export function Finder() {
   const [type, setType] = useState(saved?.type || 'Car');
   const [brand, setBrand] = useState(saved?.brand || '');
   const [model, setModel] = useState(saved?.model || '');
-  const [year, setYear] = useState(saved?.year || '');
+  const { index, failed } = useVehicleIndex();
 
-  const brands = Object.keys(VEHICLES[type]);
-  const models = brand ? VEHICLES[type][brand] || [] : [];
-  const ready = brand && model;
+  // a remembered or half-changed choice that has no products counts as not chosen
+  const brands = index ? listMakes(index, type) : [];
+  const make = brands.includes(brand) ? brand : '';
+  const models = make ? listModels(index, type, make) : [];
+  const picked = models.includes(model) ? model : '';
+  const count = index ? resolveVehicle(index, { type, make, model: picked }).ids.length : 0;
+  const name = picked || make || type.toLowerCase();
+  const noun = count === 1 ? 'accessory' : 'accessories';
+  // Car or Bike alone is a complete choice, so the button always works.
+  const label = make ? `Show ${count} ${name} ${noun}` : index ? `Show all ${count} ${name} ${noun}` : `Show all ${name} accessories`;
+  const popular = useMemo(() => (index ? popularVehicles(index) : []), [index]);
 
-  useEffect(() => {
-    if (brand && !VEHICLES[type][brand]) setBrand('');
-  }, [type, brand]);
+  // phones: the car goes in the clear space between the heading and the form
+  const [head, box] = useClearSpace('finder');
 
   const submit = (e) => {
     e.preventDefault();
-    if (!ready) return;
-    shop.setVehicle({ type, brand, model, year });
-    window.location.href = `/shop?q=${encodeURIComponent(model)}`;
+    shop.setVehicle({ type, brand: make, model: picked });
+    const query = new URLSearchParams({ vtype: type.toLowerCase() });
+    if (make) query.set('make', make);
+    if (picked) query.set('vmodel', picked);
+    window.location.href = `/shop?${query}`;
   };
 
   return (
-    <section id="finder" data-section className="sec sec--dark">
+    <section id="finder" data-section className="sec sec--dark sec--finder">
       <div className="sec__inner" data-side="left">
         <div className="copy copy--f">
-          <Tag>{c.tag}</Tag>
-          <h2 className="h2 reveal">{c.title}</h2>
-          <p className="lead reveal">{c.lead}</p>
+          <div ref={head}>
+            <Tag>{c.tag}</Tag>
+            <h2 className="h2 reveal">{c.title}</h2>
+            <p className="lead reveal">{c.lead}</p>
+          </div>
 
-          <form className="finder reveal" onSubmit={submit}>
+          <form ref={box} className="finder reveal" onSubmit={submit}>
             <div className="finder__tabs" role="tablist" aria-label="Vehicle type">
               {['Car', 'Bike'].map((t) => (
                 <button key={t} type="button" role="tab" aria-selected={type === t} className={type === t ? 'is-on' : ''}
@@ -78,35 +92,31 @@ export function Finder() {
             <div className="finder__grid">
               <label>
                 <span>Brand</span>
-                <select value={brand} onChange={(e) => { setBrand(e.target.value); setModel(''); }}>
-                  <option value="">Select brand</option>
+                <select value={make} onChange={(e) => { setBrand(e.target.value); setModel(''); }} disabled={!index}>
+                  <option value="">{index ? 'Select brand' : failed ? 'Unavailable' : 'Loading brands…'}</option>
                   {brands.map((b) => <option key={b}>{b}</option>)}
                 </select>
               </label>
               <label>
                 <span>Model</span>
-                <select value={model} onChange={(e) => setModel(e.target.value)} disabled={!brand}>
-                  <option value="">{brand ? 'Select model' : 'Model'}</option>
+                <select value={picked} onChange={(e) => setModel(e.target.value)} disabled={models.length === 0}>
+                  <option value="">{make ? 'All models' : 'Model'}</option>
                   {models.map((m) => <option key={m}>{m}</option>)}
                 </select>
               </label>
-              <label>
-                <span>Year</span>
-                <select value={year} onChange={(e) => setYear(e.target.value)} disabled={!model}>
-                  <option value="">Any year</option>
-                  {YEARS.map((y) => <option key={y}>{y}</option>)}
-                </select>
-              </label>
             </div>
-            <button type="submit" className="btn btn--solid btn--block" disabled={!ready}>
-              {ready ? `Show ${model} accessories` : 'Select your vehicle'} <Icon name="arrow" size={18} />
+            <button type="submit" className="btn btn--solid btn--block">
+              {label} <Icon name="arrow" size={18} />
             </button>
+            {failed && !index && (
+              <p role="status">The vehicle list could not be loaded. <a className="link" href="/shop">Browse the shop</a></p>
+            )}
           </form>
 
           <div className="chips reveal">
-            <span>Popular:</span>
-            {POPULAR.map((v) => (
-              <button key={v.model} type="button" onClick={() => { setType(v.type); setBrand(v.brand); setModel(v.model); }}>
+            {popular.length > 0 && <span>Popular:</span>}
+            {popular.map((v) => (
+              <button key={v.type + v.make + v.model} type="button" onClick={() => { setType(v.type); setBrand(v.make); setModel(v.model); }}>
                 {v.model}
               </button>
             ))}
@@ -128,7 +138,7 @@ export function Categories() {
           <h2 className="h2 reveal">{c.title}</h2>
           <p className="lead reveal">{c.lead}</p>
           <div className="hero__actions reveal">
-            <a className="btn btn--solid" href={safeHref(c.buttonHref)}>
+            <a className="btn btn--solid" href={safeHref(c.matsHref)}>
               {c.buttonLabel} <Icon name="arrow" size={18} />
             </a>
           </div>
@@ -257,22 +267,28 @@ export function Interior() {
 export function GpsBanner() {
   const c = useContent('gps');
   const prod = useProduct(c.product[0]);
+  // phones: the dash display goes in the clear space between the text and the price and buttons
+  const [head, foot] = useClearSpace('gps');
   return (
     <section id="gps" data-section className="sec sec--dark sec--gps">
       <div className="sec__inner" data-side="left">
         <div className="copy">
-          <h2 className="h2 h2--xl reveal">{c.title}</h2>
-          <p className="lead reveal">{c.lead}</p>
-          {prod && (
-            <div className="gps__price">
-              <strong>{inr(prod.price)}</strong>
+          <div ref={head}>
+            <h2 className="h2 h2--xl reveal">{c.title}</h2>
+            <p className="lead reveal">{c.lead}</p>
+          </div>
+          <div ref={foot} className="gps__foot">
+            {prod && (
+              <div className="gps__price">
+                <strong>{inr(prod.price)}</strong>
+              </div>
+            )}
+            <div className="hero__actions reveal">
+              <a className="btn btn--solid" href={prod ? productUrl(prod) : '/shop?q=player'}>
+                {c.buttonLabel} <Icon name="arrow" size={18} />
+              </a>
+              <a className="btn btn--ghost" href={safeHref(c.secondaryHref)}>{c.secondaryLabel}</a>
             </div>
-          )}
-          <div className="hero__actions reveal">
-            <a className="btn btn--solid" href={prod ? productUrl(prod) : '/shop?q=player'}>
-              {c.buttonLabel} <Icon name="arrow" size={18} />
-            </a>
-            <a className="btn btn--ghost" href={safeHref(c.secondaryHref)}>{c.secondaryLabel}</a>
           </div>
         </div>
       </div>

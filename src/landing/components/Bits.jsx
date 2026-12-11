@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { inr, off, productUrl } from '../data/live.js';
+import { LOGO } from '../config.js';
 
 export const Icon = ({ name, size = 26 }) => {
   const p = { width: size, height: size, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true };
@@ -25,6 +26,15 @@ export const Icon = ({ name, size = 26 }) => {
   };
   return <svg {...p}>{paths[name]}</svg>;
 };
+
+// Both colours are always in the page, so switching never waits for a download. styles.css shows the
+// one that suits the nav's data-theme.
+export const Logo = ({ label }) => (
+  <span className="logo">
+    <img className="logo__white" src={LOGO.white} width="720" height="290" alt={label} />
+    <img className="logo__blue" src={LOGO.blue} width="720" height="290" alt="" />
+  </span>
+);
 
 export const Stars = ({ value, size = 14 }) => (
   <span className="stars" aria-label={`${value} out of 5`}>

@@ -1,5 +1,7 @@
 // Central tuning file for the 3D scroll choreography.
 export const BRAND = 'Delite';
+// White for dark backgrounds, blue for light ones. Both are cropped to the same box so they cross-fade in place.
+export const LOGO = { white: '/images/brand/delite-logo-white.png', blue: '/images/brand/delite-logo-blue.png' };
 export const CAR_LENGTH = 4.6; // every model is normalised to this length (world units)
 
 const q = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
@@ -52,15 +54,14 @@ export const SCREEN = {
   brightness: 0.95,
 };
 
-// Number plates, front and rear, lettered with the brand name (see three/plates.js).
+// Number plates, front and rear, carrying the Delite logo (see three/plates.js).
 // All numbers are in the exported mesh's own coordinates (metres; +Y = towards the front of the car,
 // -Z = up), the same space as SCREEN above. `at` is a point on the surface the plate is mounted on,
 // `normal` is the direction the plate faces. The front plate sits exactly on the flat panel of the bumper
 // (0.517 x 0.091 m, read from the mesh). The tailgate only has a plate-shaped recess, no plate, so the
 // rear one is mounted in that recess, same size and finish as the front.
 export const PLATE = {
-  text: BRAND, // what is written on the plates
-  caps: true, // spaced capitals, exactly like the logo in the top-left corner
+  logo: LOGO.white, // drawn centred on the dark plate
   hosts: ['model_2001', 'ghost_body'], // glTF node that carries the body: landing model / separate-parts model
   width: 0.514,
   height: 0.088,

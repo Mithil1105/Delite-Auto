@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { store } from './store.js';
 import { HIDE_AFTER_VH } from './config.js';
 
@@ -58,7 +58,6 @@ export function useScrollProgress() {
 // Fade/slide elements in once as they enter the viewport.
 export function useReveal() {
   useEffect(() => {
-    const els = document.querySelectorAll('.reveal');
     const io = new IntersectionObserver(
       (entries) =>
         entries.forEach((e) => {
@@ -69,7 +68,46 @@ export function useReveal() {
         }),
       { threshold: 0.15 }
     );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    // Also watch text that is created later (a section rebuilt by a live update, say): unwatched, it
+    // would keep its starting opacity of 0 and never be seen. Observing an element twice is harmless.
+    const watch = () => document.querySelectorAll('.reveal:not(.is-in)').forEach((el) => io.observe(el));
+    watch();
+    const added = new MutationObserver(watch);
+    added.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      io.disconnect();
+      added.disconnect();
+    };
   }, []);
+}
+
+// Phones: some sections show their 3D subject between a top and a bottom block of content. This measures
+// that space (as fractions of the screen) for the camera (store.clear[name]) and for the CSS
+// (--<name>-top / --<name>-bottom). Returns the refs for the two blocks.
+export function useClearSpace(name) {
+  const head = useRef(null);
+  const foot = useRef(null);
+  useEffect(() => {
+    const phone = window.matchMedia('(max-width: 900px)');
+    const place = () => {
+      if (!phone.matches) return;
+      const section = head.current.closest('section').getBoundingClientRect();
+      const top = (head.current.getBoundingClientRect().bottom - section.top) / window.innerHeight;
+      const bottom = (foot.current.getBoundingClientRect().top - section.top) / window.innerHeight;
+      store.clear[name] = { y: 0.5 - (top + bottom) / 2, height: Math.max(0.15, bottom - top) };
+      const css = document.documentElement.style;
+      css.setProperty(`--${name}-top`, `${(top * 100).toFixed(1)}%`);
+      css.setProperty(`--${name}-bottom`, `${(bottom * 100).toFixed(1)}%`);
+      store.invalidate();
+    };
+    const sizes = new ResizeObserver(place);
+    sizes.observe(head.current);
+    sizes.observe(foot.current);
+    window.addEventListener('resize', place);
+    return () => {
+      sizes.disconnect();
+      window.removeEventListener('resize', place);
+    };
+  }, [name]);
+  return [head, foot];
 }

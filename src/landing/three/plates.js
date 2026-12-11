@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { PLATE } from '../config.js';
 import { store } from '../store.js';
 
-// Writes the brand name on the car's number plates, front and rear.
+// Puts the Delite logo on the car's number plates, front and rear.
 //
 // The plate is not a separate object in the exported model (it is part of the joined body mesh, with no
 // UVs and no textures), so, exactly like the dashboard screen in screen.js, we mount one thin plate on the
@@ -12,10 +12,8 @@ import { store } from '../store.js';
 
 const TEX_W = 2048;
 const FACE = '#0b0b0d'; // plate colour: the same near-black as the car's own plate panel
-const INK = '#ece8df'; // warm white lettering
-const FONT = '"Cormorant Garamond", "Cormorant", Georgia, "Times New Roman", serif'; // the logo's font (index.html loads it)
 
-function drawPlate(ctx, w, h, label) {
+function drawPlate(ctx, w, h, logo) {
   ctx.fillStyle = FACE;
   ctx.fillRect(0, 0, w, h);
 
@@ -29,45 +27,34 @@ function drawPlate(ctx, w, h, label) {
   else ctx.rect(inset, inset, w - inset * 2, h - inset * 2); // older browsers: square corners
   ctx.stroke();
 
-  // lettering: spaced capitals, centred optically on the cap height. Tracking is drawn letter by letter
-  // (ctx.letterSpacing is not available in every browser).
-  let size = h * 0.56;
-  const chars = [...(PLATE.caps ? label.toUpperCase() : label)];
-  const measure = () => {
-    ctx.font = `600 ${size}px ${FONT}`;
-    const track = size * (PLATE.caps ? 0.3 : 0.08);
-    const widths = chars.map((c) => ctx.measureText(c).width);
-    return { track, widths, total: widths.reduce((a, b) => a + b, 0) + track * (chars.length - 1) };
-  };
-  let m = measure();
-  const maxW = w - inset * 2 - h * 0.5;
-  if (m.total > maxW) {
-    size *= maxW / m.total;
-    m = measure();
-  }
-  const cap = ctx.measureText('H').actualBoundingBoxAscent || size * 0.63;
-  ctx.fillStyle = INK;
-  ctx.textBaseline = 'alphabetic';
-  ctx.textAlign = 'left';
-  let x = (w - m.total) / 2;
-  const y = h / 2 + cap / 2;
-  chars.forEach((c, i) => {
-    ctx.fillText(c, x, y);
-    x += m.widths[i] + m.track;
+  // the logo, centred and as large as fits inside the border without distorting it
+  if (!logo) return;
+  const scale = Math.min((w - inset * 2 - h * 0.5) / logo.naturalWidth, (h * 0.76) / logo.naturalHeight);
+  const lw = logo.naturalWidth * scale;
+  const lh = logo.naturalHeight * scale;
+  ctx.drawImage(logo, (w - lw) / 2, (h - lh) / 2, lw, lh);
+}
+
+// Resolves to null if the file cannot be loaded, which leaves a blank plate.
+function loadLogo() {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => {
+      console.warn('[plates] could not load', PLATE.logo);
+      resolve(null);
+    };
+    img.src = PLATE.logo;
   });
 }
 
 async function buildTexture() {
-  try {
-    await document.fonts.load(`600 100px ${FONT}`); // make sure the logo font is ready before drawing
-  } catch {
-    /* falls back to a serif system font */
-  }
+  const logo = await loadLogo();
   const h = Math.round((TEX_W * PLATE.height) / PLATE.width);
   const c = document.createElement('canvas');
   c.width = TEX_W;
   c.height = h;
-  drawPlate(c.getContext('2d'), TEX_W, h, PLATE.text);
+  drawPlate(c.getContext('2d'), TEX_W, h, logo);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 16;
@@ -102,7 +89,7 @@ export function addPlates(root) {
 
   const side = new THREE.MeshStandardMaterial({ color: FACE, roughness: 0.5, metalness: 0 });
   const face = new THREE.MeshStandardMaterial({ color: FACE, roughness: 0.4, metalness: 0, envMapIntensity: 0.8 });
-  // BoxGeometry face order: +x, -x, +y, -y, +z (the front of the plate, gets the lettering), -z
+  // BoxGeometry face order: +x, -x, +y, -y, +z (the front of the plate, gets the logo), -z
   const materials = [side, side, side, side, face, side];
   const geo = new THREE.BoxGeometry(PLATE.width, PLATE.height, PLATE.depth);
 

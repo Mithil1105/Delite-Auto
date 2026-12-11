@@ -249,6 +249,12 @@ export const en = {
     catalogUnavailableTitle: "Catalog temporarily unavailable",
     catalogUnavailableDesc: "We couldn't load the product catalog right now. Please try again in a moment.",
     retry: "Retry",
+    vehicleTitle: "Accessories for {{vehicle}}",
+    vehicleMakeFallback: "Nothing is listed for the {{model}} yet, so here is everything for {{make}}.",
+    vehicleNoneFallback: "Nothing is listed for {{make}} yet, so here are all {{vehicle}} accessories.",
+    vehicleTypeTitle: "{{vehicle}} accessories",
+    changeVehicle: "Change vehicle",
+    carMats: "Car mats",
   },
   product: {
     addToCart: "Add to Cart",

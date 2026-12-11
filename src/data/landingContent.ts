@@ -46,7 +46,7 @@ export const LANDING_GROUPS: LandingGroup[] = [
     key: "nav",
     title: "Navigation bar",
     fields: [
-      text("brand", "Brand name (logo text)", "Delite"),
+      text("brand", "Brand name (read out for the logo)", "Delite"),
       {
         key: "links",
         label: "Links",
@@ -94,7 +94,8 @@ export const LANDING_GROUPS: LandingGroup[] = [
       text("title", "Heading", "Carpets are our speciality."),
       area("lead", "Text", "Custom-fit for your exact car. Soft underfoot, easy to clean, and picked with help from our carpet experts."),
       text("buttonLabel", "Button", "Shop carpets"),
-      link("buttonHref", "Button link", "/shop?q=mats"),
+      // "matsHref", not "buttonHref": the earlier saved link (a plain search for "mats") must not come back
+      link("matsHref", "Button link", "/shop?collection=car-mats"),
     ],
   },
   {
@@ -130,14 +131,24 @@ export const LANDING_GROUPS: LandingGroup[] = [
     title: "6 · Trending products",
     fields: [
       text("tag", "Small label", "Trending now"),
-      text("title", "Heading", "Trending accessories."),
-      { key: "products", label: "Products in the Trending tab", kind: "products", max: 8, default: [], help: "Leave empty to use Merchandising → Trending (or Odoo's trending category)." },
+      // "heading", not "title": the earlier saved title "Trending accessories." must not come back
+      text("heading", "Heading", "Trending products", "The products are chosen under Merchandising → Trending."),
       text("buttonLabel", "Button under the grid", "View all accessories"),
     ],
   },
   {
+    key: "cars",
+    title: "7 · Shop by your car",
+    fields: [
+      show("Show this section"),
+      text("tag", "Small label", "Shop by car"),
+      text("title", "Heading", "Shop by your car.", "The car models and their photos are fixed in the website code."),
+      text("buttonLabel", "Button", "View all cars"),
+    ],
+  },
+  {
     key: "stats",
-    title: "7 · Numbers",
+    title: "8 · Numbers",
     fields: [
       show("Show this section"),
       text("tag", "Small label", "Trusted nationwide"),
@@ -162,7 +173,7 @@ export const LANDING_GROUPS: LandingGroup[] = [
   },
   {
     key: "reviews",
-    title: "8 · Testimonials",
+    title: "9 · Testimonials",
     fields: [
       show("Show this section"),
       text("tag", "Small label", "Testimonials"),
@@ -192,7 +203,7 @@ export const LANDING_GROUPS: LandingGroup[] = [
   },
   {
     key: "services",
-    title: "9 · Services",
+    title: "10 · Services",
     fields: [
       show("Show this section"),
       text("tag", "Small label", "Services"),
@@ -216,7 +227,7 @@ export const LANDING_GROUPS: LandingGroup[] = [
   },
   {
     key: "brands",
-    title: "10 · Brand strip",
+    title: "11 · Brand strip",
     fields: [
       show("Show this section"),
       text("tag", "Small label", "Shop by brand"),
@@ -226,7 +237,7 @@ export const LANDING_GROUPS: LandingGroup[] = [
   },
   {
     key: "footer",
-    title: "11 · Footer",
+    title: "12 · Footer",
     fields: [
       text("ctaTitle", "Help banner heading", "Not sure what fits your vehicle?"),
       text("ctaText", "Help banner text", "Talk to an accessories expert."),

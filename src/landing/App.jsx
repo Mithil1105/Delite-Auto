@@ -1,6 +1,6 @@
 import './styles.css';
 import './shop.css';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Scene3D from './three/Scene3D.jsx';
 import Sections from './Sections.jsx';
 import { ContentProvider } from './content.jsx';
@@ -20,6 +20,12 @@ function Landing() {
   const [model, setModel] = useState({ status: 'loading', progress: 0 });
   useScrollProgress();
   useReveal();
+
+  // A link from another page (/#finder) arrives before the sections exist, so the browser cannot jump itself.
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (id) document.getElementById(id)?.scrollIntoView({ behavior: 'instant' });
+  }, []);
 
   return (
     <>

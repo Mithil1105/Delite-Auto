@@ -253,6 +253,12 @@ export const gu: Translations = {
     catalogUnavailableTitle: "કેટલોગ હાલમાં ઉપલબ્ધ નથી",
     catalogUnavailableDesc: "અમે અત્યારે પ્રોડક્ટ કેટલોગ લોડ કરી શક્યા નથી. કૃપા કરી થોડી વાર પછી ફરી પ્રયાસ કરો.",
     retry: "ફરી પ્રયાસ કરો",
+    vehicleTitle: "{{vehicle}} માટે એક્સેસરીઝ",
+    vehicleMakeFallback: "{{model}} માટે હજુ કંઈ ઉપલબ્ધ નથી, તેથી {{make}} ના બધા ઉત્પાદનો બતાવ્યા છે.",
+    vehicleNoneFallback: "{{make}} માટે હજુ કંઈ ઉપલબ્ધ નથી, તેથી {{vehicle}} ની બધી એક્સેસરીઝ બતાવી છે.",
+    vehicleTypeTitle: "{{vehicle}} એક્સેસરીઝ",
+    changeVehicle: "વાહન બદલો",
+    carMats: "કાર મેટ",
   },
   product: {
     addToCart: "કાર્ટમાં ઉમેરો",

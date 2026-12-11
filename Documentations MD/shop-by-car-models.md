@@ -6,16 +6,20 @@
 |----------------|------------------------------------------|
 | Feature name   | "Shop by Your Car" home section, `/cars` index and `/cars/:slug` accessory pages |
 | File           | `Documentations MD/shop-by-car-models.md` |
-| Branch         | main                                     |
+| Branch         | main; landing-page section on `preet/features/3d` |
 | Owner          | Claude                                   |
-| Status         | Done — verified in headless Chromium (desktop + mobile) against the live catalog; not committed/deployed |
+| Status         | Pages are on `main` and `preet/features/3d`; landing-page section pushed to `preet/features/3d`, not deployed |
 | Created        | 2026-10-21                               |
-| Last updated   | 2026-10-21                               |
+| Last updated   | 2026-12-11                               |
 
 ## Summary
 
 A homepage section with 12 car-model tiles (cut-out car images) and a "View All" link. Each tile
 opens a page listing the accessories for that car from every brand, with brand filter chips.
+
+**On `preet/features/3d` (2026-12-11):** the 3D landing replaced the old home page at `/`, so the
+section was only visible on `/store`. The landing now has its own "Shop by your car" section, directly
+after Trending products.
 
 ## Why
 
@@ -62,6 +66,16 @@ Not in scope / deliberate limits:
   mirrored (Swift, Brezza, XUV 3XO); readable number plates were blurred (Thar, Baleno, XUV 3XO,
   Fronx, Swift, Brezza; Nexon's was already blurred in the source).
 
+### Landing-page section (`preet/features/3d`)
+
+- File: `src/landing/sections/Shop.jsx` — `CarsByModel` (section id `cars`): the 12 tiles from
+  `carModels`, each a plain link to `/cars/:slug`, and a "View all cars" button to `/cars`. The landing
+  uses its own CSS, so it does not reuse `CarModelGrid.tsx`.
+- Files: `src/landing/Sections.jsx`, `src/landing/Chrome.jsx` (section order and side dot),
+  `src/landing/shop.css` (`.cargrid`, `.ctile`; 6/4/3/2 columns).
+- File: `src/data/landingContent.ts` — group `cars`: Admin → Website → Landing Page can hide the
+  section and edit its label, heading and button. The cars and photos stay in code.
+
 ## Interfaces / data
 
 Routes: `/cars`, `/cars/:slug`. To add a car: drop `public/images/cars/<slug>.webp`, add an entry to
@@ -81,11 +95,18 @@ no attributions are needed now; the optional `credit` field and the /cars "Photo
   Baleno 2, Fronx 1, Amaze 3. Mobile (390px) screenshots checked for home section and Creta page.
 - No automated spec added.
 
+- 2026-12-11, landing section, local dev server against live data (Playwright, 1440px and 390px): 12
+  tiles, no broken images, no sideways scroll, Creta tile opens `/cars/hyundai-creta`, no page errors.
+  Products per car page: Creta 7, Innova Hycross 8, Swift 6, Ertiga 4, Thar 4, XUV 3XO 3, Seltos 4,
+  Nexon 4, Brezza 3, Baleno 2, Fronx 1, Amaze 4. `tsc -b` clean.
+
 ## Known issues / follow-ups
 
 - Real fitment: if Odoo products get "Model" attribute values, switch `CarModelPage` to the
   `fitment` filter and drop name matching.
-- Section is not editable from the admin; images are static files.
+- The `/store` section is not editable from the admin (the landing one is, except the cars); images are static files.
+- The 12 cars are a fixed list. The landing finder, by contrast, lists vehicles from the catalog
+  (vehicle-finder.md) and matches product names with its own rules, so counts can differ between the two.
 - Some cut-outs are imperfect at full size (Amaze rear is cropped in the source photo; Fronx has a
   small edge artefact). Replace with proper renders when available (same filename).
 
@@ -96,3 +117,6 @@ no attributions are needed now; the optional `credit` field and the /cars "Photo
 | 2026-10-21 | Claude | Initial version                          |
 | 2026-10-22 | Claude | Replaced 11 car images with client-supplied pictures (background removed); Creta kept; Wikimedia credits removed. |
 | 2026-10-21 | Claude | Desktop grid changed from 6 to 4 tiles per row at the user's request (lg:grid-cols-4) |
+| 2026-12-11 | Claude | Added the section to the 3D landing page (after Trending products), editable under Admin → Website → Landing Page. |
+| 2026-12-11 | Claude | Car tiles no longer have a border (landing section, `/cars`, `/store`). |
+| 2026-12-11 | Claude | Committed and pushed to `preet/features/3d`. Website not deployed. |
