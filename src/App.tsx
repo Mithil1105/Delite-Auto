@@ -6,6 +6,7 @@ import { AuthProvider } from "./context/AuthContext";
 import { LanguageProvider } from "./i18n/LanguageContext";
 import { RouteTracker } from "./lib/analytics/RouteTracker";
 import { RequireAuth } from "./components/RequireAuth";
+import { HardRedirect } from "./components/HardRedirect";
 import Home from "./pages/Home";
 import Shop from "./pages/Shop";
 import ProductDetail from "./pages/ProductDetail";
@@ -61,6 +62,7 @@ const TrustStripEditor = lazy(() => import("./admin/pages/website/TrustStrip"));
 const BlogList = lazy(() => import("./admin/pages/website/BlogList"));
 const BlogEditor = lazy(() => import("./admin/pages/website/BlogEditor"));
 const PromotionsEditor = lazy(() => import("./admin/pages/website/Promotions"));
+const LandingPageAdmin = lazy(() => import("./admin/pages/website/LandingPage"));
 const DealsAdmin = lazy(() => import("./admin/pages/website/Deals"));
 const NavigationEditor = lazy(() => import("./admin/pages/website/Navigation"));
 const FooterEditor = lazy(() => import("./admin/pages/website/Footer"));
@@ -128,6 +130,7 @@ export default function App() {
                 >
                   <Route index element={<RoleRoute path="/admin"><Overview /></RoleRoute>} />
 
+                  <Route path="website/landing" element={<RoleRoute path="/admin/website/landing"><LandingPageAdmin /></RoleRoute>} />
                   <Route path="website/homepage" element={<RoleRoute path="/admin/website/homepage"><Homepage /></RoleRoute>} />
                   <Route path="website/homepage/:sectionKey" element={<RoleRoute path="/admin/website/homepage"><HomeSectionEditor /></RoleRoute>} />
                   <Route path="website/hero" element={<RoleRoute path="/admin/website/hero"><HeroEditor /></RoleRoute>} />
@@ -200,7 +203,10 @@ export default function App() {
                 </Route>
 
                 <Route element={<Layout />}>
-                  <Route index element={<Home />} />
+                  {/* "/" is the 3D landing (separate page load, see main.tsx); the store's own home lives at /store. */}
+                  <Route index element={<HardRedirect />} />
+                  <Route path="store" element={<Home />} />
+                  <Route path="product" element={<HardRedirect />} />
                   <Route path="shop" element={<Shop />} />
                   <Route path="product/:slug" element={<ProductDetail />} />
                   <Route path="about" element={<About />} />

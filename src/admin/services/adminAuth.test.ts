@@ -5,6 +5,7 @@ import type { AdminRole } from "../../context/AuthContext";
 /** Every admin page URL that existed before the navigation was simplified (and still works), with the roles that could open it. */
 const PAGE_ROLES: Record<string, AdminRole[]> = {
   "/admin": ["owner", "admin", "content", "merchandising", "support", "analytics", "dealer_manager"],
+  "/admin/website/landing": ["owner", "admin", "content"],
   "/admin/website/homepage": ["owner", "admin", "content"],
   "/admin/website/hero": ["owner", "admin", "content"],
   "/admin/website/announcement": ["owner", "admin", "content"],

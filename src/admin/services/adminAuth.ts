@@ -74,6 +74,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     label: "Website",
     items: [
       tabbed("Homepage", Home, [
+        { label: "Landing page", path: "/admin/website/landing", roles: OWNER_ADMIN_CONTENT },
         { label: "Sections", path: "/admin/website/homepage", roles: OWNER_ADMIN_CONTENT },
         { label: "Hero banner", path: "/admin/website/hero", roles: OWNER_ADMIN_CONTENT },
         { label: "Promo banners", path: "/admin/website/promotions", roles: OWNER_ADMIN_CONTENT },

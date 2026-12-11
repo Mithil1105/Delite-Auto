@@ -39,3 +39,7 @@ supabase/.temp/
 
 # Claude Code's own local tooling state (launch config, agent worktrees) — not app code.
 .claude/
+
+# 3D models (~60 MB) live in the Supabase Storage bucket "models"; these local copies exist only to upload them
+# with `npm run models:upload` — see Documentations MD/landing-3d-home.md.
+supabase/models/*.glb

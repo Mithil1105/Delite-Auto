@@ -14,9 +14,11 @@
     "test:unit": "vitest run",
     "typecheck:server": "tsc --noEmit -p tsconfig.server.json",
     "dealer:odoo-proof": "node --env-file=.env.local node_modules/vite-node/vite-node.mjs scripts/dealer-odoo-proof.ts --",
+    "models:upload": "node scripts/upload-models.mjs",
     "odoo:health:local": "node --env-file=.env.local node_modules/vite-node/vite-node.mjs scripts/odoo-health-local.ts"
   },
   "dependencies": {
+    "@react-three/fiber": "^9.8.2",
     "@supabase/supabase-js": "^2.116.0",
     "clsx": "^2.1.1",
     "framer-motion": "^13.1.1",
@@ -25,7 +27,9 @@
     "react-dom": "^19.2.8",
     "react-is": "^19.3.0",
     "react-router-dom": "^7.18.3",
-    "recharts": "^3.10.1"
+    "recharts": "^3.10.1",
+    "three": "^0.170.0",
+    "three-mesh-bvh": "^0.9.18"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
