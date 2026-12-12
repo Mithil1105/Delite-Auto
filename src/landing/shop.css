@@ -22,6 +22,9 @@
   display: block;
   min-height: 0;
   padding: var(--pad-y) 0;
+  /* the shop sections sit above the fixed 3D scene (z-index 1), never under it: whatever the scene still holds,
+     it can not show over their backgrounds */
+  z-index: 2;
 }
 .sec--shop.sec--light {
   background: var(--light);
@@ -54,6 +57,39 @@
   display: flex;
   justify-content: center;
   margin-top: 40px;
+}
+/* phones and upright tablets: the label row of a section header holds the label on the left and a plain "View all"
+   link on the right (no border, no background). The row stays as tall as the label: the link's tap area is padding
+   cancelled by a negative margin, so the heading below does not move. */
+.vlink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-block: -8px;
+  padding: 8px 0 8px 12px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.vlink svg {
+  flex: none;
+}
+.vlink:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* (only with the link, class set in Shop.jsx: otherwise the row stays the plain block it was before the link existed) */
+.shead--more .shead__main {
+  flex: 1 1 100%; /* the label row spans the whole header so the link lands at the right edge of the page margin */
+}
+.shead--more .shead__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 20px; /* the label row's old height, so the heading does not move */
 }
 
 /* ---------- filter tabs ---------- */
@@ -163,6 +199,247 @@
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 20px;
+}
+
+/* phones: Trending is one swipe row of smaller cards. No scrollbar; a dot per product shows where you are */
+.pswipe {
+  position: relative; /* the dots' maths reads each card's offsetLeft from here */
+  display: flex;
+  gap: 12px;
+  /* run edge to edge, but start and stop in line with the page text */
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 4px var(--gutter) 6px;
+  scroll-padding-inline: var(--gutter);
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.pswipe::-webkit-scrollbar {
+  display: none;
+}
+.pswipe:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+.pswipe > .pcard,
+.pswipe > .pskel {
+  flex: 0 0 clamp(150px, 56vw, 220px);
+  scroll-snap-align: start;
+}
+.pswipe > :last-child {
+  scroll-snap-align: end;
+}
+/* a fixed picture box, whatever the photo's own proportions (tall photos must not stretch the row) */
+.pswipe .pcard__media {
+  aspect-ratio: 5 / 4;
+  padding: 0;
+  overflow: hidden;
+}
+.pswipe .pa-img {
+  position: absolute;
+  inset: 10px;
+  width: calc(100% - 20px);
+  height: calc(100% - 20px);
+}
+.pswipe .pcard__badge {
+  top: 8px;
+  left: 8px;
+  height: 20px;
+  padding: 0 7px;
+  font-size: 0.66rem;
+}
+.pswipe .pcard__body {
+  gap: 4px;
+  padding: 12px;
+}
+.pswipe .pcard__cat {
+  font-size: 0.64rem;
+  letter-spacing: 0.08em;
+}
+.pswipe .pcard__name {
+  min-height: 0;
+  font-size: 0.85rem;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.pswipe .pcard__buy {
+  gap: 8px;
+  padding-top: 6px;
+}
+.pswipe .pcard__price strong {
+  font-size: 1rem;
+}
+.pswipe .pcard__price s {
+  font-size: 0.72rem;
+}
+.pswipe .pcard__add {
+  height: 34px;
+  padding: 0 10px;
+  gap: 4px;
+  font-size: 0.78rem;
+}
+.pswipe .pcard__add svg {
+  width: 15px;
+  height: 15px;
+}
+/* Shop by your car: small model tiles, about two and a half on screen so the next one always peeks in.
+   (Narrow enough that the last tiles still stop at distinct places, so every dot can be reached.) */
+.pswipe--cars {
+  gap: 10px;
+}
+.pswipe > .ctile {
+  flex: 0 0 clamp(96px, calc((100vw - 2 * var(--gutter) - 12px) / 2.5), 150px);
+  scroll-snap-align: start;
+  padding: 10px 8px 12px;
+}
+.pswipe > .ctile:last-child {
+  scroll-snap-align: end;
+}
+.pswipe--cars .ctile img {
+  margin-bottom: 4px;
+}
+.pswipe--cars .ctile small {
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+}
+.pswipe--cars .ctile strong {
+  font-size: 0.85rem;
+}
+.pdots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-top: 2px;
+}
+.pdots button {
+  /* small, close dots: 14px apart, 24px tall to tap; narrowed only when many dots would not fit the screen
+     (--n = number of dots) */
+  width: min(14px, calc((100vw - 2 * var(--gutter) - 14px) / var(--n, 8)));
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+.pdots button::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: rgba(11, 11, 12, 0.26);
+  transition: width 0.25s var(--ease), background-color 0.25s;
+}
+.pdots button.is-on::before {
+  width: 12px;
+  background: var(--ink);
+}
+.pdots button:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -3px;
+  border-radius: 6px;
+}
+/* Upright tablets (561px and up, the swipe rows only exist on phones and upright tablets): the phone layout
+   one step bigger. About three cards (3.5 car tiles) are in view, the next one always peeking in. */
+@media (min-width: 561px) {
+  .shead--more .shead__top {
+    min-height: 24px;
+  }
+  .vlink {
+    gap: 6px;
+    margin-block: -10px;
+    padding: 10px 0 10px 16px;
+    font-size: 0.9375rem;
+  }
+  .vlink svg {
+    width: 16px;
+    height: 16px;
+  }
+  .pswipe {
+    gap: 16px;
+    padding-bottom: 8px;
+  }
+  .pswipe > .pcard,
+  .pswipe > .pskel {
+    flex-basis: clamp(214px, 30vw, 272px);
+  }
+  .pswipe .pa-img {
+    inset: 14px;
+    width: calc(100% - 28px);
+    height: calc(100% - 28px);
+  }
+  .pswipe .pcard__badge {
+    top: 10px;
+    left: 10px;
+    height: 22px;
+    padding: 0 9px;
+    font-size: 0.7rem;
+  }
+  .pswipe .pcard__body {
+    gap: 5px;
+    padding: 14px 14px 16px;
+  }
+  .pswipe .pcard__cat {
+    font-size: 0.7rem;
+  }
+  .pswipe .pcard__name {
+    font-size: 0.95rem;
+  }
+  .pswipe .pcard__buy {
+    padding-top: 8px;
+  }
+  .pswipe .pcard__price strong {
+    font-size: 1.125rem;
+  }
+  .pswipe .pcard__price s {
+    font-size: 0.8rem;
+  }
+  .pswipe .pcard__add {
+    height: 38px;
+    padding: 0 13px;
+    font-size: 0.85rem;
+  }
+  .pswipe .pcard__add svg {
+    width: 16px;
+    height: 16px;
+  }
+  .pswipe--cars {
+    gap: 14px;
+  }
+  .pswipe > .ctile {
+    flex-basis: clamp(150px, calc((100vw - 2 * var(--gutter) - 14px) / 3.5), 192px);
+    padding: 12px 10px 14px;
+  }
+  .pswipe--cars .ctile img {
+    margin-bottom: 6px;
+  }
+  .pswipe--cars .ctile small {
+    font-size: 0.68rem;
+  }
+  .pswipe--cars .ctile strong {
+    font-size: 0.95rem;
+  }
+  .pdots {
+    margin-top: 4px;
+  }
+  .pdots button {
+    width: min(16px, calc((100vw - 2 * var(--gutter) - 16px) / var(--n, 8)));
+    height: 28px;
+  }
+  .pdots button::before {
+    width: 6px;
+    height: 6px;
+  }
+  .pdots button.is-on::before {
+    width: 14px;
+  }
 }
 .pcard {
   display: flex;
@@ -311,7 +588,7 @@
   transition: background-color 0.2s;
 }
 .pcard__add:hover {
-  background: var(--accent);
+  background: var(--btn);
 }
 
 /* ---------- success in numbers (exactly three) ---------- */
@@ -586,7 +863,7 @@
   margin-bottom: 72px;
   padding: clamp(28px, 4vw, 48px);
   border-radius: var(--r-lg);
-  background: var(--accent);
+  background: var(--btn);
 }
 .foot2__cta h2 {
   font-family: var(--font-display);
@@ -690,7 +967,7 @@
 .news button {
   width: 52px;
   border: 0;
-  background: var(--accent);
+  background: var(--btn);
   color: var(--white);
   cursor: pointer;
 }
@@ -779,7 +1056,8 @@
     animation: none;
   }
   .pcard,
-  .pa-svg {
+  .pa-svg,
+  .pdots button::before {
     transition: none;
   }
 }

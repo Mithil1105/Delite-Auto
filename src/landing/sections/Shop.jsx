@@ -8,8 +8,15 @@ import { useTrendingIds } from '../../hooks/useTrendingIds';
 import { carModels } from '../../data/carModels';
 import { Icon, Stars, ProductCard, CountUp } from '../components/Bits.jsx';
 import { LOGO } from '../config.js';
+import { SWIPE_QUERY } from '../interaction.js';
 
 const Tag = ({ children }) => <span className="tag reveal">{children}</span>;
+
+// Phones: "View all …" is a plain text link at the top right of its section, above the cards
+// (the label row of the section header). Wider screens keep their bordered button.
+const MoreLink = ({ href, label }) => (
+  <a className="vlink reveal" href={href}>{label} <Icon name="arrow" size={14} /></a>
+);
 
 /* 6 · TRENDING — the car has slid away, full-width product grid ------------- */
 // Real store categories (Odoo ids). With nothing set in Merchandising, "Trending" is Odoo's trending category.
@@ -36,10 +43,131 @@ function useColumns() {
   return cols;
 }
 
+// true on phones and on tablets held upright: the shop rows become swipe rows (see SWIPE_QUERY)
+function useSwipe() {
+  const [on, setOn] = useState(() => window.matchMedia(SWIPE_QUERY).matches);
+  useEffect(() => {
+    const q = window.matchMedia(SWIPE_QUERY);
+    const change = () => setOn(q.matches);
+    q.addEventListener('change', change); // also fires when the tablet is turned
+    change();
+    return () => q.removeEventListener('change', change);
+  }, []);
+  return on;
+}
+
+// Phones and upright tablets: items sit in one swipe row (no scrollbar) with a dot for each place the row can rest.
+// `count` is the number of real items; anything else inside (loading placeholders) gets no dot.
+// A dot is one stop: an item's left edge at the page margin. The last items may not be able to reach the
+// margin (the row ends first), so those share the final stop and the dots never promise a place that is
+// out of reach. With big cards that is one stop per item.
+function SwipeRow({ count, label, noun, className = '', children }) {
+  const track = useRef(null);
+  const found = useRef([]); // [{ left, tile }] as last measured
+  const [stops, setStops] = useState(null);
+  const [at, setAt] = useState(0);
+
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return undefined;
+    let raf = 0;
+    let moved = 0;
+    const nearest = () => {
+      let best = 0;
+      let gap = Infinity;
+      found.current.forEach((s, i) => {
+        const d = Math.abs(s.left - el.scrollLeft);
+        if (d < gap) {
+          gap = d;
+          best = i;
+        }
+      });
+      return best;
+    };
+    const measure = () => {
+      moved = 0;
+      const kids = [...el.children].slice(0, count);
+      if (!kids.length) return;
+      const base = kids[0].offsetLeft;
+      const max = el.scrollWidth - el.clientWidth;
+      const next = [];
+      for (let i = 0; i < kids.length; i += 1) {
+        const left = kids[i].offsetLeft - base;
+        if (left >= max - 24) break; // too close to the end to be a place of its own
+        next.push({ left, tile: i });
+      }
+      next.push({ left: max, tile: kids.length - 1 });
+      found.current = next;
+      setStops((old) => (old && old.length === next.length && old.every((o, i) => o.tile === next[i].tile) ? old : next));
+      setAt(nearest());
+    };
+    const onScroll = () => {
+      if (!moved) moved = requestAnimationFrame(() => {
+        moved = 0;
+        setAt(nearest());
+      });
+    };
+    raf = requestAnimationFrame(measure);
+    const watch = new ResizeObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measure);
+    });
+    watch.observe(el);
+    el.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      watch.disconnect();
+      el.removeEventListener('scroll', onScroll);
+      cancelAnimationFrame(raf);
+      cancelAnimationFrame(moved);
+    };
+  }, [count]);
+
+  const go = (i) => {
+    const el = track.current;
+    const stop = found.current[i];
+    if (!el || !stop) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollTo({ left: stop.left, behavior: calm ? 'auto' : 'smooth' });
+  };
+
+  const dots = stops ? stops.length : count;
+  return (
+    <>
+      <div ref={track} className={`pswipe ${className}`} role="region" aria-label={label} tabIndex={0}>
+        {children}
+      </div>
+      {dots > 1 && (
+        <div className="pdots" style={{ '--n': dots }} role="group" aria-label={`Choose a ${noun}`}>
+          {Array.from({ length: dots }, (_, i) => (
+            <button
+              key={i}
+              type="button"
+              className={i === at ? 'is-on' : ''}
+              aria-label={`Show ${noun} ${(stops ? stops[i].tile : i) + 1} of ${count}`}
+              aria-current={i === at ? 'true' : undefined}
+              onClick={() => go(i)}
+            />
+          ))}
+        </div>
+      )}
+    </>
+  );
+}
+
+function ProductSwipe({ list, loading }) {
+  return (
+    <SwipeRow count={list.length} label="Products" noun="product">
+      {list.map((p) => <ProductCard key={p.id} p={p} />)}
+      {loading && Array.from({ length: 3 }, (_, i) => <div key={i} className="pskel" aria-hidden="true" />)}
+    </SwipeRow>
+  );
+}
+
 export function Trending() {
   const c = useContent('trending');
   const [tab, setTab] = useState('Trending');
   const cols = useColumns();
+  const swipe = useSwipe();
   const { bySectionKey, loading: cmsLoading } = useMerchandisingCms();
   const [cmsLate, setCmsLate] = useState(false); // never wait more than 3 s for the admin's choice
   useEffect(() => {
@@ -56,15 +184,18 @@ export function Trending() {
     ? [...general.items].sort((a, b) => picked.indexOf(a.odooId) - picked.indexOf(b.odooId))
     : general.items;
   const failed = general.failed;
-  // two rows, always (a single column would be a very long list, so phones get four cards)
-  const list = (items || []).slice(0, cols === 1 ? 4 : cols * 2);
+  // two rows of cards; phones and upright tablets get one swipe row of up to eight (a dot for each)
+  const list = (items || []).slice(0, swipe ? 8 : cols * 2);
 
   return (
     <section id="trending" data-section className="sec sec--light sec--shop sec--trending">
       <div className="wrap">
-        <header className="shead">
-          <div>
-            <Tag>{c.tag}</Tag>
+        <header className={`shead${swipe ? ' shead--more' : ''}`}>
+          <div className="shead__main">
+            <div className="shead__top">
+              <Tag>{c.tag}</Tag>
+              {swipe && <MoreLink href="/shop" label={c.buttonLabel} />}
+            </div>
             <h2 className="h2 reveal">{c.heading}</h2>
           </div>
           <div className="tabs reveal" role="tablist" aria-label="Category filter">
@@ -75,18 +206,24 @@ export function Trending() {
             ))}
           </div>
         </header>
-        <div className="pgrid">
-          {list.map((p) => <ProductCard key={p.id} p={p} />)}
-          {items === null && Array.from({ length: cols }, (_, i) => <div key={i} className="pskel" aria-hidden="true" />)}
-        </div>
+        {swipe ? (
+          <ProductSwipe key={tab} list={list} loading={items === null} />
+        ) : (
+          <div className="pgrid">
+            {list.map((p) => <ProductCard key={p.id} p={p} />)}
+            {items === null && Array.from({ length: cols }, (_, i) => <div key={i} className="pskel" aria-hidden="true" />)}
+          </div>
+        )}
         {list.length === 0 && (
           <p className="lead" role="status">
             {items === null ? <span className="sr-only">Loading products…</span> : failed ? 'Products could not be loaded right now.' : 'No products here yet.'}
           </p>
         )}
-        <div className="shop__more reveal">
-          <a className="btn btn--outline-dark" href="/shop">{c.buttonLabel} <Icon name="arrow" size={18} /></a>
-        </div>
+        {!swipe && (
+          <div className="shop__more reveal">
+            <a className="btn btn--outline-dark" href="/shop">{c.buttonLabel} <Icon name="arrow" size={18} /></a>
+          </div>
+        )}
       </div>
     </section>
   );
@@ -95,26 +232,33 @@ export function Trending() {
 /* SHOP BY YOUR CAR — one tile per model, each opening that model's accessories page (/cars/:slug) --- */
 export function CarsByModel() {
   const c = useContent('cars');
+  const swipe = useSwipe();
   if (!c.visible) return null;
+  const tiles = carModels.map((m) => (
+    <a key={m.slug} className="ctile" href={`/cars/${m.slug}`}>
+      <img src={m.image} alt="" loading="lazy" decoding="async" />
+      <small>{m.make}</small>
+      <strong>{m.name}</strong>
+    </a>
+  ));
   return (
     <section id="cars" data-dot className="sec sec--light sec--shop sec--cars">
       <div className="wrap">
-        <header className="shead">
-          <div>
-            <Tag>{c.tag}</Tag>
+        <header className={`shead${swipe ? ' shead--more' : ''}`}>
+          <div className="shead__main">
+            <div className="shead__top">
+              <Tag>{c.tag}</Tag>
+              {swipe && <MoreLink href="/cars" label={c.buttonLabel} />}
+            </div>
             <h2 className="h2 reveal">{c.title}</h2>
           </div>
-          <a className="btn btn--outline-dark reveal" href="/cars">{c.buttonLabel} <Icon name="arrow" size={18} /></a>
+          {!swipe && <a className="btn btn--outline-dark reveal" href="/cars">{c.buttonLabel} <Icon name="arrow" size={18} /></a>}
         </header>
-        <div className="cargrid reveal">
-          {carModels.map((m) => (
-            <a key={m.slug} className="ctile" href={`/cars/${m.slug}`}>
-              <img src={m.image} alt="" loading="lazy" decoding="async" />
-              <small>{m.make}</small>
-              <strong>{m.name}</strong>
-            </a>
-          ))}
-        </div>
+        {swipe ? (
+          <SwipeRow count={carModels.length} label="Car models" noun="car" className="pswipe--cars">{tiles}</SwipeRow>
+        ) : (
+          <div className="cargrid reveal">{tiles}</div>
+        )}
       </div>
     </section>
   );

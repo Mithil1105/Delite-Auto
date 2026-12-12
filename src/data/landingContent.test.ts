@@ -24,4 +24,11 @@ describe("landing content", () => {
     const c = mergeLandingContent({ nav: { links: [{ label: "x", href: "javascript:alert(1)" }] } });
     expect(c.nav.links[0].href).toBe("#");
   });
+
+  it("calls the /about page \"Our Story\", also where the old \"Our Store\" label was published", () => {
+    expect(mergeLandingContent(undefined).nav.links.find((l: { href: string }) => l.href === "/about").label).toBe("Our Story");
+    const old = mergeLandingContent({ nav: { links: [{ label: "Our Store", href: "/about" }, { label: "Our Store", href: "/shop" }] } });
+    expect(old.nav.links[0].label).toBe("Our Story");
+    expect(old.nav.links[1].label).toBe("Our Store"); // only the /about link is renamed
+  });
 });

@@ -4,6 +4,8 @@ import { useShop } from './shopStore.js';
 import { useContent } from './content.jsx';
 import { Icon, Logo } from './components/Bits.jsx';
 import { PagesMenu } from './components/PagesMenu.jsx';
+import { NavSearch } from './components/NavSearch.jsx';
+import { modelFailed } from './fallback.jsx';
 
 // the menu holds the bar's links (it is the only navigation on narrow screens) plus the rest of the store
 const MORE_PAGES = [
@@ -16,13 +18,20 @@ const MORE_PAGES = [
 ];
 export const useStorePages = () => [...useContent('nav').links, ...MORE_PAGES];
 
+// The three pages the bar keeps on tablets held sideways, unfolded phones and narrow desktop windows (the other links
+// are in the menu): Cars, Bikes and the 3D explorer. Matched by address or name so an edited list still works.
+const isKeyLink = (l) =>
+  /vehicle=(car|bike)s?\b/i.test(l.href) || /^\/product\/?(\?|$)/.test(l.href) || /^(cars?|bikes?|3d explorer)$/i.test(l.label.trim());
+
 export function NavLinks() {
   const { links } = useContent('nav');
   const here = window.location.pathname;
+  const keys = links.filter(isKeyLink);
+  const shown = keys.length ? keys : links.slice(0, 3); // no match (links renamed): the first three
   return (
     <nav className="nav__links" aria-label="Primary">
       {links.map((l) => (
-        <a key={l.href} href={l.href} aria-current={l.href === here ? 'page' : undefined}>
+        <a key={l.href} href={l.href} className={shown.includes(l) ? 'is-key' : undefined} aria-current={l.href === here ? 'page' : undefined}>
           {l.label}
         </a>
       ))}
@@ -81,9 +90,13 @@ export function Nav() {
     const start = (document.getElementById('trending')?.offsetTop ?? Infinity) - 72;
     const solid = y > start;
     el.classList.toggle('is-solid', solid);
+    // phones: the bar's background fades in over the first 32px of scroll (see .nav--story in styles.css),
+    // so it is see-through over the hero at the top and solid before any text can slide under the logo
+    el.style.setProperty('--nav-a', Math.min(1, y / 32).toFixed(2));
     const dy = y - last.current;
     if (Math.abs(dy) >= 8) {
-      el.classList.toggle('is-hidden', dy > 0 && solid);
+      // the bar stays while the search field under it is open (NavSearch sets has-search)
+      el.classList.toggle('is-hidden', dy > 0 && solid && !el.classList.contains('has-search'));
       last.current = y;
     }
   }).current;
@@ -96,6 +109,7 @@ export function Nav() {
         <a className="nav__logo" href="#home"><Logo label={brand} /></a>
         <NavLinks />
         <div className="nav__right">
+          <NavSearch />
           <a className="btn btn--outline cartbtn" href="/cart" aria-label={`Cart, ${count} items`}>
             <Icon name="cart" size={18} />
             <span>Cart</span>
@@ -137,7 +151,8 @@ export function SideDots() {
 }
 
 export function Loader({ model }) {
-  const done = model.status !== 'loading';
+  // stays up while the page is being swapped for the classic home page after a failure (see fallback.jsx)
+  const done = model.status !== 'loading' && !modelFailed(model);
   const pct = Math.round((model.progress || 0) * 100);
   return (
     <div className={`loader ${done ? 'is-done' : ''}`} aria-hidden={done}>
@@ -155,21 +170,6 @@ export function Toast() {
   return (
     <div className="toast" role="status" aria-live="polite">
       {t && <div key={t.id} className="toast__in">{t.msg}</div>}
-    </div>
-  );
-}
-
-export function PlaceholderBadge({ reason }) {
-  const [open, setOpen] = useState(true);
-  if (!open) return null;
-  return (
-    <div className="badge">
-      <span>
-        {reason === 'error'
-          ? 'Model failed to load — showing placeholder car.'
-          : 'Placeholder car — drop your model in server/models.'}
-      </span>
-      <button type="button" onClick={() => setOpen(false)} aria-label="Dismiss">×</button>
     </div>
   );
 }

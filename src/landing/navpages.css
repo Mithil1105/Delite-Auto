@@ -114,39 +114,117 @@
   box-shadow: inset 0 -2px 0 var(--accent);
   padding-bottom: 3px;
 }
+/* search in the top bar (NavSearch.jsx): an icon left of Cart that opens a full-width field under the bar.
+   The row is absolutely placed against the fixed .nav, so it sits right under the bar on every screen. */
+.nav__search {
+  display: flex;
+}
 .nav__searchrow {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  z-index: 41;
   border-top: 1px solid var(--line-d);
+  border-bottom: 1px solid var(--line-d);
   background: var(--dark);
+  color: var(--white);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
+  animation: navsearch-in 0.18s var(--ease);
+}
+.nav[data-theme='light'] .nav__searchrow {
+  border-color: var(--line-l);
+  background: var(--white);
+  color: var(--ink);
+  box-shadow: 0 18px 40px rgba(11, 11, 12, 0.14);
+}
+@keyframes navsearch-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav__searchrow {
+    animation: none;
+  }
 }
 .nav__searchrow form {
   display: flex;
   gap: 10px;
-  width: min(100% - 2 * var(--gutter), var(--maxw));
+  width: min(100% - 2 * var(--gutter), max(var(--maxw), 1360px)); /* same width as the bar above */
   margin-inline: auto;
   padding: 12px 0;
 }
 .nav__searchrow input {
   flex: 1;
   min-width: 0;
-  height: 44px;
-  padding: 0 14px;
+  height: 46px;
+  padding: 0 18px;
   border: 1px solid var(--line-d);
-  border-radius: var(--r-sm);
+  border-radius: 999px;
   background: var(--dark-2);
   color: var(--white);
+  font: inherit;
+  font-size: 1rem; /* 16px: iOS does not zoom the page when the field is focused */
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.nav[data-theme='light'] .nav__searchrow input {
+  border-color: var(--line-l);
+  background: var(--light);
+  color: var(--ink);
+}
+/* the field is focused as soon as it opens: a light ring on the dark bar, the logo blue on the light one */
+.nav__searchrow input:focus-visible {
+  border-color: rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14);
+}
+.nav[data-theme='light'] .nav__searchrow input:focus-visible {
+  border-color: var(--btn);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--btn) 28%, transparent);
 }
 .nav__searchrow input::placeholder {
   color: var(--mute-d);
 }
+.nav[data-theme='light'] .nav__searchrow input::placeholder {
+  color: var(--mute-l);
+}
+.nav__searchrow input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
 .nav__searchrow button {
-  height: 44px;
-  padding: 0 20px;
+  height: 46px;
+  padding: 0 24px;
   border: 0;
-  border-radius: var(--r-sm);
-  background: var(--accent);
+  border-radius: 999px;
+  background: var(--btn);
   color: var(--white);
   font-weight: 600;
   cursor: pointer;
+  transition: filter 0.2s;
+}
+.nav__searchrow button:hover {
+  filter: brightness(1.25);
+}
+.nav__searchrow button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+@media (max-width: 560px) {
+  .nav__searchrow form {
+    gap: 8px;
+    padding: 10px 0;
+  }
+  .nav__searchrow input {
+    height: 44px;
+    padding: 0 16px;
+  }
+  .nav__searchrow button {
+    height: 44px;
+    padding: 0 18px;
+  }
 }
 @media (max-width: 1280px) {
   .nav--store .nav__links {

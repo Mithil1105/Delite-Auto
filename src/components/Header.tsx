@@ -15,6 +15,7 @@ import { useLang } from "../i18n/LanguageContext";
 import { useSiteChromeCms } from "../hooks/useSiteChromeCms";
 import type { AnnouncementContentOverride } from "./AnnouncementBar";
 import { HERO_WIDTH_CAP_CSS } from "../lib/layout/heroWidthCap";
+import { is3DUnavailable } from "../lib/threeDFallback";
 
 /** Stable analytics surface code for a header link — derived from the destination so it keeps
  * working when the links are edited in Delite Admin (Navigation). */
@@ -129,7 +130,7 @@ export function Header({
     { to: "/shop?vehicle=bike", label: t("nav.bikes") },
     { to: "/brands", label: t("nav.shopByBrands") },
     { to: "/deals", label: t("nav.dealsOffers") },
-    { to: "/about", label: t("nav.ourStore") },
+    { to: "/about", label: t("nav.ourStory") },
     { to: "/contact", label: t("nav.contact") },
   ];
   // The Deals & Offers link disappears when the client switches that page off in Admin → Website → Deals & Offers.
@@ -138,7 +139,10 @@ export function Header({
     publishedNavItems.length > 0
       ? publishedNavItems.filter((i) => i.visible).map((i) => ({ to: i.url, label: i.label }))
       : defaultNavItems
-  ).filter((i) => dealsEnabled || i.to !== "/deals");
+  )
+    .filter((i) => dealsEnabled || i.to !== "/deals")
+    // While 3D is switched off after a failure (src/lib/threeDFallback.ts) the store does not link to the 3D explorer.
+    .filter((i) => !(is3DUnavailable() && i.to.replace(/\/+$/, "").split("?")[0] === "/product"));
 
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();

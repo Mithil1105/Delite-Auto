@@ -10,6 +10,7 @@ import { applyLeather } from '../three/leather.js';
 import { loadPartsModel } from './loadModel.js';
 import { makeGhostGlass } from './glass.js';
 import { addPlates } from '../three/plates.js';
+import { watchContext, stallWatch } from '../fallback.jsx';
 import { PART_DEFS, GHOST_NAMES, DEMO_GHOST, MANUAL_PINS, LEATHER_MATERIALS, BAKED_COLOR_MATERIALS, nameChain } from './parts.js';
 
 // BVH makes picking on dense meshes instant (this chunk is only loaded on the product page)
@@ -221,8 +222,19 @@ function Stage({ xray, active, onHover, onReady, onStatus, onSelect, pick, onPic
   // load + classify
   useEffect(() => {
     let dead = false;
-    loadPartsModel((p) => !dead && onStatus({ status: 'loading', progress: p }))
+    // a download that makes no progress for STALL_MS counts as failed (the page then falls back, see fallback.jsx)
+    const stall = stallWatch(() => {
+      dead = true;
+      onStatus({ status: 'error', error: 'The 3D model download stalled' });
+    });
+    loadPartsModel((p) => {
+      if (dead) return;
+      stall.bump();
+      if (p >= 1) stall.done(); // downloaded: decoding has no time limit
+      onStatus({ status: 'loading', progress: p });
+    })
       .then(({ root: r, demo, name }) => {
+        stall.done();
         if (dead) return;
         data.current = classify(r, demo);
         addPlates(r); // after classify(): the plates are solid, never turned into ghost glass or a hoverable part
@@ -231,9 +243,13 @@ function Stage({ xray, active, onHover, onReady, onStatus, onSelect, pick, onPic
         onStatus({ status: 'ready' });
         invalidate();
       })
-      .catch((err) => !dead && onStatus(err.code === 'empty' ? { status: 'empty' } : { status: 'error', error: String(err.message || err) }));
+      .catch((err) => {
+        stall.done();
+        if (!dead) onStatus(err.code === 'empty' ? { status: 'empty' } : { status: 'error', error: String(err.message || err) });
+      });
     return () => {
       dead = true;
+      stall.done();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -453,8 +469,7 @@ function ProductScene({ xray, active, onHover, onReady, onStatus, onSelect, rese
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance', toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1 }}
       onCreated={({ gl, invalidate }) => {
         gl.setClearColor(0x000000, 0);
-        gl.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
-        gl.domElement.addEventListener('webglcontextrestored', () => invalidate());
+        watchContext(gl.domElement, invalidate); // restores a lost context; gives up (classic home page) if it stays lost
       }}
     >
       <Studio />

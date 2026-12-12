@@ -8,8 +8,11 @@ import { Icon, Logo } from '../components/Bits.jsx';
 import { Loader, Toast, NavLinks, useStorePages } from '../Chrome.jsx';
 import { ContentProvider, useContent } from '../content.jsx';
 import { PagesMenu } from '../components/PagesMenu.jsx';
+import { NavSearch } from '../components/NavSearch.jsx';
 import { useProduct } from '../data/live.js';
 import { store } from '../store.js';
+import { ThreeBoundary, modelFailed } from '../fallback.jsx';
+import { fallBackToClassicHome } from '../../lib/threeDFallback';
 import { useShop } from '../shopStore.js';
 
 // How the card behaves (kept deliberately simple):
@@ -131,6 +134,12 @@ function Explorer() {
     else close();
   }, [show, close]);
 
+  // The parts model did not come up (download failed or stalled, file missing): the classic home page takes over.
+  // The loader stays up meanwhile (see Loader in Chrome.jsx).
+  useEffect(() => {
+    if (modelFailed(status)) fallBackToClassicHome(status.error || status.status);
+  }, [status]);
+
   useEffect(() => {
     document.documentElement.dataset.page = 'product';
     document.title = `Toyota Innova Hybrid — 3D explorer · Delite`;
@@ -156,6 +165,7 @@ function Explorer() {
           <a className="nav__logo" href="/"><Logo label={brand} /></a>
           <NavLinks />
           <div className="nav__right">
+            <NavSearch />
             <a className="btn btn--outline cartbtn" href="/cart" aria-label={`Cart, ${count} items`}>
               <Icon name="cart" size={18} />
               <span>Cart</span>
@@ -167,18 +177,20 @@ function Explorer() {
       </header>
 
       <div className="pp__stage">
-        <ProductScene
-          xray={xray}
-          active={active?.id ?? null}
-          onHover={onHover}
-          onSelect={onSelect}
-          onReady={setInfo}
-          onStatus={setStatus}
-          resetKey={resetKey}
-          pick={pick}
-          onPick={setPicked}
-          api={api}
-        />
+        <ThreeBoundary>
+          <ProductScene
+            xray={xray}
+            active={active?.id ?? null}
+            onHover={onHover}
+            onSelect={onSelect}
+            onReady={setInfo}
+            onStatus={setStatus}
+            resetKey={resetKey}
+            pick={pick}
+            onPick={setPicked}
+            api={api}
+          />
+        </ThreeBoundary>
       </div>
 
       <div className="pp__head">
@@ -226,29 +238,6 @@ function Explorer() {
           ) : (
             <span>Click any spot on the car to get its 3D position. Dragging still rotates.</span>
           )}
-        </div>
-      )}
-
-      {status.status === 'empty' && (
-        <div className="pp__empty">
-          <span className="tag">Setup</span>
-          <h2>Waiting for the separate-parts Innova</h2>
-          <p>
-            This page has its own model and never uses the landing page's car. Export the Innova as{' '}
-            <b>innova-parts.glb</b> and put it in <b>server/models</b>, then reload.
-          </p>
-          <ol>
-            <li>Run <code>tools/auto_prepare_parts.py</code> in Blender (see the README).</li>
-            <li>Or use your own file: name the objects (<code>seat</code>, <code>steering</code>, <code>headlight</code>, <code>mirror</code> …).</li>
-          </ol>
-          <a className="pp__empty-link" href="/product?demo">Preview the layout with a stand-in model</a>
-        </div>
-      )}
-
-      {status.status === 'error' && (
-        <div className="pp__error" role="alert">
-          <strong>The 3D model could not be loaded</strong>
-          <span>{status.error}</span>
         </div>
       )}
 

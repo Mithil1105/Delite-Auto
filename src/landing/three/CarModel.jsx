@@ -20,6 +20,7 @@ import { setupXray } from './xray.js';
 import { store } from '../store.js';
 import { getManifest } from '../modelSource.js';
 import PlaceholderCar from './PlaceholderCar.jsx';
+import { stallWatch } from '../fallback.jsx';
 
 // ---------------------------------------------------------------- loading ----
 
@@ -220,20 +221,28 @@ export default function CarModel({ onStatus }) {
     let cancelled = false;
     const say = (s) => !cancelled && statusRef.current?.(s);
 
+    // a download that makes no progress for STALL_MS counts as failed (the page then falls back, see fallback.jsx)
+    const stall = stallWatch(() => {
+      ac.abort();
+      say({ status: 'placeholder', reason: 'stalled', error: 'The 3D model download stalled' });
+    });
+
     (async () => {
       try {
         const { model, textures } = await getManifest('landing', { signal: ac.signal });
         if (!model) return say({ status: 'placeholder', reason: 'no-model' });
 
-        const onProgress = (e) =>
-          say({
-            status: 'loading',
-            progress: Math.min(1, e.loaded / (e.lengthComputable && e.total ? e.total : model.bytes || e.loaded || 1)),
-          });
+        const onProgress = (e) => {
+          const progress = Math.min(1, e.loaded / (e.lengthComputable && e.total ? e.total : model.bytes || e.loaded || 1));
+          stall.bump();
+          if (progress >= 1) stall.done(); // downloaded: decoding has no time limit
+          say({ status: 'loading', progress });
+        };
         const root =
           model.type === 'obj'
             ? await loadOBJ(model, textures, onProgress)
             : await loadGLTF(model, onProgress);
+        stall.done();
         if (cancelled) return;
         const car = await prepare(root);
         if (cancelled) return;
@@ -250,6 +259,7 @@ export default function CarModel({ onStatus }) {
 
     return () => {
       cancelled = true;
+      stall.done();
       ac.abort();
     };
   }, []);

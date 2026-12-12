@@ -7,9 +7,15 @@ import { sampleKeys, clamp, D, KEYS, SCREEN } from '../config.js';
 import CarModel from './CarModel.jsx';
 import { setXray, xrayAmount } from './xray.js';
 import Floor from './Floor.jsx';
+import { watchContext } from '../fallback.jsx';
+import { COMPACT_QUERY } from '../interaction.js';
 
 const damp = THREE.MathUtils.damp;
 const lerp = THREE.MathUtils.lerp;
+const smooth = (a, b, x) => {
+  const t = clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
 // Procedural studio environment: gives the paint real reflections with zero downloads.
 function Studio() {
@@ -54,6 +60,18 @@ function Rig() {
   const cabin = useRef();
   const m = useRef({ s: store.section, fy: store.clear.finder.y, gy: store.clear.gps.y });
   const k = useRef({});
+  const compact = useRef(false); // the stacked phone layout is on (COMPACT_QUERY, same as the CSS)
+
+  useEffect(() => {
+    const q = window.matchMedia(COMPACT_QUERY);
+    const on = () => {
+      compact.current = q.matches;
+      invalidate();
+    };
+    on();
+    q.addEventListener('change', on);
+    return () => q.removeEventListener('change', on);
+  }, [invalidate]);
 
   useEffect(() => {
     store.invalidate = invalidate;
@@ -92,12 +110,20 @@ function Rig() {
     // 0 = outside the car, 1 = inside the cabin
     const inside = 1 - clamp((dist0 - 1.6) / (4 - 1.6), 0, 1);
 
-    // keep the car fully in frame on narrow screens
-    const fitExt = clamp(1.78 / aspect, 1, 2.4);
+    // keep the car fully in frame on narrow screens: back the camera off by 1.78 / aspect (the car then has the
+    // same share of the width as on a 16:9 desktop), at most 2.4x (phones). On a phone that leaves the car
+    // about 85% of the width. A tablet held upright is wider, so the same formula shrank the car to half the width
+    // and left a toy-sized car in a big empty page: there the constant eases down to 1.18, which gives the car about
+    // the share it has on a phone (about 80%). Squarer and landscape shapes go back to 1.78.
+    const fitK = 1.78 - 0.6 * smooth(0.58, 0.68, aspect) + 0.6 * smooth(0.85, 1.05, aspect);
+    const fitExt = clamp(fitK / aspect, 1, 2.4);
     const dist = dist0 * (1 + (fitExt - 1) * (1 - inside));
 
-    // on-screen placement: side-by-side on desktop, car low + text on top on phones
-    const sideK = clamp((aspect - 1) / 0.6, 0, 1);
+    // on-screen placement: side-by-side on desktop, car low + text on top on phones. Pages laid out like a desktop
+    // (tablets held sideways, unfolded phones: 4:3 and squarer) put the car beside the text too, fully; the old
+    // aspect ramp left them halfway, with the car drifting into the text column. Stacked pages keep the ramp
+    // (upright: 0, phones held sideways: 1).
+    const sideK = compact.current ? clamp((aspect - 1) / 0.6, 0, 1) : smooth(0.95, 1.15, aspect);
     const sx = kk.sx * sideK;
     // On phones "Find your fit" has the car between its heading and its form, and the GPS banner has the
     // dash display between its text and its buttons. Around those sections the subject moves with the
@@ -122,6 +148,14 @@ function Rig() {
     if (wide > 0) {
       const visible = Math.max(DISPLAY.width / (0.88 * aspect), DISPLAY.height / (0.92 * store.clear.gps.height));
       fov = lerp(kk.fov, Math.max(kk.fov, (2 * Math.atan(visible / (2 * KEYS[GPS].dist))) / D), wide);
+    }
+    // Squarer landscape screens (iPads, open foldables): the display grows with the screen height, so at 4:3 it would run
+    // under the text on its left. Widen the view until the display takes at most 46% of the width (on 16:9 it is about
+    // 40%, which is why this changes nothing there).
+    const wideSide = near(pastGps) * sideK;
+    if (wideSide > 0) {
+      const needed = (2 * Math.atan((1.09 * DISPLAY.width) / (aspect * KEYS[GPS].dist))) / D;
+      fov = lerp(fov, Math.max(fov, needed), wideSide);
     }
     camera.fov = fov;
     camera.setViewOffset(size.width, size.height, -sx * size.width, sy * size.height, size.width, size.height);
@@ -179,8 +213,7 @@ function Scene3D({ onStatus }) {
       }}
       onCreated={({ gl, invalidate }) => {
         gl.setClearColor(0x000000, 0);
-        gl.domElement.addEventListener('webglcontextlost', (e) => e.preventDefault());
-        gl.domElement.addEventListener('webglcontextrestored', () => invalidate());
+        watchContext(gl.domElement, invalidate); // restores a lost context; gives up (classic home page) if it stays lost
       }}
     >
       <Studio />

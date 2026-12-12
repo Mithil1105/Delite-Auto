@@ -6,7 +6,7 @@ export const hi: Translations = {
     bikes: "बाइक",
     shopByBrands: "ब्रांड्स के अनुसार खरीदें",
     dealsOffers: "डील्स और ऑफ़र्स",
-    ourStore: "हमारी दुकान",
+    ourStory: "हमारी कहानी",
     contact: "संपर्क करें",
   },
   header: {

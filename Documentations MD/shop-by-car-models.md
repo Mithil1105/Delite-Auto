@@ -10,7 +10,7 @@
 | Owner          | Claude                                   |
 | Status         | Pages are on `main` and `preet/features/3d`; landing-page section pushed to `preet/features/3d`, not deployed |
 | Created        | 2026-10-21                               |
-| Last updated   | 2026-12-11                               |
+| Last updated   | 2026-12-12                               |
 
 ## Summary
 
@@ -75,6 +75,12 @@ Not in scope / deliberate limits:
   `src/landing/shop.css` (`.cargrid`, `.ctile`; 6/4/3/2 columns).
 - File: `src/data/landingContent.ts` — group `cars`: Admin → Website → Landing Page can hide the
   section and edit its label, heading and button. The cars and photos stay in code.
+- Phones (560px and narrower) and tablets held upright (up to 1100px wide, taller than wide; a step bigger, about 3.5 tiles
+  on screen): the tiles are one swipe row (about 2.5 small tiles on screen, no scrollbar,
+  snapping) with dots below instead of the two-column grid. Same `SwipeRow` component as the Trending
+  products row; styles `.pswipe--cars`. Details in `landing-3d-home.md`.
+  On phones and upright tablets "View all cars" is a plain text link (no border or background) at the top right of the
+  section, on the label line above the tiles; landscape tablets and desktops keep the bordered button in the header.
 
 ## Interfaces / data
 
@@ -120,3 +126,6 @@ no attributions are needed now; the optional `credit` field and the /cars "Photo
 | 2026-12-11 | Claude | Added the section to the 3D landing page (after Trending products), editable under Admin → Website → Landing Page. |
 | 2026-12-11 | Claude | Car tiles no longer have a border (landing section, `/cars`, `/store`). |
 | 2026-12-11 | Claude | Committed and pushed to `preet/features/3d`. Website not deployed. |
+| 2026-12-12 | Claude | Landing section on phones: swipe row of small tiles with dots (landing-3d-home.md). |
+| 2026-12-12 | Claude | Phones: "View all cars" moved to the top right of the section as a plain text link (landing-3d-home.md). |
+| 2026-12-12 | Claude | Landing section: the swipe row and the plain "View all cars" link also apply to tablets held upright (iPad mini to iPad Pro 12.9"), a step bigger (landing-3d-home.md). |

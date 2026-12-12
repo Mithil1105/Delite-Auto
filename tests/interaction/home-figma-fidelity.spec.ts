@@ -147,7 +147,7 @@ test.describe("Mobile nav drawer", () => {
 
   test("opens with all six nav links and closes via the X button", async ({ page }) => {
     const dialog = await openDrawer(page);
-    for (const label of ["Cars", "Bikes", "Shop by Brands", "Deals & Offers", "Our Store", "Contact Us"]) {
+    for (const label of ["Cars", "Bikes", "Shop by Brands", "Deals & Offers", "Our Story", "Contact Us"]) {
       await expect(dialog.getByRole("link", { name: label, exact: true })).toBeVisible();
     }
     await dialog.getByRole("button", { name: "Close menu" }).click();

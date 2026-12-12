@@ -199,60 +199,6 @@ html[data-page='product'] body {
   background: var(--ink);
   line-height: 1.45;
 }
-.pp__error {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 7;
-  display: grid;
-  gap: 6px;
-  max-width: min(440px, calc(100vw - 40px));
-  padding: 20px 24px;
-  transform: translate(-50%, -50%);
-  border: 1px solid var(--line-l);
-  border-radius: var(--r-md);
-  background: var(--white);
-  text-align: center;
-}
-.pp__error span {
-  font-size: 0.9rem;
-  color: var(--mute-l);
-}
-
-.pp__empty {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  z-index: 7;
-  width: min(520px, calc(100vw - 32px));
-  padding: 32px;
-  transform: translate(-50%, -50%);
-  border: 1px solid var(--line-l);
-  border-radius: var(--r-lg);
-  background: var(--white);
-}
-.pp__empty h2 {
-  margin-top: 16px;
-  font-family: var(--font-display);
-  font-weight: 600;
-  font-size: 1.6rem;
-  line-height: 1.15;
-  letter-spacing: -0.02em;
-}
-.pp__empty p {
-  margin-top: 12px;
-  font-size: 0.95rem;
-  color: var(--mute-l);
-}
-.pp__empty ol {
-  display: grid;
-  gap: 8px;
-  margin: 18px 0 0 18px;
-  list-style: decimal;
-  font-size: 0.9rem;
-  line-height: 1.5;
-}
-.pp__empty code,
 .pp__badge code {
   padding: 1px 6px;
   border-radius: 5px;
@@ -262,15 +208,6 @@ html[data-page='product'] body {
 .pp__badge code {
   background: rgba(255, 255, 255, 0.16);
 }
-.pp__empty-link {
-  display: inline-block;
-  margin-top: 22px;
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
 .pp__pick {
   position: absolute;
   right: 16px;
@@ -319,7 +256,9 @@ html[data-page='product'] body {
   color: var(--mute-d);
 }
 
-@media (max-width: 900px) {
+/* phone layout (cards open under the pin, in the middle). Tablets held sideways and open foldables (760px+ wide, 560px+ tall)
+   keep the desktop layout: cards open beside the pin. */
+@media (max-width: 759px), (max-width: 900px) and (max-height: 559px), (max-width: 900px) and (orientation: portrait) {
   .pp__head {
     top: 88px;
   }
@@ -395,7 +334,7 @@ html[data-page='product'] body {
     transform: translate(-50%, 0);
   }
 }
-@media (max-width: 900px) {
+@media (max-width: 759px), (max-width: 900px) and (max-height: 559px), (max-width: 900px) and (orientation: portrait) {
   .pp .hot .hot__card {
     animation-name: pinInM;
   }

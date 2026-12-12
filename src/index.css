@@ -65,8 +65,11 @@
   .btn {
     @apply inline-flex items-center justify-center gap-2 font-sans font-semibold text-[13.5px] tracking-wide uppercase px-6 py-3.5 transition-colors duration-150 whitespace-nowrap;
   }
+  /* The Delite logo blue (#090f7e, sampled from public/images/brand/delite-logo-blue.png), with
+     darker hover/pressed steps. Written as plain values rather than a tailwind.config colour so a
+     running dev server never needs a restart to pick it up. */
   .btn-primary {
-    @apply btn bg-accent text-white hover:bg-accent-600 active:bg-accent-700;
+    @apply btn bg-[#090f7e] text-white hover:bg-[#070b63] active:bg-[#05094f];
   }
   .btn-dark {
     @apply btn bg-ink text-white hover:bg-charcoal-soft;

@@ -6,7 +6,7 @@ export const gu: Translations = {
     bikes: "બાઇક",
     shopByBrands: "બ્રાન્ડ્સ પ્રમાણે ખરીદો",
     dealsOffers: "ડીલ્સ અને ઓફર્સ",
-    ourStore: "અમારી દુકાન",
+    ourStory: "અમારી વાર્તા",
     contact: "સંપર્ક કરો",
   },
   header: {

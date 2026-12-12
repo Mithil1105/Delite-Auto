@@ -4,7 +4,7 @@ export const en = {
     bikes: "Bikes",
     shopByBrands: "Shop by Brands",
     dealsOffers: "Deals & Offers",
-    ourStore: "Our Store",
+    ourStory: "Our Story",
     contact: "Contact Us",
   },
   header: {

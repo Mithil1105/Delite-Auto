@@ -59,7 +59,7 @@ export const LANDING_GROUPS: LandingGroup[] = [
           { label: "Shop by Brands", href: "/brands" },
           { label: "Deals & Offers", href: "/deals" },
           { label: "3D Explorer", href: "/product" },
-          { label: "Our Store", href: "/about" },
+          { label: "Our Story", href: "/about" },
           { label: "Contact Us", href: "/contact" },
         ],
       },
@@ -288,13 +288,30 @@ function pick(field: LandingField, saved: unknown): unknown {
   }
 }
 
+/**
+ * The first version of the bar called the /about page "Our Store", but it is the "Our Story" page. That wording was
+ * saved into the published content, so it is corrected on the way in (until the admin saves the bar again).
+ */
+const LEGACY_NAV_LABELS: Record<string, string> = { "our store": "Our Story" };
+
+function fixLegacyNavLabels(content: LandingContent): LandingContent {
+  const links = content.nav?.links;
+  if (!Array.isArray(links)) return content;
+  const fixed = links.map((l: { label: string; href: string }) =>
+    l.href === "/about" && LEGACY_NAV_LABELS[l.label.trim().toLowerCase()] ? { ...l, label: LEGACY_NAV_LABELS[l.label.trim().toLowerCase()] } : l
+  );
+  return { ...content, nav: { ...content.nav, links: fixed } };
+}
+
 /** Defaults overlaid with whatever the admin saved; anything missing or malformed falls back to its default. */
 export function mergeLandingContent(saved: unknown): LandingContent {
   const root = isRecord(saved) ? saved : {};
-  return Object.fromEntries(
-    LANDING_GROUPS.map((group) => {
-      const values = isRecord(root[group.key]) ? (root[group.key] as Record<string, unknown>) : {};
-      return [group.key, Object.fromEntries(group.fields.map((f) => [f.key, pick(f, values[f.key])]))];
-    })
+  return fixLegacyNavLabels(
+    Object.fromEntries(
+      LANDING_GROUPS.map((group) => {
+        const values = isRecord(root[group.key]) ? (root[group.key] as Record<string, unknown>) : {};
+        return [group.key, Object.fromEntries(group.fields.map((f) => [f.key, pick(f, values[f.key])]))];
+      })
+    )
   );
 }

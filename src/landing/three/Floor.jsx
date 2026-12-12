@@ -39,6 +39,7 @@ const LAT0 = -20;
 const LAT1 = 26;
 const D2R = Math.PI / 180;
 const BG_LIN = 0.0033; // page background #0b0b0c, linear
+const FEATHER = 0.6; // soft edge of the backdrop picture once the camera has left the hero shot (share of its width)
 
 // ---------------------------------------------------------------- the dome
 function makeDomeGeometry(radius = 60, nx = 72, ny = 40) {
@@ -82,6 +83,7 @@ const DOME_FRAG = /* glsl */ `
   uniform sampler2D tSky;
   uniform float uMix;
   uniform float uMirror;
+  uniform float uFeather; // width of the soft edge, as a share of the picture: 0 on the hero shot
   uniform vec3 uBg;
   varying vec2 vUv;
   void main() {
@@ -89,7 +91,13 @@ const DOME_FRAG = /* glsl */ `
       gl_FragColor = vec4(0.0); // not part of the floor's reflection: only the car is
       return;
     }
-    vec3 c = mix(uBg, texture2D(tSky, vUv).rgb, uMix);
+    // The picture is a 90 x 46 degree sector, so its sides and top are hard edges. They are off screen on the
+    // hero shot, but swing into view as the camera turns away: fade them into the page background, over the
+    // same number of degrees on every side, wider the further the camera has turned.
+    float f = max(uFeather, 0.0001);
+    float fv = f * 90.0 / 46.0;
+    float edge = smoothstep(0.0, f, vUv.x) * smoothstep(0.0, f, 1.0 - vUv.x) * smoothstep(0.0, fv, 1.0 - vUv.y);
+    vec3 c = mix(uBg, texture2D(tSky, vUv).rgb, uMix * edge);
     gl_FragColor = vec4(c, 1.0);
     #include <colorspace_fragment>
   }
@@ -210,7 +218,7 @@ export default function Floor() {
     const dome = new THREE.Mesh(
       makeDomeGeometry(),
       new THREE.ShaderMaterial({
-        uniforms: { tSky: { value: sky }, uMix: { value: 1 }, uMirror: { value: 0 }, uBg: { value: new THREE.Color(BG_LIN, BG_LIN, BG_LIN) } },
+        uniforms: { tSky: { value: sky }, uMix: { value: 1 }, uFeather: { value: 0 }, uMirror: { value: 0 }, uBg: { value: new THREE.Color(BG_LIN, BG_LIN, BG_LIN) } },
         vertexShader: DOME_VERT,
         fragmentShader: DOME_FRAG,
         depthTest: false,
@@ -330,6 +338,7 @@ export default function Floor() {
     r.hemi.intensity = 0.35 * h;
     parts.floor.material.uniforms.uOpacity.value = h;
     parts.dome.material.uniforms.uMix.value = h;
+    parts.dome.material.uniforms.uFeather.value = FEATHER * (1 - h); // sharp on the hero shot, melting into the black as it goes
     const on = h > 0.003;
     parts.floor.visible = on; // hidden = the mirror pass is skipped entirely
     parts.dome.visible = on;

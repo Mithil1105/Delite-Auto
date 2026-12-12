@@ -4,8 +4,10 @@ import { useEffect, useState } from 'react';
 import Scene3D from './three/Scene3D.jsx';
 import Sections from './Sections.jsx';
 import { ContentProvider } from './content.jsx';
-import { Nav, SideDots, Loader, Toast, PlaceholderBadge } from './Chrome.jsx';
-import { useScrollProgress, useReveal } from './interaction.js';
+import { Nav, SideDots, Loader, Toast } from './Chrome.jsx';
+import { useScrollProgress, useReveal, usePageSettle } from './interaction.js';
+import { ThreeBoundary, modelFailed } from './fallback.jsx';
+import { fallBackToClassicHome } from '../lib/threeDFallback';
 
 export default function App() {
   return (
@@ -20,6 +22,13 @@ function Landing() {
   const [model, setModel] = useState({ status: 'loading', progress: 0 });
   useScrollProgress();
   useReveal();
+  usePageSettle();
+
+  // The car did not come up (download failed or stalled, no model): the classic home page takes over. The loader
+  // stays up meanwhile, so the page never shows an empty or placeholder scene.
+  useEffect(() => {
+    if (modelFailed(model)) fallBackToClassicHome(model.error || model.reason || model.status);
+  }, [model]);
 
   // A link from another page (/#finder) arrives before the sections exist, so the browser cannot jump itself.
   useEffect(() => {
@@ -32,13 +41,14 @@ function Landing() {
       <Loader model={model} />
       <Nav />
       <SideDots />
-      <Scene3D onStatus={setModel} />
+      <ThreeBoundary>
+        <Scene3D onStatus={setModel} />
+      </ThreeBoundary>
       <div className="veil" aria-hidden="true" />
       <main>
         <Sections />
       </main>
       <Toast />
-      {model.status === 'placeholder' && <PlaceholderBadge reason={model.reason} />}
     </>
   );
 }
