@@ -13,6 +13,8 @@ import { useProduct } from '../data/live.js';
 import { store } from '../store.js';
 import { ThreeBoundary, modelFailed } from '../fallback.jsx';
 import { fallBackToClassicHome } from '../../lib/threeDFallback';
+import { isModelSaved, prefetchModelFile } from '../../lib/modelCache';
+import { modelFileName, modelUrl } from '../modelSource.js';
 import { useShop } from '../shopStore.js';
 
 // How the card behaves (kept deliberately simple):
@@ -71,7 +73,12 @@ function Explorer() {
   const text = useContent('explorer');
   const { brand } = useContent('nav');
   const pages = useStorePages();
-  const [status, setStatus] = useState({ status: 'loading', progress: 0 });
+  // quiet: the model is already on this device, so no loading screen (Loader in Chrome.jsx)
+  const [status, setStatus] = useState(() => ({
+    status: 'loading',
+    progress: 0,
+    quiet: isModelSaved(modelFileName(new URLSearchParams(window.location.search).has('demo') ? 'landing' : 'parts')),
+  }));
   const [info, setInfo] = useState(null); // { demo, name, parts: [{ id, label, product }] }
   const [active, setActive] = useState(null); // { id, p: [x, y, z], pinned } or null. Nothing opens by itself.
   const [xray, setXray] = useState(true);
@@ -140,6 +147,13 @@ function Explorer() {
     if (modelFailed(status)) fallBackToClassicHome(status.error || status.status);
   }, [status]);
 
+  // Once the explorer is up, fetch the landing page's car too, so going there shows no loading screen.
+  useEffect(() => {
+    if (status.status !== 'ready') return undefined;
+    const later = setTimeout(() => prefetchModelFile(modelUrl('landing')), 3000);
+    return () => clearTimeout(later);
+  }, [status.status]);
+
   useEffect(() => {
     document.documentElement.dataset.page = 'product';
     document.title = `Toyota Innova Hybrid — 3D explorer · Delite`;
@@ -176,7 +190,7 @@ function Explorer() {
         </div>
       </header>
 
-      <div className="pp__stage">
+      <div className={`pp__stage${status.status === 'ready' ? '' : ' is-waiting'}`}>
         <ThreeBoundary>
           <ProductScene
             xray={xray}

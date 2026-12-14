@@ -10,6 +10,7 @@ import { applyLeather } from '../three/leather.js';
 import { loadPartsModel } from './loadModel.js';
 import { makeGhostGlass } from './glass.js';
 import { addPlates } from '../three/plates.js';
+import { addBadges, removeMakerLogo } from '../three/badge.js';
 import { watchContext, stallWatch } from '../fallback.jsx';
 import { PART_DEFS, GHOST_NAMES, DEMO_GHOST, MANUAL_PINS, LEATHER_MATERIALS, BAKED_COLOR_MATERIALS, nameChain } from './parts.js';
 
@@ -222,22 +223,30 @@ function Stage({ xray, active, onHover, onReady, onStatus, onSelect, pick, onPic
   // load + classify
   useEffect(() => {
     let dead = false;
+    const ac = new AbortController();
     // a download that makes no progress for STALL_MS counts as failed (the page then falls back, see fallback.jsx)
     const stall = stallWatch(() => {
       dead = true;
+      ac.abort();
       onStatus({ status: 'error', error: 'The 3D model download stalled' });
     });
-    loadPartsModel((p) => {
-      if (dead) return;
-      stall.bump();
-      if (p >= 1) stall.done(); // downloaded: decoding has no time limit
-      onStatus({ status: 'loading', progress: p });
+    loadPartsModel({
+      signal: ac.signal,
+      onFile: () => stall.done(), // the bytes are here: decoding has no time limit
+      // only a real download reports progress (and so shows the loading screen): a saved model does not
+      onProgress: (p) => {
+        if (dead) return;
+        stall.bump();
+        onStatus({ status: 'loading', progress: p });
+      },
     })
       .then(({ root: r, demo, name }) => {
         stall.done();
         if (dead) return;
+        removeMakerLogo(r); // before classify(), which indexes the triangles for hovering
         data.current = classify(r, demo);
-        addPlates(r); // after classify(): the plates are solid, never turned into ghost glass or a hoverable part
+        addPlates(r); // after classify(): plates and badges are solid, never ghost glass or a hoverable part
+        addBadges(r);
         setRoot(r);
         onReady({ demo, name, parts: data.current.list });
         onStatus({ status: 'ready' });
@@ -249,6 +258,7 @@ function Stage({ xray, active, onHover, onReady, onStatus, onSelect, pick, onPic
       });
     return () => {
       dead = true;
+      ac.abort();
       stall.done();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

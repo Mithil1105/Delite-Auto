@@ -5,7 +5,7 @@
  * Stored in the CMS page "landing", section "content". See Documentations MD/landing-3d-home.md.
  */
 
-export type LandingFieldKind = "text" | "textarea" | "link" | "boolean" | "products" | "list";
+export type LandingFieldKind = "text" | "textarea" | "link" | "boolean" | "products" | "list" | "blogCategory";
 
 export interface LandingField {
   key: string;
@@ -29,6 +29,13 @@ const text = (key: string, label: string, value: string, help?: string): Landing
 const area = (key: string, label: string, value: string): LandingField => ({ key, label, kind: "textarea", default: value });
 const link = (key: string, label: string, value: string): LandingField => ({ key, label, kind: "link", default: value, help: "Starts with / or # or https://" });
 const show = (label: string): LandingField => ({ key: "visible", label, kind: "boolean", default: true });
+const blogCategory = (value: string): LandingField => ({
+  key: "category",
+  label: "Blog category shown here",
+  kind: "blogCategory",
+  default: value,
+  help: "The three newest published articles of this category; new ones appear by themselves. Write them under Website → Blog. The section stays hidden while there is no article to show.",
+});
 const product = (key: string, label: string, id?: number): LandingField => ({ key, label, kind: "products", max: 1, default: id ? [id] : [] });
 
 /** The explorer's 25 clickable parts: [part id, label, default Odoo product id]. Ids match landing/product/parts.js. */
@@ -118,9 +125,10 @@ export const LANDING_GROUPS: LandingGroup[] = [
     key: "gps",
     title: "5 · Dashboard banner",
     fields: [
-      text("title", "Heading", "Smart Car GPS. Your dashboard, upgraded."),
+      product("product", "Smart screen shown here (its name and price appear, and the button opens its page)", 288),
+      // "heading", not "title": the earlier saved slogan must not hide the product's name
+      text("heading", "Heading (leave empty to show the product's name)", ""),
       area("lead", "Text", "Android multimedia players with a large touchscreen, made to fit your dashboard."),
-      product("product", "Featured product (price and button come from it)", 288),
       text("buttonLabel", "Product button", "View product"),
       text("secondaryLabel", "Second button", "See all players"),
       link("secondaryHref", "Second button link", "/shop?q=android"),
@@ -134,6 +142,17 @@ export const LANDING_GROUPS: LandingGroup[] = [
       // "heading", not "title": the earlier saved title "Trending accessories." must not come back
       text("heading", "Heading", "Trending products", "The products are chosen under Merchandising → Trending."),
       text("buttonLabel", "Button under the grid", "View all accessories"),
+    ],
+  },
+  {
+    key: "blogTrending",
+    title: "6b · Blog below Trending products",
+    fields: [
+      show("Show this section"),
+      blogCategory(""),
+      text("tag", "Small label", "From the blog"),
+      text("title", "Heading", "Fresh from the road."),
+      text("buttonLabel", "Link to the blog", "View all articles"),
     ],
   },
   {
@@ -199,6 +218,17 @@ export const LANDING_GROUPS: LandingGroup[] = [
           { name: "Sneha Kulkarni", city: "Mumbai", car: "Tata Nexon", rating: "4", text: "Night footage is genuinely readable, number plates included. The app is simple. Only wish the cable was a bit longer for my windshield." },
         ],
       },
+    ],
+  },
+  {
+    key: "blogReviews",
+    title: "9b · Blog below Testimonials",
+    fields: [
+      show("Show this section"),
+      blogCategory("Car Care"),
+      text("tag", "Small label", "Guides"),
+      text("title", "Heading", "Tips to keep your ride new."),
+      text("buttonLabel", "Link to the blog", "View all articles"),
     ],
   },
   {

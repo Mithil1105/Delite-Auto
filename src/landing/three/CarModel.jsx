@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { OBJLoader } from 'three/examples/jsm/loaders/OBJLoader.js';
 import { MTLLoader } from 'three/examples/jsm/loaders/MTLLoader.js';
 import {
@@ -16,24 +13,14 @@ import {
 import { applyLeather } from './leather.js';
 import { addScreen } from './screen.js';
 import { addPlates } from './plates.js';
+import { addBadges, removeMakerLogo } from './badge.js';
 import { setupXray } from './xray.js';
 import { store } from '../store.js';
 import { getManifest } from '../modelSource.js';
-import PlaceholderCar from './PlaceholderCar.jsx';
+import { loadGlb } from '../loadGlb.js';
 import { stallWatch } from '../fallback.jsx';
 
 // ---------------------------------------------------------------- loading ----
-
-async function loadGLTF(model, onProgress) {
-  const loader = new GLTFLoader();
-  const draco = new DRACOLoader();
-  draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
-  loader.setDRACOLoader(draco);
-  loader.setMeshoptDecoder(MeshoptDecoder);
-  const gltf = await loader.loadAsync(model.url, onProgress);
-  draco.dispose();
-  return gltf.scene;
-}
 
 // Repair texture paths in an MTL: strip folders / Windows paths and point each map at
 // the real URL the server found (matched by file name).
@@ -158,6 +145,8 @@ async function prepare(root) {
 
   addScreen(root); // real UI on the dashboard display
   addPlates(root); // brand name on the front and rear number plates
+  removeMakerLogo(root);
+  addBadges(root); // the "D" on the steering wheel and the front grille
   await setupXray(root); // top-view section: only the body shows, as X-ray glass, carpet solid (driven by scroll in Scene3D)
 
   const pre = new THREE.Group();
@@ -232,16 +221,15 @@ export default function CarModel({ onStatus }) {
         const { model, textures } = await getManifest('landing', { signal: ac.signal });
         if (!model) return say({ status: 'placeholder', reason: 'no-model' });
 
-        const onProgress = (e) => {
-          const progress = Math.min(1, e.loaded / (e.lengthComputable && e.total ? e.total : model.bytes || e.loaded || 1));
+        // only a real download reports progress (and so shows the loading screen): a saved model does not
+        const onProgress = (progress) => {
           stall.bump();
-          if (progress >= 1) stall.done(); // downloaded: decoding has no time limit
           say({ status: 'loading', progress });
         };
         const root =
           model.type === 'obj'
-            ? await loadOBJ(model, textures, onProgress)
-            : await loadGLTF(model, onProgress);
+            ? await loadOBJ(model, textures, (e) => onProgress(Math.min(1, e.loaded / (e.total || model.bytes || e.loaded || 1))))
+            : (await loadGlb(model.url, { signal: ac.signal, bytes: model.bytes, onProgress, onFile: () => stall.done() })).scene;
         stall.done();
         if (cancelled) return;
         const car = await prepare(root);
@@ -270,7 +258,7 @@ export default function CarModel({ onStatus }) {
 
   return (
     <group>
-      {object ? <primitive object={object} /> : <PlaceholderCar />}
+      {object && <primitive object={object} />}
       <GroundShadow />
     </group>
   );

@@ -10,7 +10,7 @@
 | Owner          | Claude                                   |
 | Status         | Pages are on `main` and `preet/features/3d`; landing-page section pushed to `preet/features/3d`, not deployed |
 | Created        | 2026-10-21                               |
-| Last updated   | 2026-12-12                               |
+| Last updated   | 2026-12-14                               |
 
 ## Summary
 
@@ -129,3 +129,4 @@ no attributions are needed now; the optional `credit` field and the /cars "Photo
 | 2026-12-12 | Claude | Landing section on phones: swipe row of small tiles with dots (landing-3d-home.md). |
 | 2026-12-12 | Claude | Phones: "View all cars" moved to the top right of the section as a plain text link (landing-3d-home.md). |
 | 2026-12-12 | Claude | Landing section: the swipe row and the plain "View all cars" link also apply to tablets held upright (iPad mini to iPad Pro 12.9"), a step bigger (landing-3d-home.md). |
+| 2026-12-14 | Claude | 3D landing: "View all cars" is plain text with an arrow on every screen size (no border or fill). |

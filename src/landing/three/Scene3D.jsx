@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -197,9 +197,18 @@ function Rig() {
 }
 
 function Scene3D({ onStatus }) {
+  // the whole scene fades in once the car is there, instead of an empty floor showing first
+  const [ready, setReady] = useState(false);
+  const report = useCallback(
+    (s) => {
+      if (s.status === 'ready') setReady(true);
+      onStatus(s);
+    },
+    [onStatus]
+  );
   return (
     <Canvas
-      className="stage"
+      className={`stage${ready ? '' : ' is-waiting'}`}
       frameloop="demand"
       dpr={[1, 1.75]}
       performance={{ min: 0.6, max: 1, debounce: 220 }}
@@ -221,7 +230,7 @@ function Scene3D({ onStatus }) {
       <directionalLight position={[-5, 3, -4]} intensity={1.1} color="#a9c0ff" />
       <Rig />
       <Floor />
-      <CarModel onStatus={onStatus} />
+      <CarModel onStatus={report} />
     </Canvas>
   );
 }

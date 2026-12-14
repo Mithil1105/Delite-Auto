@@ -47,12 +47,12 @@ export const SECTION_IDS = ['home', 'finder', 'categories', 'interior', 'gps', '
 function useTheme(ref, probe, onTick) {
   useEffect(() => {
     const el = ref.current;
-    const sections = [...document.querySelectorAll('.sec, .foot2')];
     let raf = 0;
     const run = () => {
       raf = 0;
       const y = probe <= 1 ? window.innerHeight * probe : probe;
-      for (const s of sections) {
+      // looked up each time: the blog sections appear only once their articles have arrived
+      for (const s of document.querySelectorAll('.sec, .foot2')) {
         const r = s.getBoundingClientRect();
         if (r.top <= y && r.bottom > y) {
           const t = s.classList.contains('sec--light') ? 'light' : 'dark';
@@ -151,6 +151,8 @@ export function SideDots() {
 }
 
 export function Loader({ model }) {
+  // the model is saved on this device: no loading screen, the page shows at once and the car fades in
+  if (model.quiet && model.status === 'loading') return null;
   // stays up while the page is being swapped for the classic home page after a failure (see fallback.jsx)
   const done = model.status !== 'loading' && !modelFailed(model);
   const pct = Math.round((model.progress || 0) * 100);

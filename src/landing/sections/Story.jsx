@@ -264,9 +264,15 @@ export function Interior() {
 }
 
 /* 5 · SMART GPS BANNER — dash close-up ------------------------------------- */
+// Odoo names read like: 11.5" OE … Player 8GB+128GB ( MOCO ). Only the spacing is tidied.
+const tidyName = (name) => name.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/ \)/g, ')').trim();
+
+// The featured smart screen (Admin → Website → Landing Page): its name, price and product page.
 export function GpsBanner() {
   const c = useContent('gps');
   const prod = useProduct(c.product[0]);
+  const own = c.heading.trim(); // a heading typed by the admin replaces the product's name
+  const heading = own || (prod ? tidyName(prod.name) : 'Smart Car GPS. Your dashboard, upgraded.');
   // phones: the dash display goes in the clear space between the text and the price and buttons
   const [head, foot] = useClearSpace('gps');
   return (
@@ -274,7 +280,7 @@ export function GpsBanner() {
       <div className="sec__inner" data-side="left">
         <div className="copy">
           <div ref={head}>
-            <h2 className="h2 h2--xl reveal">{c.title}</h2>
+            <h2 className={`h2 h2--xl reveal${own ? '' : ' h2--product'}`}>{heading}</h2>
             <p className="lead reveal">{c.lead}</p>
           </div>
           <div ref={foot} className="gps__foot">

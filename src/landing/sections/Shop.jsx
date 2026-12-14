@@ -13,8 +13,8 @@ import { SWIPE_QUERY } from '../interaction.js';
 const Tag = ({ children }) => <span className="tag reveal">{children}</span>;
 
 // Phones: "View all …" is a plain text link at the top right of its section, above the cards
-// (the label row of the section header). Wider screens keep their bordered button.
-const MoreLink = ({ href, label }) => (
+// (the label row of the section header). Wider screens have it beside or under the cards (.btn--text).
+export const MoreLink = ({ href, label }) => (
   <a className="vlink reveal" href={href}>{label} <Icon name="arrow" size={14} /></a>
 );
 
@@ -44,7 +44,7 @@ function useColumns() {
 }
 
 // true on phones and on tablets held upright: the shop rows become swipe rows (see SWIPE_QUERY)
-function useSwipe() {
+export function useSwipe() {
   const [on, setOn] = useState(() => window.matchMedia(SWIPE_QUERY).matches);
   useEffect(() => {
     const q = window.matchMedia(SWIPE_QUERY);
@@ -61,7 +61,7 @@ function useSwipe() {
 // A dot is one stop: an item's left edge at the page margin. The last items may not be able to reach the
 // margin (the row ends first), so those share the final stop and the dots never promise a place that is
 // out of reach. With big cards that is one stop per item.
-function SwipeRow({ count, label, noun, className = '', children }) {
+export function SwipeRow({ count, label, noun, className = '', children }) {
   const track = useRef(null);
   const found = useRef([]); // [{ left, tile }] as last measured
   const [stops, setStops] = useState(null);
@@ -221,7 +221,7 @@ export function Trending() {
         )}
         {!swipe && (
           <div className="shop__more reveal">
-            <a className="btn btn--outline-dark" href="/shop">{c.buttonLabel} <Icon name="arrow" size={18} /></a>
+            <a className="btn btn--text" href="/shop">{c.buttonLabel} <Icon name="arrow" size={18} /></a>
           </div>
         )}
       </div>
@@ -252,7 +252,7 @@ export function CarsByModel() {
             </div>
             <h2 className="h2 reveal">{c.title}</h2>
           </div>
-          {!swipe && <a className="btn btn--outline-dark reveal" href="/cars">{c.buttonLabel} <Icon name="arrow" size={18} /></a>}
+          {!swipe && <a className="btn btn--text reveal" href="/cars">{c.buttonLabel} <Icon name="arrow" size={18} /></a>}
         </header>
         {swipe ? (
           <SwipeRow count={carModels.length} label="Car models" noun="car" className="pswipe--cars">{tiles}</SwipeRow>

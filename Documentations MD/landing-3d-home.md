@@ -12,7 +12,7 @@
 | Owner          | —                                        |
 | Status         | In Progress (models live in Supabase; frontend verified locally, not merged to `main`) |
 | Created        | 2026-12-09                              |
-| Last updated   | 2026-12-12                              |
+| Last updated   | 2026-12-14                              |
 
 ## Summary
 
@@ -268,6 +268,34 @@ wide, so its left or right side swung into view as the camera turned, before the
 - Checked at 1440×900, 390×844 and 1024×1366 over eight scroll positions between the hero and the finder: no hard
   edge at any of them; the hero frames are unchanged.
 
+## Dashboard banner shows the real product, and borderless "View all" links (2026-12-14)
+
+- **Heading, price and button** now all come from the product chosen under Admin → Website → Landing Page → "5 · Dashboard
+  banner" (default Odoo template 288, the 11.5" Toyota Innova Hycross multimedia player). The heading is the product's own
+  name; "View product" opens its product page. Only the spaces inside brackets in the Odoo name are tidied.
+- New field `gps.heading` replaces `gps.title`: empty (the default) shows the product's name, any text overrides it. The
+  old key is ignored on purpose, so the slogan already saved in the published content does not hide the name.
+- A product name is longer than a slogan, so it has its own smaller size (`.h2--product`), smaller again on phones.
+- "View all accessories" and "View all cars" have **no border or fill on any screen** (`.btn--text` replaces
+  `.btn--outline-dark`): words and an arrow, underlined on hover.
+- Blog sections were added below Trending products and below Testimonials: see `landing-blog-sections.md`.
+- Checked in a headless browser at 1440×900, 820×1180, 740×360, 390×844 and 320×568. On a 740×360 phone held sideways
+  there is little room for the dashboard display, so it sits dimly behind the price, as the compact layout does there.
+
+## Hero on phones and upright tablets (2026-12-14)
+
+Asked by Preet: on phones the hero text and buttons looked big and the heading sat close to the top bar; on an upright
+iPad the whole block sat too high.
+
+- **Phones (560px and narrower)**: heading 36px, sentence 14px, buttons 42px high and side by side instead of full
+  width. The block starts lower (112px to 150px, by screen height). On a 320×568 screen the second button used to lie
+  over the car; it no longer does.
+- **Upright tablets (561px to 1100px, portrait)**: the block sits in the upper part of the screen, clear of the bar
+  (`padding-top: calc(32svh - 100px)`; the first try, `40svh - 110px`, was too low). Sizes unchanged.
+- Desktop and sideways layouts are unchanged. All in `src/landing/styles.css`, scoped to `.sec--hero`.
+- Checked at 320×568, 360×640, 375×667, 390×844, 430×932, 744×1133, 768×1024, 820×1180 and 1024×1366: no overlap with
+  the car and no sideways scroll. Not checked on real devices.
+
 ## Revision log
 
 | Date | Author | Change |
@@ -314,3 +342,8 @@ wide, so its left or right side swung into view as the camera turned, before the
 | 2026-12-12 | Claude | The `/about` link is labelled "Our Story" (was "Our Store"): default in `landingContent.ts`, store header text (`nav.ourStory` in `en.ts`/`hi.ts`/`gu.ts`), and `mergeLandingContent` renames an already published "Our Store" `/about` link (the published landing content still had the old name). Test added in `landingContent.test.ts`. |
 | 2026-12-12 | Claude | If the 3D model cannot be shown the page falls back to the classic home page `/store` (details in landing-3d-fallback.md). The "placeholder car" badge was removed. |
 | 2026-12-12 | Claude | Tablets held sideways, open foldables and landscape windows 760×560 and up use the desktop layout: narrower `COMPACT_QUERY`, car placed fully beside the text on 4:3 and squarer screens, GPS display kept clear of the text, interior heading kept clear of the mirror, three links (Cars, Bikes, 3D Explorer) in the top bar. |
+| 2026-12-14 | Claude | Dashboard banner heading is the featured product's name (admin can override); "View all accessories" / "View all cars" have no border on any screen; two blog sections added (landing-blog-sections.md). |
+| 2026-12-14 | Claude | Models load from the device after the first visit, no repeat loading screen, the 3D layer fades in, published text is kept locally, and the stand-in car `PlaceholderCar.jsx` is removed (landing-3d-model-cache.md). |
+| 2026-12-14 | Claude | The 3D car carries the Delite "D" on the steering wheel and front grille (landing-3d-delite-badge.md). |
+| 2026-12-14 | Claude | Hero: smaller text and side-by-side buttons on phones with more room under the top bar; block moved to just above the middle on upright tablets. |
+| 2026-12-14 | Claude | Upright tablets: hero moved up. Removed the thin grey line between two light shop sections on scaled screens: the second one overlaps by 2px (`shop.css`); the black page showed through the sub-pixel join. |

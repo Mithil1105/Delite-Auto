@@ -29,6 +29,11 @@
 .sec--shop.sec--light {
   background: var(--light);
 }
+/* Two light sections overlap by a hair. Their heights are fractions of a pixel, so on scaled screens (125%, tablets)
+   the dark page showed through the join as a thin grey line. */
+.sec--shop.sec--light + .sec--shop.sec--light {
+  margin-top: -2px;
+}
 .wrap {
   position: relative;
   z-index: 2;
@@ -1076,4 +1081,165 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+/* ---------- blog: one section below Trending products, one below the testimonials ---------- */
+/* a light section above already ends with a full section gap */
+.sec--shop.sec--light + .sec--blog {
+  padding-top: 0;
+}
+/* three, two or one article: the row is always full */
+.bgrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+.bgrid[data-count='2'] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.bgrid[data-count='1'] {
+  grid-template-columns: minmax(0, 1fr);
+}
+.bcard {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  background: var(--white);
+  color: var(--ink);
+  transition: box-shadow 0.25s;
+}
+.bcard:hover {
+  box-shadow: 0 16px 36px -22px rgba(11, 11, 12, 0.45);
+}
+.bcard__media {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: #e9e9e6;
+}
+.bcard__media img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.5s var(--ease);
+}
+.bcard:hover .bcard__media img {
+  transform: scale(1.04);
+}
+.bcard__noimg {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--mute-l);
+}
+.bcard__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px 20px;
+}
+.bcard__meta {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 0.75rem;
+  color: var(--mute-l);
+}
+.bcard__meta b {
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.bcard__title,
+.bcard__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.bcard__title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 1.1rem;
+  line-height: 1.3;
+}
+.bcard__text {
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--mute-l);
+}
+.bcard__read {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 6px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+/* a single article takes the whole width: picture on the left, words on the right */
+@media (min-width: 760px) {
+  .bgrid[data-count='1'] .bcard {
+    flex-direction: row;
+  }
+  .bgrid[data-count='1'] .bcard__media {
+    flex: 0 0 52%;
+  }
+  .bgrid[data-count='1'] .bcard__body {
+    justify-content: center;
+    gap: 14px;
+    padding: 28px 36px;
+  }
+  .bgrid[data-count='1'] .bcard__title {
+    font-size: 1.6rem;
+    -webkit-line-clamp: 3;
+  }
+  .bgrid[data-count='1'] .bcard__read {
+    margin-top: 0;
+  }
+}
+/* phones held sideways (no swipe rows there): articles one under another, picture beside the words */
+@media (min-width: 561px) and (max-width: 759px) and (orientation: landscape) {
+  .bgrid[data-count] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bgrid .bcard {
+    flex-direction: row;
+  }
+  .bgrid .bcard__media {
+    flex: 0 0 40%;
+    aspect-ratio: auto;
+  }
+}
+/* swipe rows (phones, upright tablets): the next article peeks in; two share a tablet's width */
+.pswipe > .bcard {
+  flex: 0 0 84%;
+  scroll-snap-align: start;
+}
+@media (min-width: 561px) {
+  .pswipe > .bcard {
+    flex-basis: 44%;
+  }
+  .pswipe > .bcard:first-child:nth-last-child(2),
+  .pswipe > .bcard:first-child:nth-last-child(2) ~ .bcard {
+    flex-basis: calc(50% - 8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bcard,
+  .bcard__media img {
+    transition: none;
+  }
 }

@@ -10,9 +10,9 @@
 | File           | `Documentations MD/landing-3d-fallback.md` |
 | Branch         | `preet/features/3d`                      |
 | Owner          | —                                        |
-| Status         | Done (verified locally in headless Chromium; not committed or deployed) |
+| Status         | Done (verified locally in headless Chromium; not deployed) |
 | Created        | 2026-12-12                              |
-| Last updated   | 2026-12-12                              |
+| Last updated   | 2026-12-14                              |
 
 ## Summary
 
@@ -103,3 +103,4 @@ None new. Relies on `/store` being routed to `Home` in `src/App.tsx` (it is).
 | Date       | Author | Change                                  |
 |------------|--------|------------------------------------------|
 | 2026-12-12 | Claude | Initial version: fallback from the 3D landing and explorer to `/store`. |
+| 2026-12-14 | Claude | Models are now kept on the device (landing-3d-model-cache.md): a returning visitor does not depend on the download, so a poor connection no longer sends them to `/store`; a failed download is retried once before the fallback. |

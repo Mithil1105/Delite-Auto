@@ -72,6 +72,43 @@ export const PLATE = {
   rear: { at: [-0.0055, -2.331, -0.935], normal: [0, -0.976, -0.2197] },
 };
 
+// The Delite "D" badge on the steering wheel and the front grille (three/badge.js). Mesh coordinates, like PLATE.
+// `at` is where the back of the badge sits and `normal` the way it faces; sizes are in metres.
+export const BADGE = {
+  image: '/images/brand/delite-badge.webp',
+  wheel: {
+    hosts: ['model_2001', 'steering'], // landing model / separate-parts model
+    // the maker's logo modelled on the hub (chrome rings and black inlays): these materials' triangles in the box
+    replaces: { materials: ['Material.002', 'Material.009'], box: [[-0.3835, 0.4825, -1.1325], [-0.318, 0.506, -1.0928]] },
+    // the hub cover is cut out behind it: its edge, closed with the same leather, raised by `dome` in the middle
+    patch: {
+      material: 'Material.005',
+      dome: 0.0027,
+      edge: [
+        [-0.3209, 0.4906, -1.1057], [-0.3252, 0.4886, -1.1011], [-0.3355, 0.4865, -1.096], [-0.3479, 0.4857, -1.0934],
+        [-0.3567, 0.4859, -1.0936], [-0.3679, 0.4872, -1.0962], [-0.3737, 0.4886, -1.099], [-0.3799, 0.4913, -1.1046],
+        [-0.3828, 0.4952, -1.112], [-0.3819, 0.4982, -1.117], [-0.3759, 0.5029, -1.1239], [-0.362, 0.5068, -1.1293],
+        [-0.344, 0.507, -1.1301], [-0.3308, 0.5045, -1.1272], [-0.3226, 0.5005, -1.1223], [-0.3194, 0.4965, -1.1164],
+        [-0.3191, 0.4927, -1.1099],
+      ],
+    },
+    at: [-0.3502, 0.4917, -1.113],
+    normal: [-0.019, -0.866, -0.5],
+    height: 0.044, // the same visual size as the logo it replaces
+    thickness: 0.004,
+    bevel: 0.0008,
+  },
+  // inside the grille's oval
+  front: {
+    hosts: ['model_2001', 'front_grille'],
+    at: [-0.0078, 2.3714, -0.872],
+    normal: [-0.003, 0.998, -0.058],
+    height: 0.1,
+    thickness: 0.007,
+    bevel: 0.0015,
+  },
+};
+
 // The top-view section (index 2) shows the whole car as X-ray glass with only the carpet solid (three/xray.js).
 // Nothing to switch: the X-ray fades in over rampIn and out over rampOut, in fractional section units, so the
 // car is fully solid again before the camera flies into the cabin (section 3).

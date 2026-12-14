@@ -14,6 +14,10 @@ const FILES = {
   parts: { name: 'innova-parts.glb', bytes: 28132724 },
 };
 
+/** The file name and address of a set, for what has to be known before (or without) loading it. */
+export const modelFileName = (set) => FILES[set].name;
+export const modelUrl = (set) => `${MODELS_BASE}/${encodeURIComponent(FILES[set].name)}`;
+
 export async function getManifest(set = 'landing', { demo = false } = {}) {
   if (!MODELS_BASE) throw new Error('No model source: set VITE_SUPABASE_URL (the "models" storage bucket) or VITE_MODELS_URL.');
   // /product?demo previews the layout with the landing car when no parts model exists

@@ -94,6 +94,10 @@ svg {
   inset: 0;
   z-index: 1;
   pointer-events: none;
+  transition: opacity 0.5s ease;
+}
+.stage.is-waiting {
+  opacity: 0;
 }
 .stage canvas {
   pointer-events: none;
@@ -361,13 +365,16 @@ svg {
   background: var(--white);
   color: var(--ink);
 }
-.btn--outline-dark {
-  border-color: var(--ink);
+/* "View all …" beside or under a shop section: words and an arrow only, no border and no fill */
+.btn--text {
+  height: auto;
+  padding: 4px 0;
+  border: 0;
   color: var(--ink);
 }
-.btn--outline-dark:hover {
-  background: var(--ink);
-  color: var(--white);
+.btn--text:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 .btn--block {
   width: 100%;
@@ -794,6 +801,12 @@ svg {
 .sec--gps .h2 {
   margin-top: 0;
 }
+/* the heading is usually the featured product's full name: smaller than a slogan, lines evened out */
+.sec--gps .h2--product {
+  font-size: clamp(1.75rem, 2.9vw, 2.6rem);
+  line-height: 1.15;
+  text-wrap: balance;
+}
 .gps__price {
   display: flex;
   align-items: baseline;
@@ -1061,6 +1074,9 @@ html.scene-off .veil {
   .sec--gps .h2 {
     font-size: clamp(1.7rem, 8vw, 2.6rem);
   }
+  .sec--gps .h2--product {
+    font-size: clamp(1.35rem, 5.8vw, 2.2rem);
+  }
   .sec--gps .lead {
     margin-top: 12px;
     font-size: 0.95rem;
@@ -1094,6 +1110,9 @@ html.scene-off .veil {
   .sec--gps .h2 {
     font-size: 1.7rem;
   }
+  .sec--gps .h2--product {
+    font-size: 1.3rem;
+  }
   .sec--gps .lead {
     font-size: 0.86rem;
   }
@@ -1124,8 +1143,46 @@ html.scene-off .veil {
     height: 54px;
     font-size: 0.95rem;
   }
+  /* the hero sits in the upper part of the screen: clear of the bar, well above the middle */
+  .sec--hero {
+    padding-top: calc(32svh - 100px);
+  }
+}
+/* phones, hero: smaller text and buttons, side by side, with room to breathe under the bar.
+   The bottom of the buttons has to stay above the car, which starts about two thirds down. */
+@media (max-width: 560px) {
+  .sec--hero {
+    padding-top: clamp(112px, 17svh, 150px);
+  }
+  .sec--hero .hero__title {
+    font-size: 2.25rem;
+  }
+  .sec--hero .hero__sub {
+    max-width: 330px;
+    margin-top: 12px;
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+  .sec--hero .hero__actions {
+    gap: 10px;
+    margin-top: 20px;
+  }
+  .sec--hero .hero__actions .btn {
+    width: auto;
+    height: 42px;
+    gap: 7px;
+    padding: 0 18px;
+    font-size: 0.84rem;
+  }
 }
 @media (max-width: 360px) {
+  .sec--hero .hero__actions {
+    gap: 8px;
+  }
+  .sec--hero .hero__actions .btn {
+    padding: 0 12px;
+    font-size: 0.8rem;
+  }
   .sec--finder .finder {
     padding: 12px;
   }

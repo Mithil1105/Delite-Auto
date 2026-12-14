@@ -6,6 +6,8 @@ import { useActivityLog } from "../../hooks/useActivityLog";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { useUnsavedChangesGuard } from "../../hooks/useUnsavedChangesGuard";
 import { AdminProductPicker } from "../../components/AdminProductPicker";
+import { listAllPosts } from "../../../services/blog/blogService";
+import { BLOG_CATEGORY_PRESETS, isLive, type BlogPost } from "../../../lib/blog";
 import { LANDING_GROUPS, mergeLandingContent, type LandingContent, type LandingField } from "../../../data/landingContent";
 
 const MIGRATION_FILE = "supabase/migrations/20261210100000_landing_page_cms.sql";
@@ -53,6 +55,35 @@ function ListEditor({ field, rows, onChange }: { field: LandingField; rows: Row[
   );
 }
 
+/** A list of the categories in use (and the usual ones), each with how many articles the public can read. */
+function BlogCategoryField({ field, value, onChange }: { field: LandingField; value: string; onChange: (v: string) => void }) {
+  const [posts, setPosts] = useState<BlogPost[]>([]);
+  useEffect(() => {
+    listAllPosts().then(setPosts);
+  }, []);
+  // the saved value goes first, so it is the spelling the list keeps
+  const names = new Map<string, string>();
+  for (const name of [value, ...posts.map((p) => p.category), ...BLOG_CATEGORY_PRESETS]) {
+    const key = name.trim().toLowerCase();
+    if (key && !names.has(key)) names.set(key, name);
+  }
+  const published = (key: string) => posts.filter((p) => isLive(p) && p.category.trim().toLowerCase() === key).length;
+  return (
+    <label className="block text-sm font-medium">
+      {field.label}
+      <select className={`${inputClass} mt-1 font-normal`} value={value} onChange={(e) => onChange(e.target.value)}>
+        <option value="">All categories (newest articles)</option>
+        {[...names].map(([key, name]) => (
+          <option key={key} value={name}>
+            {name} ({published(key)} published)
+          </option>
+        ))}
+      </select>
+      {field.help && <p className="mt-1 text-xs font-normal text-steel-500">{field.help}</p>}
+    </label>
+  );
+}
+
 function FieldEditor({ field, value, onChange }: { field: LandingField; value: unknown; onChange: (v: unknown) => void }) {
   const help = field.help ? <p className="mt-1 text-xs text-steel-500">{field.help}</p> : null;
   if (field.kind === "boolean") {
@@ -62,6 +93,7 @@ function FieldEditor({ field, value, onChange }: { field: LandingField; value: u
       </label>
     );
   }
+  if (field.kind === "blogCategory") return <BlogCategoryField field={field} value={String(value ?? "")} onChange={onChange} />;
   if (field.kind === "products" || field.kind === "list") {
     return (
       <div>

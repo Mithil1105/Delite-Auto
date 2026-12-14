@@ -10,7 +10,7 @@
 | File           | `Documentations MD/landing-nav-search.md` |
 | Branch         | `preet/features/3d`                      |
 | Owner          | —                                        |
-| Status         | Done (verified locally; not committed or deployed) |
+| Status         | Done (verified locally; not deployed) |
 | Created        | 2026-12-12                              |
 | Last updated   | 2026-12-12                              |
 

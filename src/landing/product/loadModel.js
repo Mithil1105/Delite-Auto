@@ -1,7 +1,5 @@
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
-import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { loadGlb } from '../loadGlb.js';
 import { CAR_LENGTH, MODEL } from '../config.js';
 import { getManifest } from '../modelSource.js';
 
@@ -35,7 +33,7 @@ function normalise(root) {
 
 // Loads the separate-parts model (server/models/*parts*.glb). It never touches the landing model,
 // except for the explicit preview /product?demo.
-export async function loadPartsModel(onProgress) {
+export async function loadPartsModel({ onProgress, onFile, signal } = {}) {
   const demo = new URLSearchParams(window.location.search).has('demo'); // explicit preview only
   const manifest = await getManifest('parts', { demo });
   const { model } = manifest;
@@ -46,15 +44,6 @@ export async function loadPartsModel(onProgress) {
   }
   if (model.type === 'obj') throw new Error('The product page needs a .glb or .gltf file (OBJ cannot keep separate parts reliably).');
 
-  const loader = new GLTFLoader();
-  const draco = new DRACOLoader();
-  draco.setDecoderPath('https://www.gstatic.com/draco/versioned/decoders/1.5.7/');
-  loader.setDRACOLoader(draco);
-  loader.setMeshoptDecoder(MeshoptDecoder);
-
-  const gltf = await loader.loadAsync(model.url, (e) =>
-    onProgress?.(Math.min(1, e.loaded / (e.lengthComputable && e.total ? e.total : model.bytes || e.loaded || 1)))
-  );
-  draco.dispose();
+  const gltf = await loadGlb(model.url, { onProgress, onFile, signal, bytes: model.bytes });
   return { root: normalise(gltf.scene), demo: !!manifest.fallback, name: model.name };
 }

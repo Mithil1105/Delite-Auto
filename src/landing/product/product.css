@@ -17,6 +17,10 @@ html[data-page='product'] body {
 .pp__stage {
   position: absolute;
   inset: 0;
+  transition: opacity 0.5s ease;
+}
+.pp__stage.is-waiting {
+  opacity: 0;
 }
 .pp__canvas {
   touch-action: none; /* dragging rotates the car; it must never scroll the page */
