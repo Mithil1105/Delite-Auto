@@ -180,10 +180,9 @@ function Explorer() {
           <NavLinks />
           <div className="nav__right">
             <NavSearch />
-            <a className="btn btn--outline cartbtn" href="/cart" aria-label={`Cart, ${count} items`}>
-              <Icon name="cart" size={18} />
-              <span>Cart</span>
-              {count > 0 && <b className="cartbtn__n">{count}</b>}
+            <a className="nav__icon" href="/cart" aria-label={`Cart, ${count} items`}>
+              <Icon name="cart" size={20} />
+              {count > 0 && <b className="nav__badge">{count}</b>}
             </a>
             <PagesMenu items={pages} />
           </div>

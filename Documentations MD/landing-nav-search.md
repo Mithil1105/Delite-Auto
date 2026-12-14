@@ -12,13 +12,16 @@
 | Owner          | —                                        |
 | Status         | Done (verified locally; not deployed) |
 | Created        | 2026-12-12                              |
-| Last updated   | 2026-12-12                              |
+| Last updated   | 2026-12-14                              |
 
 ## Summary
 
 The top bar of the 3D landing page (`/`) and of the 3D explorer (`/product`) now has a magnifier icon to the left of
 the Cart button on phones, tablets and desktops. It opens a search field under the bar and searches the shop the same
 way the store header does: the words go to `/shop?q=<words>`, an empty search opens `/shop`.
+
+Since 2026-12-14 the Cart link in these two bars is an icon only (the word "Cart" is gone on every screen size), styled
+like the search and menu icons next to it.
 
 ## Why
 
@@ -57,6 +60,13 @@ Not included:
   `prefers-reduced-motion`.
 - The existing pages menu (`PagesMenu.jsx`) closes on a press outside, and the search closes on a press outside, so the
   two never stay open together (clicking one icon closes the other).
+
+- Cart link, icon only (2026-12-14), in `Chrome.jsx` and `ProductPage.jsx`: `a.nav__icon` (42x42, 20px cart icon), the
+  same box and hover as the search and menu icons. The item count is `b.nav__badge` on the icon's top right corner, only
+  when the cart is not empty. `aria-label` still reads "Cart, N items" for screen readers. The old `.cartbtn` rules in
+  `styles.css` and `navpages.css` were removed. The store header (`src/components/Header.tsx`) and the dealer portal
+  already showed an icon only. Checked on `/` and `/product` at 320x568, 390x844, 844x390, 820x1180, 1024x768 and
+  1440x900, with 0 and 3 items: no text, no horizontal overflow.
 
 ## Interfaces / data
 
@@ -97,3 +107,4 @@ Playwright (playwright-core, headless Chromium, dev server on port 5173), script
 | Date       | Author | Change                                  |
 |------------|--------|------------------------------------------|
 | 2026-12-12 | Claude | Initial version: search icon left of Cart on the landing and explorer top bars, searching `/shop?q=` like the store header. |
+| 2026-12-14 | Claude | Cart link in both bars is an icon only, with the item count as a badge on it. |

@@ -6,10 +6,6 @@
   align-items: center;
   gap: 6px;
 }
-.cartbtn {
-  position: relative;
-}
-
 .nav__icon {
   position: relative;
   display: grid;

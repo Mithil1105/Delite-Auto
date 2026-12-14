@@ -379,29 +379,6 @@ svg {
 .btn--block {
   width: 100%;
 }
-.cartbtn {
-  height: 42px;
-  padding: 0 16px;
-  gap: 8px;
-  font-size: 0.9rem;
-  color: inherit;
-}
-.cartbtn:hover {
-  background: color-mix(in srgb, currentColor 12%, transparent);
-}
-.cartbtn__n {
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  display: grid;
-  place-items: center;
-  border-radius: 10px;
-  background: var(--accent);
-  color: var(--white);
-  font-size: 0.72rem;
-  font-weight: 700;
-}
-
 /* ---------- find your fit ---------- */
 .copy.copy--f {
   grid-column: 1 / span 6;
@@ -950,9 +927,6 @@ html.scene-off .veil {
 @media (max-width: 759px), (max-width: 900px) and (max-height: 559px), (max-width: 1100px) and (orientation: portrait) {
   .nav__links,
   .dots {
-    display: none;
-  }
-  .cartbtn span:not(.cartbtn__n) {
     display: none;
   }
   .sec {
