@@ -107,7 +107,7 @@ Template for new docs: [template.md](template.md)
 | [database-move-to-mumbai.md](database-move-to-mumbai.md) | Proposal: move the database from Tokyo to Mumbai | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Proposal only; needs seniors' approval | 2026-12-12 |
 | [site-wide-caching.md](site-wide-caching.md) | Remembered reads for admin, dealer and customer screens | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Done (front end only); merged to main | 2026-12-22 |
 | [site-wide-speed.md](site-wide-speed.md) | Quiet page prefetch and early API connection | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Done (front end only); merged to main | 2026-12-22 |
-| [form-error-highlight.md](form-error-highlight.md) | Wrong field is highlighted and the page jumps to it, in every form | jay/features/form-error-highlight | Done | 2026-12-22 |
+| [form-error-highlight.md](form-error-highlight.md) | Wrong field is highlighted and the page jumps to it, in every form | jay/features/form-error-highlight | Done; merged to main | 2026-12-22 |
 
 ## Revision log
 

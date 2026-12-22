@@ -8,7 +8,7 @@
 | File           | `Documentations MD/form-error-highlight.md` |
 | Branch         | jay/features/form-error-highlight |
 | Owner          | Jay |
-| Status         | Done; on its own branch, not yet in main |
+| Status         | Done; merged to main 2026-12-22 |
 | Created        | 2026-12-22 |
 | Last updated   | 2026-12-22 |
 
