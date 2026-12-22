@@ -8,6 +8,7 @@ import { analyticsIdentityForOrder, rotateAnalyticsCart, track } from "../lib/an
 import { useLang } from "../i18n/LanguageContext";
 import { POLICY_VERSION, POLICY_LINKS } from "../lib/policy";
 import { Loader } from "../components/ui/Loader";
+import { showFieldProblem } from "../lib/fieldProblem";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -382,7 +383,7 @@ export default function Checkout() {
       return;
     }
     if (!policyAccepted) {
-      setError("Please accept the Terms and Returns/Refund policy to continue.");
+      showFieldProblem("checkout-policy", "Please accept the Terms and Returns/Refund policy to continue.");
       return;
     }
     if (!quote) {
@@ -497,7 +498,7 @@ export default function Checkout() {
             </div>
 
             <label className="flex items-start gap-2.5 text-[12.5px] text-steel-600 cursor-pointer">
-              <input type="checkbox" checked={policyAccepted} onChange={(e) => setPolicyAccepted(e.target.checked)} className="mt-0.5" />
+              <input id="checkout-policy" type="checkbox" checked={policyAccepted} onChange={(e) => setPolicyAccepted(e.target.checked)} className="mt-0.5" />
               <span>
                 I agree to the <Link to={POLICY_LINKS.terms} target="_blank" className="underline">Terms &amp; Conditions</Link> and{" "}
                 <Link to={POLICY_LINKS.returns} target="_blank" className="underline">Returns/Refund Policy</Link> (7-day returns &amp; exchanges, secure checkout).

@@ -11,6 +11,7 @@ import { usePortalBrand } from "../lib/portalBrand";
 import { btnPrimary, inputClass, labelClass, Spinner } from "../ui";
 import { PasswordInput } from "../../components/ui/PasswordInput";
 import { SplashLoader } from "../../components/ui/Loader";
+import { showFieldProblem } from "../../lib/fieldProblem";
 
 const DEFAULT_ACCENT = { "--dealer-accent": "#10148F" } as CSSProperties;
 /** Generic Delite imagery that is already public on the storefront (spec §5.1) — never private data. */
@@ -333,8 +334,8 @@ export function SetPassword({ mode }: { mode: "invite" | "reset" | "change" }) {
     e.preventDefault();
     setError(null);
     const problem = passwordProblem(pw);
-    if (problem) return setError(problem);
-    if (pw !== confirm) return setError("The two passwords don't match.");
+    if (problem) return void showFieldProblem("np", problem);
+    if (pw !== confirm) return void showFieldProblem("np2", "The two passwords don't match.");
     setBusy(true);
     const res = await setPassword(pw);
     setBusy(false);

@@ -8,6 +8,7 @@ import { SUPPORT_CATEGORY_LABELS, SUPPORT_PRIORITY, SUPPORT_STATUS, type Support
 import { useDefaultSupportContact } from "../lib/supportContact";
 import { ApiError } from "../lib/transport";
 import { btnPrimary, ErrorState, formatDateTime, inputClass, labelClass, PageLoading, Spinner, useApi } from "../ui";
+import { showFieldProblem } from "../../lib/fieldProblem";
 
 const pill = "inline-block text-[11.5px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap";
 
@@ -73,9 +74,9 @@ function RequestForm({ phone, onSent }: { phone: string; onSent: () => void }) {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setMsg(null);
-    if (!category) return setMsg({ ok: false, text: "Choose a problem type." });
-    if (subject.trim().length < 5) return setMsg({ ok: false, text: "Subject needs at least 5 characters." });
-    if (description.trim().length < 20) return setMsg({ ok: false, text: "Please describe the problem in at least 20 characters." });
+    if (!category) return void showFieldProblem("sr-cat", "Choose a problem type.");
+    if (subject.trim().length < 5) return void showFieldProblem("sr-subject", "Subject needs at least 5 characters.");
+    if (description.trim().length < 20) return void showFieldProblem("sr-desc", "Please describe the problem in at least 20 characters.");
     setBusy(true);
     try {
       const { request } = await dealerApi.createSupportRequest({ category, priority, subject: subject.trim(), description: description.trim(), orderNumber: orderNumber.trim() || undefined });

@@ -5,6 +5,7 @@ import { passwordProblem } from "../lib/passwordPolicy";
 import { useLang } from "../i18n/LanguageContext";
 import { PageLoader } from "../components/ui/Loader";
 import { PasswordInput } from "../components/ui/PasswordInput";
+import { showFieldProblem } from "../lib/fieldProblem";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -30,11 +31,11 @@ export default function ResetPassword() {
     e.preventDefault();
     setError(null);
     if (password !== confirm) {
-      setError(t("auth.passwordMismatch"));
+      showFieldProblem("reset-confirm-password", t("auth.passwordMismatch"));
       return;
     }
     if (passwordProblem(password)) {
-      setError(t("auth.passwordPolicy"));
+      showFieldProblem("reset-new-password", t("auth.passwordPolicy"));
       return;
     }
     setSubmitting(true);

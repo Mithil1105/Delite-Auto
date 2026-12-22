@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { passwordProblem } from "../lib/passwordPolicy";
 import { useLang } from "../i18n/LanguageContext";
 import { useCaptcha } from "../components/auth/useCaptcha";
+import { showFieldProblem } from "../lib/fieldProblem";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -28,11 +29,11 @@ export default function Signup() {
     e.preventDefault();
     setError(null);
     if (password !== confirmPassword) {
-      setError(t("auth.passwordMismatch"));
+      showFieldProblem("signup-confirm-password", t("auth.passwordMismatch"));
       return;
     }
     if (passwordProblem(password)) {
-      setError(t("auth.passwordPolicy"));
+      showFieldProblem("signup-password", t("auth.passwordPolicy"));
       return;
     }
     setSubmitting(true);

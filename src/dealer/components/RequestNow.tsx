@@ -4,6 +4,7 @@ import { Check, X } from "lucide-react";
 import { dealerApi, type CatalogProduct } from "../lib/dealerApi";
 import { ApiError } from "../lib/transport";
 import { btnOutline, btnPrimary, inputClass, labelClass } from "../ui";
+import { showFieldProblem } from "../../lib/fieldProblem";
 
 type Variant = CatalogProduct["variants"][number];
 
@@ -44,7 +45,7 @@ function RequestDialog({ product, variant, quantity, onClose }: Props & { onClos
 
   const send = async (e: FormEvent) => {
     e.preventDefault();
-    if (!(Number(qty) >= 1)) return setError("Enter the quantity you need.");
+    if (!(Number(qty) >= 1)) return void showFieldProblem("request-qty", "Enter the quantity you need.");
     setBusy(true);
     setError(null);
     const sku = variant?.sku ?? product.sku;
