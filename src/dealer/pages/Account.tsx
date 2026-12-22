@@ -112,7 +112,7 @@ export function Account() {
           <input type="checkbox" className="mt-1" checked={muted} disabled={soundBusy} onChange={(event) => void setMuted(event.target.checked)} />
           <span><strong>Mute order sounds</strong><span className="mt-0.5 block text-[12.5px] text-steel-500">Mutes the alert chime and spoken updates for confirmations, rejections, and delivery progress. On-screen alerts still appear.</span></span>
         </label>
-        <button type="button" disabled={muted} onClick={() => announceOrder("accepted", "Order confirmed")} className={`${btnOutline} mt-3`}>Play test sound</button>
+        <button type="button" disabled={muted} onClick={() => announceOrder("accepted", "Order approved")} className={`${btnOutline} mt-3`}>Play test sound</button>
         {soundMsg && <p role={soundMsg.ok ? "status" : "alert"} className={`mt-3 text-[12.5px] ${soundMsg.ok ? "text-emerald-700" : "text-sale"}`}>{soundMsg.text}</p>}
       </section>
 

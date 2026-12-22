@@ -2,15 +2,20 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { CheckCircle2, CircleX, PackageCheck, X } from "lucide-react";
 import { announceOrder, orderSoundBlocked, unlockOrderAnnouncement, type OrderAlertKind } from "../lib/orderAnnouncement";
 
-interface ToastEntry {
-  id: number;
+/** One order alert: a short headline (also what is spoken unless `spoken` says otherwise) and the order it is about. */
+export interface OrderAlert {
   kind: OrderAlertKind;
   title: string;
-  message: string;
+  detail?: string;
+  spoken?: string;
+}
+
+interface ToastEntry extends OrderAlert {
+  id: number;
 }
 
 interface DealerToastContextValue {
-  showToast: (message: string, kind?: OrderAlertKind, spokenMessage?: string) => void;
+  showToast: (alert: OrderAlert) => void;
 }
 
 const DealerToastContext = createContext<DealerToastContextValue | null>(null);
@@ -44,11 +49,10 @@ export function DealerToastProvider({ children, soundEnabled = true }: { childre
     return () => window.removeEventListener("keydown", close);
   }, [toast]);
 
-  const showToast = useCallback((message: string, kind: OrderAlertKind = "progress", spokenMessage = message) => {
+  const showToast = useCallback((alert: OrderAlert) => {
     idRef.current += 1;
-    const title = kind === "accepted" ? "Order confirmed" : kind === "rejected" ? "Order rejected" : "Order progress updated";
-    setToast({ id: idRef.current, kind, title, message });
-    if (soundEnabled) announceOrder(kind, spokenMessage);
+    setToast({ id: idRef.current, ...alert });
+    if (soundEnabled) announceOrder(alert.kind, alert.spoken ?? alert.title);
     window.clearTimeout(timerRef.current);
     timerRef.current = window.setTimeout(() => setToast(null), 12000);
   }, [soundEnabled]);
@@ -64,8 +68,8 @@ export function DealerToastProvider({ children, soundEnabled = true }: { childre
               {toast.kind === "accepted" ? <CheckCircle2 className="h-7 w-7" /> : toast.kind === "rejected" ? <CircleX className="h-7 w-7" /> : <PackageCheck className="h-7 w-7" />}
             </div>
             <h2 className="text-xl font-semibold text-ink">{toast.title}</h2>
-            <p className="mt-2 whitespace-pre-line text-[14px] leading-6 text-steel-700">{toast.message}</p>
-            {soundEnabled && <p className="mt-4 text-[11.5px] text-steel-500">{orderSoundBlocked() ? "Click anywhere to hear this alert." : "Sound enabled · You can mute alerts in Account settings"}</p>}
+            {toast.detail && <p className="mt-2 whitespace-pre-line text-[14px] leading-6 text-steel-700">{toast.detail}</p>}
+            {soundEnabled && orderSoundBlocked() && <p className="mt-4 text-[11.5px] text-steel-500">Click anywhere to hear this alert.</p>}
           </section>
         </div>
       )}

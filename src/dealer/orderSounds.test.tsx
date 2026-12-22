@@ -67,11 +67,11 @@ async function render(soundEnabled: boolean) {
 describe("order sounds", () => {
   it("chimes and speaks with the pop-up, and Escape closes it", async () => {
     const view = await render(true);
-    await act(async () => show("Order DLR-1 is confirmed.", "accepted", "Order confirmed"));
+    await act(async () => show({ kind: "accepted", title: "Order approved", detail: "DLR-1" }));
     await act(async () => void vi.advanceTimersByTime(500));
-    expect(view.host.textContent).toContain("Order DLR-1 is confirmed.");
+    expect(view.host.textContent).toBe("Order approvedDLR-1"); // no "sound enabled" or other extra text
     expect(notes).toEqual([659, 784, 988]);
-    expect(spoken).toEqual(["Order confirmed"]);
+    expect(spoken).toEqual(["Order approved"]);
     await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
     expect(view.host.textContent).toBe("");
     view.done();
@@ -85,12 +85,18 @@ describe("order sounds", () => {
       spoken.length = 0;
       await act(async () => live.send({ orderId: "o1", orderNumber: "DLR-1", ...payload }));
       await act(async () => void vi.advanceTimersByTime(500));
-      return [host.querySelector('[role="status"] p')?.textContent, ...spoken];
+      return [host.querySelector('[role="status"]')?.textContent?.replace("\n", " ") ?? null, ...spoken];
     };
-    expect(await signal({ status: "confirmed", cause: "accepted" })).toEqual(["Order DLR-1 is confirmed.", "Order confirmed"]);
-    expect(await signal({ status: "cancelled", cause: "rejected", reason: "Out of stock" })).toEqual([expect.stringMatching(/^Order DLR-1 was rejected\.\s+Reason: Out of stock$/), "Order rejected"]);
-    expect(await signal({ status: "confirmed", cause: "tracking_updated", milestone: "shipped" })).toEqual(["Progress updated to Shipped for DLR-1.", "Progress updated to Shipped"]);
-    expect(await signal({ status: "confirmed" })).toEqual(["Order DLR-1 is confirmed.", "Order confirmed"]); // confirmed in Odoo
+    expect(await signal({ status: "confirmed", cause: "accepted" })).toEqual(["Order approvedDLR-1", "Order approved"]);
+    // The plain status signal that follows must not replace the decision or cut its voice.
+    expect(await signal({ status: "confirmed" })).toEqual(["Order approvedDLR-1"]);
+    expect(await signal({ status: "cancelled", cause: "rejected", reason: "Out of stock" })).toEqual(["Order rejectedDLR-1 Reason: Out of stock", "Order rejected"]);
+    expect(await signal({ status: "cancelled" })).toEqual(["Order rejectedDLR-1 Reason: Out of stock"]);
+    expect(await signal({ status: "confirmed", cause: "tracking_updated", milestone: "delivered" })).toEqual(["DeliveredDLR-1", "Delivered"]);
+    expect(await signal({ status: "confirmed", cause: "tracking_updated", milestone: "packed" })).toEqual(["Packed / readyDLR-1", "Packed"]);
+    expect(await signal({ status: "confirmed", cause: "tracking_updated" })).toEqual(["Tracking updatedDLR-1", "Tracking updated"]);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(await signal({ status: "confirmed" })).toEqual(["Order approvedDLR-1", "Order approved"]); // confirmed in Odoo
     act(() => root.unmount());
     host.remove();
   });
@@ -99,7 +105,7 @@ describe("order sounds", () => {
     const activation = { hasBeenActive: false };
     Object.defineProperty(navigator, "userActivation", { value: activation, configurable: true });
     const view = await render(true);
-    await act(async () => show("Order DLR-1 is confirmed.", "accepted", "Order confirmed"));
+    await act(async () => show({ kind: "accepted", title: "Order approved", detail: "DLR-1" }));
     await act(async () => void vi.advanceTimersByTime(500));
     expect(spoken).toEqual([]);
     expect(view.host.textContent).toContain("Click anywhere to hear this alert.");
@@ -107,7 +113,7 @@ describe("order sounds", () => {
     await act(async () => void window.dispatchEvent(new Event("pointerup")));
     await act(async () => void window.dispatchEvent(new Event("pointerup"))); // played once only
     await act(async () => void vi.advanceTimersByTime(500));
-    expect(spoken).toEqual(["Order confirmed"]);
+    expect(spoken).toEqual(["Order approved"]);
     expect(notes).toEqual([659, 784, 988]);
     view.done();
     Reflect.deleteProperty(navigator, "userActivation");
@@ -115,9 +121,9 @@ describe("order sounds", () => {
 
   it("stays silent when muted but still shows the pop-up", async () => {
     const view = await render(false);
-    await act(async () => show("Order DLR-1 was rejected.", "rejected", "Order rejected"));
+    await act(async () => show({ kind: "rejected", title: "Order rejected", detail: "DLR-1" }));
     await act(async () => void vi.advanceTimersByTime(500));
-    expect(view.host.textContent).toContain("Order DLR-1 was rejected.");
+    expect(view.host.textContent).toContain("Order rejected");
     expect(notes).toEqual([]);
     expect(spoken).toEqual([]);
     view.done();

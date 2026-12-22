@@ -6,17 +6,34 @@
 |----------------|----------------------------------------------------------------|
 | Feature name   | Pop-up, chime and spoken alert for dealer order updates        |
 | File           | `Documentations MD/dealer-order-sounds.md`                     |
-| Branch         | `jay/features/dealer-portal-and-security-order-tracking`       |
+| Branch         | `jay/features/dealer-order-alerts-voice` (first built on `jay/features/dealer-portal-and-security-order-tracking`) |
 | Owner          | Jay                                                            |
 | Status         | Server and database live 2026-12-08; website not published, not committed |
 | Created        | 2026-12-08                                                     |
-| Last updated   | 2026-12-08                                                     |
+| Last updated   | 2026-12-22                                                     |
 
 ## Summary
 
 When Delite accepts, rejects or updates tracking on an order, the dealer's open portal shows a pop-up,
 plays a short chime and speaks a few words ("Order confirmed"). Each dealer user can mute the sound in
 Account settings; the pop-up still appears.
+
+## 2026-12-22 change: short alerts, steadier voice
+
+- The pop-up shows only the headline and the order number: "Order approved", "Order rejected" (with
+  the reason), or the stage reached ("Packed / ready", "Shipped", "Delivered"). The words "Progress
+  updated to", "Sound enabled · You can mute..." and "for DLR-…" are gone. "Click anywhere to hear
+  this alert." still shows when the browser is blocking sound.
+- The voice says the same headline, and for a stage only the stage ("Delivered").
+- A second plain status signal from Odoo used to arrive right after an approval or rejection. It
+  replaced the pop-up and cut the voice off; for a rejection it showed "Progress updated to
+  Cancelled". Such signals for the same order are now ignored for 60 seconds.
+- Voice: picks a real English voice (Indian English first), resumes a paused speech queue, and the
+  chime is louder (0.12 → 0.2).
+- Files: `DealerToastProvider.tsx` (`showToast({ kind, title, detail, spoken })`), `DealerShell.tsx`
+  (`OrderUpdateToast`), `orderAnnouncement.ts`, `Account.tsx` (test sound says "Order approved"),
+  `orderSounds.test.tsx`.
+- Not checked: hearing it on a real dealer session; the browser used here cannot speak.
 
 ## Why
 
@@ -87,3 +104,4 @@ None new.
 |------------|--------|-----------------|
 | 2026-12-08 | Claude | Initial version |
 | 2026-12-08 | Claude | A blocked alert is played on the first click; test covers every signal |
+| 2026-12-22 | Claude | Shorter pop-up text, approve/reject voice kept when a second status signal follows, steadier voice. |

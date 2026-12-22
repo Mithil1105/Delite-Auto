@@ -2,6 +2,7 @@ export type OrderAlertKind = "accepted" | "rejected" | "progress";
 
 let audioContext: AudioContext | null = null;
 let speechTimer: ReturnType<typeof setTimeout> | undefined;
+let activeUtterance: SpeechSynthesisUtterance | null = null;
 
 /** Call from a user gesture (the account sound toggle) so later realtime alerts can play audio. */
 export function unlockOrderAnnouncement() {
@@ -26,7 +27,7 @@ function chime(kind: OrderAlertKind) {
       osc.type = "sine";
       osc.frequency.value = frequency;
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.12, start + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.2, start + 0.025);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.14);
       osc.connect(gain);
       gain.connect(ctx.destination);
@@ -68,8 +69,19 @@ export function announceOrder(kind: OrderAlertKind, spokenMessage: string) {
   }
   chime(kind);
   if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return;
+  const synth = window.speechSynthesis;
   const utterance = new SpeechSynthesisUtterance(spokenMessage);
-  utterance.lang = "en-IN";
+  // Pick a real English voice (Indian English first) so the words are never silently dropped
+  // when the browser has no voice for the requested language.
+  const voices = synth.getVoices?.() ?? [];
+  const voice = voices.find((v) => v.lang === "en-IN") ?? voices.find((v) => v.lang.toLowerCase().startsWith("en"));
+  if (voice) utterance.voice = voice;
+  utterance.lang = voice?.lang ?? "en-IN";
+  utterance.volume = 1;
   utterance.rate = 0.95;
-  speechTimer = setTimeout(() => window.speechSynthesis.speak(utterance), 420); // after the chime
+  activeUtterance = utterance; // held so the browser cannot discard it before it is spoken
+  speechTimer = setTimeout(() => {
+    synth.resume?.(); // a paused queue would swallow the words
+    synth.speak(activeUtterance ?? utterance);
+  }, 420); // after the chime
 }

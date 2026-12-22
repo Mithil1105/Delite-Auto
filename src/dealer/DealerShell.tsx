@@ -1,4 +1,4 @@
-import { createContext, Suspense, useCallback, useContext, useEffect, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { createContext, Suspense, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Bell, ChevronDown, LogOut, Menu, Search, ShoppingCart, X } from "lucide-react";
 import { useDealerAuth } from "./DealerAuth";
@@ -10,7 +10,7 @@ import { ApiError, dataChanged, isDealerPreview } from "./lib/transport";
 import { useDealerOrderRealtime, useDealerPortalRealtime } from "./lib/realtime";
 import { ORDER_STATUS, btnOutline, btnPrimary, ErrorState, PageLoading, Spinner } from "./ui";
 import { SplashLoader } from "../components/ui/Loader";
-import { DealerToastProvider, useDealerToast } from "./components/DealerToastProvider";
+import { DealerToastProvider, useDealerToast, type OrderAlert } from "./components/DealerToastProvider";
 import { CartButton } from "../components/cart/CartButton";
 import { DealerCartProvider } from "./cart/DealerCartProvider";
 
@@ -21,19 +21,28 @@ import { DealerCartProvider } from "./cart/DealerCartProvider";
  * existing pattern. */
 export function OrderUpdateToast({ dealerId }: { dealerId: string }) {
   const { showToast } = useDealerToast();
+  // The server can send a second, plain status signal right after an approval or rejection (Odoo
+  // catching up). It must not replace the decision alert or cut its voice off.
+  const decided = useRef(new Map<string, number>());
   const { reconnecting } = useDealerOrderRealtime(dealerId, () => {}, (p) => {
-    // `cause` is only set for an admin's own accept/reject decision — a clearer, dedicated message
-    // than the generic one below, which still covers everything else (tracking updates, Odoo drift).
-    if (p.cause === "accepted") return showToast(`${p.orderNumber ? `Order ${p.orderNumber}` : "Your order"} is confirmed.`, "accepted", "Order confirmed");
-    if (p.cause === "rejected") return showToast(`${p.orderNumber ? `Order ${p.orderNumber}` : "Your order"} was rejected.${p.reason ? `\nReason: ${p.reason}` : ""}`, "rejected", "Order rejected");
+    const detail = p.orderNumber ?? undefined;
+    const decide = (alert: OrderAlert) => {
+      decided.current.set(p.orderId, Date.now());
+      showToast(alert);
+    };
+    // `cause` is only set for an admin's own approve/reject decision.
+    if (p.cause === "accepted") return decide({ kind: "accepted", title: "Order approved", detail });
+    if (p.cause === "rejected") return decide({ kind: "rejected", title: "Order rejected", detail: [detail, p.reason ? `Reason: ${p.reason}` : null].filter(Boolean).join("\n") || undefined });
     if (p.cause === "tracking_updated") {
-      const milestone = p.milestone ? MILESTONE_LABELS[p.milestone as keyof typeof MILESTONE_LABELS] : null;
-      return showToast(milestone ? `Progress updated to ${milestone}${p.orderNumber ? ` for ${p.orderNumber}` : ""}.` : "Shipment tracking details updated.", "progress", milestone ? `Progress updated to ${milestone}` : "Shipment tracking details updated");
+      const stage = p.milestone ? MILESTONE_LABELS[p.milestone as keyof typeof MILESTONE_LABELS] : null;
+      return showToast(stage ? { kind: "progress", title: stage, detail, spoken: stage.replace(/ \/ ready$/, "") } : { kind: "progress", title: "Tracking updated", detail });
     }
-    // Confirmed directly in Odoo: the same news as an admin accepting it here.
-    if (p.status === "confirmed") return showToast(`${p.orderNumber ? `Order ${p.orderNumber}` : "Your order"} is confirmed.`, "accepted", "Order confirmed");
-    const status = ORDER_STATUS[p.status]?.label ?? p.status;
-    showToast(`Progress updated to ${status}${p.orderNumber ? ` for ${p.orderNumber}` : ""}.`, "progress", `Progress updated to ${status}`);
+    if (Date.now() - (decided.current.get(p.orderId) ?? 0) < 60_000) return;
+    // Confirmed directly in Odoo: the same news as an admin approving it here.
+    if (p.status === "confirmed") return decide({ kind: "accepted", title: "Order approved", detail });
+    if (p.status === "cancelled") return decide({ kind: "rejected", title: "Order cancelled", detail });
+    const stage = ORDER_STATUS[p.status]?.label ?? p.status;
+    showToast({ kind: "progress", title: stage, detail });
   });
   if (!reconnecting) return null;
   return <p role="status" className="fixed bottom-3 left-3 z-50 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-[12px] print:hidden">Live updates paused — reconnecting…</p>;
