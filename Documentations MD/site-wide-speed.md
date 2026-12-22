@@ -8,9 +8,9 @@
 | File           | `Documentations MD/site-wide-speed.md` |
 | Branch         | `jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support` |
 | Owner          | Jay |
-| Status         | Done (front end only); not seen on the live site; not committed |
+| Status         | Done (front end only); not seen on the live site; merged to main 2026-12-22 |
 | Created        | 2026-12-09 |
-| Last updated   | 2026-12-09 |
+| Last updated   | 2026-12-22 |
 
 ## Summary
 
@@ -42,3 +42,5 @@ old `odooCheckoutHandoff` failures. Not measured on the live site.
 | Date       | Author | Change |
 |------------|--------|--------|
 | 2026-12-09 | Claude | Added idle page prefetch for the storefront and dealer portal, and Supabase preconnect. |
+| 2026-12-12 | Claude | Status corrected: the work is committed. Added the missing row in index.md. |
+| 2026-12-22 | Claude | Merged to `main` with the rest of Jay's branches (loader, dealer portal, speed and caching); status updated. |

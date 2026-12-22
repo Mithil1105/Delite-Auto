@@ -8,9 +8,9 @@
 | File           | `Documentations MD/delite-writing-loader.md` |
 | Branch         | jay/feature/loader-animation |
 | Owner          | Jay |
-| Status         | Done (branch only, not merged or deployed) |
+| Status         | Done; merged to main 2026-12-22 |
 | Created        | 2026-12-10 |
-| Last updated   | 2026-12-10 |
+| Last updated   | 2026-12-22 |
 
 ## Summary
 
@@ -69,3 +69,4 @@ temporary page: one animation showed. Signed-in admin and dealer screens not vie
 | 2026-12-10 | Claude | Initial version |
 | 2026-12-10 | Claude | One loader at a time after a 300 ms wait; removed the top tag, route bar and the logo in buttons, labels and image placeholders. |
 | 2026-12-10 | Claude | Cards, tables and dialogs show plain "Loading…" text; the animation is for whole pages only. |
+| 2026-12-22 | Claude | Merged to `main` with the rest of Jay's branches (loader, dealer portal, speed and caching); status updated. |

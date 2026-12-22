@@ -10,7 +10,7 @@
 | Owner          | Claude (for Jay) |
 | Status         | Base order tracking (delivery/timeline/notifications/alerts/Activity filters) is **deployed live** — migration `20261207110000` applied and `admin-dealers`/`dealer-portal` redeployed. The manual-tracking + multi-shipment + milestone-ladder + toast + confirmation-doc round (this revision) is code complete and verified locally only (118 dealer engine tests, `tsc -b`, `typecheck:server`); migration `20261207120000_dealer_order_manual_tracking.sql` is written but **not yet applied**, per the explicit "no production migrations/deploys during this round's implementation/testing" instruction. |
 | Created        | 2026-12-07 |
-| Last updated   | 2026-12-07 |
+| Last updated   | 2026-12-12 |
 
 ## Summary
 
@@ -119,6 +119,12 @@ feature updated in real-time", plus the order-tracking design-doc round that fol
   timeline event, not just the placement date), and the footer explicitly states "This is an order
   confirmation, not a payment receipt or tax invoice." A non-confirmed order still prints as a generic
   purchase-request document, unchanged.
+- **Shipment update messages (commit `9620846`, written up 2026-12-12):** `orders.trackingUpdate` now sends
+  `cause: "tracking_updated"` and the new `milestone` on the `dealer-orders:{dealerId}` broadcast. The dealer
+  toast (`DealerShell.tsx`) then reads "Shipment tracking updated — now {milestone}." (or "Shipment tracking
+  details updated." with no milestone) instead of the generic "Order update — now X", and the notification
+  bell (`NotificationBell.tsx`) labels the event "Shipment tracking updated". Payload type widened in
+  `src/dealer/lib/realtime.ts`.
 
 **Explicitly not included:**
 - No new order status — fulfillment/delivery detail is a live overlay on the existing
@@ -220,9 +226,9 @@ feature updated in real-time", plus the order-tracking design-doc round that fol
 - New dealer actions `notifications.list` → `{ seenBefore, items: { id, at, event, orderId, orderNumber, unread }[] }`
   and `notifications.markSeen` → `{ ok: true }`.
 - Realtime broadcast events (payload never contains order/dealer content):
-  - `dealer-orders:{dealerId}` / `order_updated` — `{ orderId, status, cause?: "accepted" | "rejected" }`
-    (`cause` is set only by `orders.accept`/`orders.reject`; `orders.trackingUpdate` and the Odoo-drift
-    status refresh omit it)
+  - `dealer-orders:{dealerId}` / `order_updated` — `{ orderId, status, cause?: "accepted" | "rejected" | "tracking_updated", milestone? }`
+    (`cause` is set by `orders.accept`, `orders.reject` and `orders.trackingUpdate`; `milestone` only by the
+    last; the Odoo-drift status refresh omits both)
   - `admin-dealer-orders` / `pending_count_changed` — `{}`
 
 ## Dependencies
@@ -303,3 +309,4 @@ feature updated in real-time", plus the order-tracking design-doc round that fol
 | 2026-12-07 | Claude | **Fixed a real live bug reported by the user**: accepting an order (no manual tracking entered) made the dealer tracker jump straight to "Packed / ready", because `orderMilestone()` treated Odoo's `stock.picking` `"assigned"` state (mere stock reservation, Odoo's own "Ready") as a packing confirmation. Removed that auto-inference — `"packed"` is now reachable only via an admin's manual tracking entry, same as `"delivered"`; the ladder falls back to `"confirmed"` until Odoo actually ships (`"done"` → `"shipped"`) or an admin says otherwise. Also closed a real-time gap: `orders.trackingUpdate` now fires the admin `pending_count_changed` "go refetch" signal too (previously only accept/reject/a synced placement did), and the admin's single-order modal now subscribes to it — so both portals (dealer and every open admin view) stay live-in-sync with no page refresh and no mismatch between them. 136 dealer engine tests (1 updated), `tsc -b`/`typecheck:server` clean. Deployed live (no migration needed, logic-only change); verified live in the browser: an order with Odoo `"assigned"` and no manual override now correctly shows "Confirmed", not "Packed / ready". |
 | 2026-12-07 | Claude | Admin timeline now shows what changed on each `order.tracking_updated` entry (carrier/ref/milestone/ETA/note from that entry's `newValue`, already returned by the API but previously unrendered) — user reported three identical-looking "tracking updated" rows with no way to tell them apart. Dealer's own timeline is untouched (still the bare event name), per explicit instruction. Frontend-only, `tsc -b` clean, 136 dealer engine tests unaffected. Verified live in the browser. |
 | 2026-12-08 | Claude | Admin Dealer orders: order count now sits to the right of the filters; pager only when there is more than one page. |
+| 2026-12-12 | Claude | Wrote up the shipment update notification fix (commit `9620846`), which had no document change. |

@@ -8,9 +8,9 @@
 | File           | `Documentations MD/site-wide-caching.md` |
 | Branch         | `jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support` |
 | Owner          | Jay |
-| Status         | Done (front end only); not yet seen on the live site; not committed |
+| Status         | Done (front end only); not yet seen on the live site; merged to main 2026-12-22 |
 | Created        | 2026-12-09 |
-| Last updated   | 2026-12-10 |
+| Last updated   | 2026-12-22 |
 
 ## Summary
 
@@ -54,3 +54,5 @@ clear by prefix). Type check clean; `src` and `supabase/functions/_shared` tests
 |------------|--------|--------|
 | 2026-12-09 | Claude | Added the private read cache and applied it to the dealer portal, admin lists and customer orders. |
 | 2026-12-10 | Claude | Extended the cache to customer addresses and order detail, admin users and media library. Integrations left fresh. |
+| 2026-12-12 | Claude | Status corrected: the work is committed. Added the missing row in index.md. |
+| 2026-12-22 | Claude | Merged to `main` with the rest of Jay's branches (loader, dealer portal, speed and caching); status updated. |

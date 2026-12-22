@@ -10,7 +10,7 @@
 | Owner          | Jay |
 | Status         | Proposal only; nothing has been changed; needs seniors' approval |
 | Created        | 2026-12-09 |
-| Last updated   | 2026-12-09 |
+| Last updated   | 2026-12-12 |
 
 ## The problem in one paragraph
 
@@ -68,3 +68,4 @@ region of an existing project, so this is a copy and a switch, not a setting.
 | Date       | Author | Change |
 |------------|--------|--------|
 | 2026-12-09 | Claude | Wrote the proposal. Nothing has been changed. |
+| 2026-12-12 | Claude | Added the missing row in index.md. |
