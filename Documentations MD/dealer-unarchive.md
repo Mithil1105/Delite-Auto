@@ -54,3 +54,5 @@ Everyone must sign in again after unarchiving, because archiving ended their ses
 |------------|--------|------------------------------------------|
 | 2026-12-23 | Claude | Initial version. |
 | 2026-12-23 | Claude | Merged to main. The admin-dealers function still has to be deployed. |
+| 2026-12-23 | Claude | admin-dealers function deployed to delite-auto (version 48). |
+| 2026-12-23 | Claude | Test now covers every Access action being refused by the server; removed the duplicate back arrow on a dealer's pages (local only). |

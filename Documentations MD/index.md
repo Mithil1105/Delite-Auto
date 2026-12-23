@@ -357,3 +357,5 @@ Template for new docs: [template.md](template.md)
 | 2026-12-22 | Claude | Added form-error-highlight.md: wrong fields are outlined and scrolled to in every form. |
 | 2026-12-23 | Claude | Added dealer-unarchive.md. |
 | 2026-12-23 | Claude | dealer-unarchive.md merged to main; server function not yet deployed. |
+| 2026-12-23 | Claude | dealer-unarchive.md: admin-dealers function deployed; nothing left to apply for this feature. |
+| 2026-12-23 | Claude | dealer-unarchive.md: one back arrow on a dealer's pages; server lock tests (local only). |

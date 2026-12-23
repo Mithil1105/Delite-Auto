@@ -230,6 +230,12 @@ describe("team users and sessions", () => {
     await expectCode(admin("dealers.setUserStatus", { id: d.id, userId: user.id, status: "disabled" }), "CONFLICT");
     await expectCode(admin("dealers.revokeSessions", { id: d.id }), "CONFLICT");
     await expectCode(admin("dealers.setStatus", { id: d.id, status: "suspended" }), "CONFLICT");
+    // The rest of the Access tab is refused by the server too, not only greyed out on screen.
+    await expectCode(admin("dealers.invite", { id: d.id }), "CONFLICT");
+    await expectCode(admin("dealers.addUser", { id: d.id, email: "new@apex.test" }), "CONFLICT");
+    await expectCode(admin("dealers.editUser", { id: d.id, userId: user.id, email: "other@apex.test" }), "CONFLICT");
+    await expectCode(admin("dealers.setUserName", { id: d.id, userId: user.id, name: "New name" }), "CONFLICT");
+    await expectCode(admin("dealers.whatsappDraft", { id: d.id, userId: user.id, purpose: "reset" }), "CONFLICT");
     const back = await admin("dealers.setStatus", { id: d.id, status: "active" });
     expect(["active", "invited"]).toContain(back.dealer.status);
     expect(await admin("dealers.sendReset", { id: d.id, userId: user.id })).toEqual({ sent: true });

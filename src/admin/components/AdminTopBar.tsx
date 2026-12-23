@@ -25,6 +25,9 @@ export function AdminTopBar({ onOpenMobileMenu }: AdminTopBarProps) {
     await signOut();
     navigate("/admin/login", { replace: true });
   };
+  // A single dealer's pages have their own "All dealers" link, so a second back arrow here would be a duplicate.
+  const hasOwnBackLink = /^\/admin\/dealers\/[^/]+/.test(location.pathname);
+
   const onBack = () => {
     if (window.history.state?.idx > 0) navigate(-1);
     else navigate("/admin");
@@ -36,9 +39,11 @@ export function AdminTopBar({ onOpenMobileMenu }: AdminTopBarProps) {
         <button type="button" onClick={onOpenMobileMenu} className="lg:hidden p-1.5 -ml-1.5" aria-label="Open menu">
           <Menu className="w-5 h-5" />
         </button>
-        <button type="button" onClick={onBack} className="grid place-items-center w-9 h-9 rounded-lg text-steel-600 hover:text-ink hover:bg-steel-100 transition-colors" aria-label="Go back" title="Go back">
-          <ArrowLeft className="w-5 h-5" />
-        </button>
+        {!hasOwnBackLink && (
+          <button type="button" onClick={onBack} className="grid place-items-center w-9 h-9 rounded-lg text-steel-600 hover:text-ink hover:bg-steel-100 transition-colors" aria-label="Go back" title="Go back">
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+        )}
         <h1 className="text-[15px] font-semibold truncate">{title}</h1>
       </div>
 
