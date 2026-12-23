@@ -106,7 +106,7 @@ export default function DealerDetail() {
       {confirm && (
         <Modal title={confirm === "suspended" ? "Suspend this dealer?" : "Archive this dealer?"} onClose={() => setConfirm(null)}>
           <p className="text-[13.5px] mb-4">
-            {confirm === "suspended" ? "They lose purchasing access immediately. Orders and prices are kept, and you can reactivate them." : "Archiving closes the account permanently. Order history stays visible to admins. This can't be undone."}
+            {confirm === "suspended" ? "They lose purchasing access immediately. Orders and prices are kept, and you can reactivate them." : "Archiving closes the account and signs everyone out. Order history stays visible to admins. You can unarchive it from the Access tab."}
           </p>
           <div className="flex justify-end gap-2">
             <button type="button" className={btnOutline} onClick={() => setConfirm(null)}>Cancel</button>

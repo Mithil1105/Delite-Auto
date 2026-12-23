@@ -222,6 +222,19 @@ describe("team users and sessions", () => {
     await expectCode(engine.resolveSession(authId, "r", iat(clock) - 5), "UNAUTHENTICATED"); // old login can't be reused after reactivation
   });
 
+  it("an archived dealer is locked until it is unarchived", async () => {
+    const { d } = await teamDealer();
+    const user = (await admin("dealers.get", { id: d.id })).users[0];
+    await admin("dealers.setStatus", { id: d.id, status: "archived" });
+    await expectCode(admin("dealers.sendReset", { id: d.id, userId: user.id }), "CONFLICT");
+    await expectCode(admin("dealers.setUserStatus", { id: d.id, userId: user.id, status: "disabled" }), "CONFLICT");
+    await expectCode(admin("dealers.revokeSessions", { id: d.id }), "CONFLICT");
+    await expectCode(admin("dealers.setStatus", { id: d.id, status: "suspended" }), "CONFLICT");
+    const back = await admin("dealers.setStatus", { id: d.id, status: "active" });
+    expect(["active", "invited"]).toContain(back.dealer.status);
+    expect(await admin("dealers.sendReset", { id: d.id, userId: user.id })).toEqual({ sent: true });
+  });
+
   it("admin can send a single-use password reset to a dealer user", async () => {
     const { d } = await teamDealer();
     const user = (await admin("dealers.get", { id: d.id })).users[0];

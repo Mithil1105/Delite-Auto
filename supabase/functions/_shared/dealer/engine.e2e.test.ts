@@ -179,7 +179,9 @@ describe("Phase 1 — admin: dealer lifecycle, catalogue, pricing, invite", () =
     expect((await asDealer(auth.users.get("owner@apex.test")!)).dealer.status).toBe("active");
     await admin("dealers.setStatus", { id: d.id, status: "archived" });
     await expectCode(asDealer(auth.users.get("owner@apex.test")!), "DEALER_INACTIVE");
-    await expectCode(admin("dealers.setStatus", { id: d.id, status: "active" }), "CONFLICT"); // archived is terminal
+    await expectCode(admin("dealers.setStatus", { id: d.id, status: "suspended" }), "CONFLICT"); // only unarchive leaves "archived"
+    await admin("dealers.setStatus", { id: d.id, status: "active" });
+    expect((await asDealer(auth.users.get("owner@apex.test")!)).dealer.status).toBe("active");
   });
 
   it("bulk suspend needs explicit confirmation and skips ineligible dealers", async () => {

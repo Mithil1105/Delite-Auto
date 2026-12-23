@@ -179,7 +179,7 @@ export default function DealersList() {
             {"bulk" in confirm
               ? `${selected.size} dealer${selected.size === 1 ? "" : "s"} will lose purchasing access immediately and be signed out. Their order history is kept. You can reactivate them later.`
               : confirm.to === "archived"
-                ? "Archiving closes the account permanently and signs everyone out. Order history stays visible to admins. This can't be undone."
+                ? "Archiving closes the account and signs everyone out. Order history stays visible to admins. You can unarchive it from the dealer's Access tab."
                 : "They lose purchasing access immediately and are signed out. Orders and prices are kept, and you can reactivate them."}
           </p>
           <div className="flex justify-end gap-2">

@@ -208,6 +208,11 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     if (!ALLOWED_TRANSITIONS[from].includes(to)) throw new DealerError("CONFLICT", `A ${from} dealer cannot become ${to}`);
   }
 
+  /** An archived dealer is read-only: nothing about its logins changes until it is unarchived. */
+  function assertNotArchived(dealer: DealerRow): void {
+    if (dealer.status === "archived") throw new DealerError("CONFLICT", "This dealer is archived. Unarchive it first");
+  }
+
   function genDealerCode(displayName: string): string {
     const letters = displayName.replace(/[^A-Za-z]/g, "").toUpperCase().slice(0, 3).padEnd(3, "X");
     const digits = String(Math.floor(random() * 9000) + 1000);
@@ -1031,7 +1036,12 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       if (!(to in ALLOWED_TRANSITIONS)) throw new DealerError("VALIDATION", "Unknown status");
       if (to === "invited") throw new DealerError("VALIDATION", "Use “Activate & send invite” to invite a dealer");
       let target: DealerStatus = to;
-      if (dealer.status === "suspended" && to === "active") {
+      const unarchive = dealer.status === "archived" && to === "active";
+      if (unarchive) {
+        // Back to where its logins left it: signed in before, only invited, or never set up.
+        const users = await repo.listDealerUsers(dealer.id);
+        target = users.some((u) => u.status === "active") ? "active" : users.length > 0 ? "invited" : "draft";
+      } else if (dealer.status === "suspended" && to === "active") {
         // Re-activating never skips onboarding: a dealer who never signed in goes back to "invited".
         const users = await repo.listDealerUsers(dealer.id);
         target = users.some((u) => u.status === "active") ? "active" : "invited";
@@ -1039,7 +1049,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const updated = await repo.updateDealer(dealer.id, { status: target });
       // Suspension/archival also ends every live session, so reactivation always needs a fresh sign-in.
       if (target === "suspended" || target === "archived") await revokeDealerSessions(dealer.id);
-      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: `dealer.${target === "suspended" ? "suspended" : target === "archived" ? "archived" : "reactivated"}`, entity: "dealer", entityId: dealer.id, oldValue: { status: dealer.status }, newValue: { status: target }, requestId: a.requestId });
+      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: `dealer.${unarchive ? "unarchived" : target === "suspended" ? "suspended" : target === "archived" ? "archived" : "reactivated"}`, entity: "dealer", entityId: dealer.id, oldValue: { status: dealer.status }, newValue: { status: target }, requestId: a.requestId });
       return { dealer: updated };
     },
 
@@ -1137,6 +1147,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
 
     "dealers.setUserName": async (a, p) => {
       const dealer = await mustDealer(reqUuid(p, "id"));
+      assertNotArchived(dealer);
       const userId = reqUuid(p, "userId", "User");
       const user = (await repo.listDealerUsers(dealer.id)).find((u) => u.id === userId);
       if (!user) throw new DealerError("NOT_FOUND", "User not found");
@@ -1145,6 +1156,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
 
     "dealers.setUserStatus": async (a, p) => {
       const dealer = await mustDealer(reqUuid(p, "id"));
+      assertNotArchived(dealer);
       const userId = reqUuid(p, "userId", "User");
       const to = reqStr(p, "status", 10);
       if (to !== "disabled" && to !== "active") throw new DealerError("VALIDATION", "Status must be disabled or active");
@@ -1215,6 +1227,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
 
     "dealers.sendReset": async (a, p) => {
       const dealer = await mustDealer(reqUuid(p, "id"));
+      assertNotArchived(dealer);
       const user = (await repo.listDealerUsers(dealer.id)).find((u) => u.id === reqUuid(p, "userId", "User"));
       if (!user) throw new DealerError("NOT_FOUND", "User not found");
       if (user.status === "disabled") throw new DealerError("CONFLICT", "Enable this user before sending a reset");
@@ -1250,6 +1263,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
 
     "dealers.revokeSessions": async (a, p) => {
       const dealer = await mustDealer(reqUuid(p, "id"));
+      assertNotArchived(dealer);
       const count = await revokeDealerSessions(dealer.id);
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "auth.sessions_revoked", entity: "dealer", entityId: dealer.id, newValue: { users: count }, requestId: a.requestId });
       return { revoked: count };

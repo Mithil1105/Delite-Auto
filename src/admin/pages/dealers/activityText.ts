@@ -133,6 +133,8 @@ export function describeActivity(e: AuditEntry, lookups?: ActivityLookups): Acti
       return t("Dealer signed in for the first time and became active");
     case "dealer.suspended":
       return t("Dealer suspended", after.bulk ? "Suspended together with other dealers" : null);
+    case "dealer.unarchived":
+      return t("Dealer unarchived");
     case "dealer.archived":
       return t("Dealer archived");
     case "dealer.reactivated":

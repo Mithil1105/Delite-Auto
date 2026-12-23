@@ -114,9 +114,40 @@ export function DealerAccess() {
     }
   };
 
+  const { confirm, dialog } = useConfirmDialog();
+  const [unarchiving, setUnarchiving] = useState(false);
+  const [unarchiveError, setUnarchiveError] = useState<string | null>(null);
+  const archived = d.status === "archived";
+  const unarchive = async () => {
+    if (!(await confirm(`${d.display_name} will get portal access again. Everyone has to sign in again.`, { title: "Unarchive this dealer?", confirmLabel: "Unarchive", cancelLabel: "Cancel" }))) return;
+    setUnarchiving(true);
+    setUnarchiveError(null);
+    try {
+      await adminDealers.setStatus(d.id, "active");
+      reload();
+    } catch (err) {
+      setUnarchiveError(err instanceof ApiError ? err.message : "Couldn't unarchive this dealer");
+    } finally {
+      setUnarchiving(false);
+    }
+  };
+
   const canInvite = d.status === "draft" || d.status === "invited";
   return (
-    <div className="space-y-8 max-w-3xl">
+    <div className="space-y-6 max-w-3xl">
+      {archived && (
+        <div className="flex flex-wrap items-center gap-3 border border-amber-300 bg-amber-50 rounded-lg p-4">
+          <div className="text-[13.5px]">
+            <p className="font-semibold">This dealer is archived</p>
+            <p className="text-steel-700">Nothing on this page can be changed until you unarchive it.</p>
+          </div>
+          <button type="button" className={`${btnPrimary} ml-auto`} disabled={unarchiving} onClick={unarchive}>{unarchiving && <Spinner />} Unarchive</button>
+          {unarchiveError && <p role="alert" className="w-full text-[13px] text-sale">{unarchiveError}</p>}
+        </div>
+      )}
+      {dialog}
+      {/* A disabled fieldset switches off every control inside it, for mouse and keyboard alike. */}
+      <fieldset disabled={archived} data-testid="access-body" className={`space-y-8 min-w-0 ${archived ? "opacity-50 grayscale pointer-events-none select-none" : ""}`}>
       <section>
         <h3 className="font-semibold mb-3">Activation checklist</h3>
         <ul className="bg-white border border-line rounded-lg divide-y divide-line text-[13.5px]">
@@ -152,6 +183,7 @@ export function DealerAccess() {
       </section>
 
       <UsersPanel dealerId={d.id} users={detail.users} dealerActive={d.status === "active" || d.status === "invited"} dealerName={d.display_name} ownerContactName={d.contact_name} ownerPhone={d.contact_phone} onChanged={reload} openInvite={openInvite} onInviteOpened={() => setOpenInvite(null)} />
+      </fieldset>
     </div>
   );
 }
