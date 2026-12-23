@@ -1,3 +1,4 @@
+import { useCmsRevision } from "../services/cms/publishSignal";
 import { useEffect, useState } from "react";
 import { getPublishedPromotions, mediaPublicUrl, type PublishedPromotion } from "../services/cms/publishedCmsService";
 import type { ImagePositionByDevice } from "../lib/media/imagePosition";
@@ -33,6 +34,7 @@ function toBanner(p: PublishedPromotion): PromoBannerContent {
 export function usePromotions() {
   const [promotions, setPromotions] = useState<PromoBannerContent[] | null>(null);
 
+  const revision = useCmsRevision();
   useEffect(() => {
     let cancelled = false;
     getPublishedPromotions().then((items) => {
@@ -41,7 +43,7 @@ export function usePromotions() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [revision]);
 
   return { promotions, loading: promotions === null };
 }

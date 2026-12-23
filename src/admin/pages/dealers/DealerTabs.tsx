@@ -1,7 +1,8 @@
 import { ColorWheel } from "../../components/ColorWheel";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Ban, CheckCircle2, Mail, MessageCircle } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, Mail, MessageCircle, Printer } from "lucide-react";
+import { buildBillHtml, canMakeBill } from "./orderBill";
 import { ApiError } from "../../../dealer/lib/transport";
 import { brandingImageUrl } from "../../../dealer/lib/media";
 import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageLoading, Spinner, useApi } from "../../../dealer/ui";
@@ -845,6 +846,30 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
       setBusy(false);
     }
   };
+  const [billBusy, setBillBusy] = useState(false);
+  const makeBill = async () => {
+    if (!data) return;
+    // Opened straight from the click so the browser doesn't block it; filled in once the dealer's details arrive.
+    const win = window.open("", "_blank");
+    if (!win) {
+      setMsg("Your browser blocked the bill window — allow pop-ups for this site and try again.");
+      return;
+    }
+    win.document.write("<p style=\"font:14px system-ui;padding:24px\">Preparing the bill…</p>");
+    setBillBusy(true);
+    try {
+      const { dealer } = await adminDealers.get(data.order.dealerId);
+      const html = buildBillHtml({ order: data.order, items: data.items, dealer });
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+    } catch (err) {
+      win.close();
+      setMsg(err instanceof ApiError ? err.message : "Couldn't prepare the bill");
+    } finally {
+      setBillBusy(false);
+    }
+  };
   const o: AdminOrderRow | undefined = data?.order;
   const eligible = !!o && o.status === "quotation" && !o.syncPending;
   return (
@@ -882,6 +907,13 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
             <div role="status" className="border border-line rounded-lg p-3 text-steel-700">
               <p className="font-semibold">Rejected</p>
               <p className="mt-1 break-words">{o.rejectionReason}</p>
+            </div>
+          )}
+          {canMakeBill(o.status) && (
+            <div className="flex flex-wrap items-center gap-3 border border-line rounded-lg p-3">
+              <span className="font-semibold">Bill</span>
+              <span className="text-steel-500">Made here only — dealers can't see or print a bill.</span>
+              <button type="button" className={`${btnOutline} ml-auto`} disabled={billBusy} onClick={makeBill}>{billBusy ? <Spinner /> : <Printer className="w-4 h-4" aria-hidden />} Make bill (print / PDF)</button>
             </div>
           )}
           {msg && <p role="status" className="text-steel-700">{msg}</p>}

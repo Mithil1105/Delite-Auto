@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Pager } from "../../components/ui/Pager";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, Clock, Printer, RotateCcw } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Clock, RotateCcw } from "lucide-react";
 import { dealerApi, MILESTONE_LABELS, ORDER_MILESTONES } from "../lib/dealerApi";
 import { OrderTimeline } from "../OrderTimeline";
 import { OrderItemImages } from "../OrderItemImages";
@@ -115,7 +115,6 @@ export function OrderDetail() {
             </div>
             <div className="flex items-center gap-3">
               <OrderStatusBadge status={data.order.status} rejected={!!data.order.rejectionReason} />
-              <Link to={`/orders/${id}/print`} className={btnOutline}><Printer className="w-4 h-4" aria-hidden /> PDF / Print</Link>
               <button type="button" className={btnOutline} onClick={reorder} disabled={reordering}>{reordering ? <Spinner /> : <RotateCcw className="w-4 h-4" aria-hidden />} Reorder</button>
             </div>
           </div>

@@ -15,7 +15,6 @@ const Cart = lazyPage(() => import("./pages/Cart").then((m) => ({ default: m.Car
 const Checkout = lazyPage(() => import("./pages/Cart").then((m) => ({ default: m.Checkout })));
 const Orders = lazyPage(() => import("./pages/Orders").then((m) => ({ default: m.Orders })));
 const OrderDetail = lazyPage(() => import("./pages/Orders").then((m) => ({ default: m.OrderDetail })));
-const OrderPrint = lazyPage(() => import("./pages/OrderPrint"));
 const Account = lazyPage(() => import("./pages/Account").then((m) => ({ default: m.Account })));
 const Support = lazyPage(() => import("./pages/Support").then((m) => ({ default: m.Support })));
 
@@ -52,7 +51,6 @@ export default function DealerApp() {
               <Route path="checkout" element={<Checkout />} />
               <Route path="orders" element={<Orders />} />
               <Route path="orders/:id" element={<OrderDetail />} />
-              <Route path="orders/:id/print" element={<OrderPrint />} />
               <Route path="account" element={<Account />} />
               <Route path="support" element={<Support />} />
             </Route>

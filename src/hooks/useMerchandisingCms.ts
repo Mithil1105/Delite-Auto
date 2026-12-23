@@ -1,3 +1,4 @@
+import { useCmsRevision } from "../services/cms/publishSignal";
 import { useEffect, useState } from "react";
 import { getPublishedPageSections, mediaPublicUrl, type PublishedSection } from "../services/cms/publishedCmsService";
 import { catalogService } from "../services/catalog/catalogService";
@@ -16,15 +17,17 @@ export interface CategorySelection {
 export function useMerchandisingCms() {
   const [sections, setSections] = useState<PublishedSection[] | null>(null);
 
+  const revision = useCmsRevision();
   useEffect(() => {
     let cancelled = false;
     getPublishedPageSections("merchandising").then((s) => {
-      if (!cancelled) setSections(s);
+      // A re-read that comes back empty (a network failure) keeps what is already on screen.
+      if (!cancelled && (revision === 0 || s.length > 0)) setSections(s);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [revision]);
 
   const bySectionKey = new Map((sections ?? []).map((s) => [s.sectionKey, s]));
   return { bySectionKey, loading: sections === null };

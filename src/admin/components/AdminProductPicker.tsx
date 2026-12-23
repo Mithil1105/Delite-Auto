@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Search, X, ChevronUp, ChevronDown, AlertTriangle } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Search, X, ChevronUp, ChevronDown, AlertTriangle, GripVertical } from "lucide-react";
 import { catalogService } from "../../services/catalog/catalogService";
 import type { Product } from "../../data/types";
 import { formatINR } from "../../lib/format";
@@ -79,12 +79,47 @@ export function AdminProductPicker({
 
   const remove = (id: number) => onChange(selectedIds.filter((i) => i !== id));
 
-  const move = (index: number, direction: -1 | 1) => {
-    const target = index + direction;
-    if (target < 0 || target >= selectedIds.length) return;
+  const moveTo = (from: number, to: number) => {
+    const target = Math.min(Math.max(to, 0), selectedIds.length - 1);
+    if (target === from) return;
     const next = [...selectedIds];
-    [next[index], next[target]] = [next[target], next[index]];
+    const [moved] = next.splice(from, 1);
+    next.splice(target, 0, moved);
+    movedId.current = moved;
     onChange(next);
+  };
+
+  // Slides each row from where it was to where it is now, so a change of position can be seen. The product
+  // that was moved on purpose is also lit up, because neighbouring products often look nearly the same.
+  const rowRefs = useRef(new Map<number, HTMLDivElement>());
+  const lastTops = useRef(new Map<number, number>());
+  const movedId = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    rowRefs.current.forEach((row, id) => {
+      const before = lastTops.current.get(id);
+      const delta = before === undefined ? 0 : before - row.offsetTop;
+      lastTops.current.set(id, row.offsetTop);
+      if (still || delta === 0 || !row.animate) return;
+      row.animate([{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }], { duration: 320, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+      if (id === movedId.current) row.animate([{ backgroundColor: "rgba(16, 20, 143, 0.18)" }, { backgroundColor: "rgba(16, 20, 143, 0.18)", offset: 0.6 }, { backgroundColor: "transparent" }], { duration: 900 });
+    });
+    movedId.current = null;
+  }, [key]);
+
+  const [dragFrom, setDragFrom] = useState<number | null>(null);
+  const [dragOver, setDragOver] = useState<number | null>(null);
+  const endDrag = () => {
+    setDragFrom(null);
+    setDragOver(null);
+  };
+
+  /** Moves a product to the typed position; anything that isn't a number just shows the old one again. */
+  const applyPosition = (from: number, input: HTMLInputElement) => {
+    const wanted = Number.parseInt(input.value, 10);
+    const target = Number.isFinite(wanted) ? Math.min(Math.max(wanted, 1), selectedIds.length) - 1 : from;
+    input.value = String(from + 1);
+    moveTo(from, target);
   };
 
   return (
@@ -135,20 +170,64 @@ export function AdminProductPicker({
         <h3 className="font-display uppercase text-[12px] text-steel-500 mb-2">
           Selected ({selectedIds.length}/{maxItems})
         </h3>
+        {selectedIds.length > 1 && (
+          <p className="text-[11.5px] text-steel-500 mb-2">Position 1 shows first. Drag a product, type its position number, or use the arrows.</p>
+        )}
         <div className="border border-line divide-y divide-line min-h-[120px] max-h-[420px] overflow-y-auto">
           {selectedIds.length === 0 && <div className="p-4 text-[12.5px] text-steel-500">Nothing selected yet.</div>}
           {selectedIds.map((id, i) => {
             const product = selectedProducts.get(id);
             const unresolved = !resolving && !product;
             return (
-              <div key={id} className="flex items-center gap-2.5 p-2.5">
+              <div
+                key={id}
+                data-testid="picked-product"
+                ref={(el) => {
+                  if (el) rowRefs.current.set(id, el);
+                  else rowRefs.current.delete(id);
+                }}
+                draggable={selectedIds.length > 1}
+                onDragStart={(e) => {
+                  e.dataTransfer?.setData("text/plain", String(id));
+                  setDragFrom(i);
+                }}
+                onDragOver={(e) => {
+                  if (dragFrom === null) return;
+                  e.preventDefault();
+                  setDragOver(i);
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (dragFrom !== null) moveTo(dragFrom, i);
+                  endDrag();
+                }}
+                onDragEnd={endDrag}
+                className={`flex items-center gap-2.5 p-2.5 ${dragFrom === i ? "opacity-50" : ""} ${dragOver === i && dragFrom !== i ? "bg-brand-700/10" : ""}`}
+              >
+                <GripVertical className="w-4 h-4 text-steel-500 shrink-0 cursor-grab" aria-hidden />
+                <input
+                  key={`${id}-${i}`}
+                  type="number"
+                  min={1}
+                  max={selectedIds.length}
+                  defaultValue={i + 1}
+                  aria-label={`Position of ${product?.name ?? `product ${id}`}`}
+                  onFocus={(e) => e.currentTarget.select()}
+                  onBlur={(e) => applyPosition(i, e.currentTarget)}
+                  onKeyDown={(e) => {
+                    if (e.key !== "Enter") return;
+                    e.preventDefault();
+                    applyPosition(i, e.currentTarget);
+                  }}
+                  className="w-12 h-8 shrink-0 border border-line text-center text-[12.5px] focus:outline-none focus:border-ink"
+                />
                 <div className="flex flex-col shrink-0">
-                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="text-steel-500 hover:text-ink disabled:opacity-30">
+                  <button type="button" onClick={() => moveTo(i, i - 1)} disabled={i === 0} aria-label="Move up" className="text-steel-500 hover:text-ink disabled:opacity-30">
                     <ChevronUp className="w-3.5 h-3.5" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => move(i, 1)}
+                    onClick={() => moveTo(i, i + 1)}
                     disabled={i === selectedIds.length - 1}
                     aria-label="Move down"
                     className="text-steel-500 hover:text-ink disabled:opacity-30"

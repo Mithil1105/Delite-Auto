@@ -169,11 +169,9 @@ export interface AccountInfo {
   legalName: string;
   displayName: string;
   code: string;
-  gstin: string | null;
   contactName: string | null;
   contactEmail: string;
   contactPhone: string | null;
-  billingAddress: Address;
   shippingAddress: Address;
   paymentTerms: string | null;
   purchaseMethod: "request_order" | "po_required";
@@ -279,7 +277,6 @@ export const dealerApi = {
       deliveries: DeliveryInfo[];
       milestone: OrderMilestone;
       timeline: OrderTimelineEvent[];
-      dealer: { legalName: string; displayName: string; gstin: string | null; billingAddress: Address; paymentTerms: string | null };
     }>("dealer-portal", "orders.get", live ? { id } : { id, live }),
   reorder: (id: string) => callApi<{ added: string[]; skipped: { name: string; reason: string }[] }>("dealer-portal", "orders.reorder", { id }),
   insights: (days = 90) => callApi<Insights>("dealer-portal", "insights", { days }),

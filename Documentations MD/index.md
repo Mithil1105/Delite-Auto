@@ -108,6 +108,8 @@ Template for new docs: [template.md](template.md)
 | [site-wide-caching.md](site-wide-caching.md) | Remembered reads for admin, dealer and customer screens | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Done (front end only); merged to main | 2026-12-22 |
 | [site-wide-speed.md](site-wide-speed.md) | Quiet page prefetch and early API connection | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Done (front end only); merged to main | 2026-12-22 |
 | [form-error-highlight.md](form-error-highlight.md) | Wrong field is highlighted and the page jumps to it, in every form | jay/features/form-error-highlight | Done; merged to main | 2026-12-22 |
+| [dealer-bill-admin-only.md](dealer-bill-admin-only.md) | Bill is made on the admin side only; dealer print page and billing details removed | jay/features/dealer-bill-homepage-lists | Done; not merged | 2026-12-23 |
+| [admin-product-positions.md](admin-product-positions.md) | Drag or type a position to order products shown on the landing page | jay/features/dealer-bill-homepage-lists | Done; not merged | 2026-12-23 |
 
 ## Revision log
 
@@ -354,3 +356,8 @@ Template for new docs: [template.md](template.md)
 | 2026-12-22 | Claude | Jay's branches (dealer portal, security and order tracking, sounds/cart/pricing/support, speed and caching, loader) merged into main; statuses updated. |
 | 2026-12-22 | Claude | dealer-order-sounds.md: shorter order pop-up text, voice for approve/reject no longer cut off. |
 | 2026-12-22 | Claude | Added form-error-highlight.md: wrong fields are outlined and scrolled to in every form. |
+| 2026-12-23 | Claude | Added dealer-bill-admin-only.md: dealer bill/print page removed from the dealer portal, bill made from the admin order window (local only). |
+| 2026-12-23 | Claude | Added admin-product-positions.md: admin product pickers support drag and drop and a position number (local only). |
+| 2026-12-23 | Claude | admin-product-positions.md: merchandising Publish now saves unsaved changes first; rows animate when moved. |
+| 2026-12-23 | Claude | admin-product-positions.md: minimum 4 per homepage list, open pages update after Publish (local only). |
+| 2026-12-23 | Claude | dealer-bill-admin-only.md and admin-product-positions.md pushed to jay/features/dealer-bill-homepage-lists (not merged). |
