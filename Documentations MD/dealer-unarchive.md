@@ -8,7 +8,7 @@
 | File           | `Documentations MD/dealer-unarchive.md`  |
 | Branch         | jay/features/dealer-unarchive            |
 | Owner          | Jay                                      |
-| Status         | Done; pushed, not merged to main         |
+| Status         | Done; merged to main         |
 | Created        | 2026-12-23                               |
 | Last updated   | 2026-12-23                               |
 
@@ -53,3 +53,4 @@ Everyone must sign in again after unarchiving, because archiving ended their ses
 | Date       | Author | Change                                  |
 |------------|--------|------------------------------------------|
 | 2026-12-23 | Claude | Initial version. |
+| 2026-12-23 | Claude | Merged to main. The admin-dealers function still has to be deployed. |
