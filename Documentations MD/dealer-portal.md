@@ -288,7 +288,7 @@ A dealer without a name uses the shared `/dealer`, as before.
 **A link never leads to a page that isn't there.** `DEALER_NAMED_SITES` lists the websites that are ready. While a website is not in it, admin
 shows it as not open yet, and links fall back to the Delite name address, then to the shared portal.
 
-After these pages are live on the Delite website:
+Done for the Delite website on 2026-12-26:
 1. Open `www.deliteauto.com/dealer/<name>` for one dealer and check it.
 2. Check that Supabase Auth Redirect URLs has `https://www.deliteauto.com/dealer/**`.
 3. Set the secret `DEALER_NAMED_SITES=delite`.
@@ -323,3 +323,4 @@ When we have access to 4nmats.com (on 2026-12-26 a live GoDaddy Website Builder 
 | 2026-12-07 | Codex | Clarified that wildcard DNS and a second Vercel project are obsolete for the selected `/dealer` route; called out `DEALER_PORTAL_BASE_DOMAIN` as a setting to verify/unset so invite links do not unexpectedly use dealer subdomains. |
 | 2026-12-09 | Claude | Admin dealer page: the section tabs now run Overview, Branding, Catalogue & Pricing, Access, Orders, Activity, the same order as the setup steps (Details, Branding, Products & Pricing, Review & Invite). Front end only; `DealerTabOrder.test.tsx`. |
 | 2026-12-26 | Claude | Dealer-name addresses: `/dealer/<name>` on Delite or 4N Mats, chosen with two buttons in the dealer form; replaces the subdomain option. Migration applied and both functions deployed; `DEALER_NAMED_SITES` not set; pages local only. |
+| 2026-12-26 | Claude | Dealer-name addresses are live on www.deliteauto.com. Checked `/dealer/asdasda` and its login page, checked that Supabase Auth accepts the address, and set `DEALER_NAMED_SITES=delite`. 4nmats.com still waits for access. |
