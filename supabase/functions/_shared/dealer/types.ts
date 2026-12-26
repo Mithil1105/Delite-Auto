@@ -163,6 +163,9 @@ export interface OrderRow {
   tracking_note: string | null;
   tracking_updated_at: string | null;
   tracking_updated_by: string | null;
+  /** Set by hand through orders.setPayment; null = not paid yet. */
+  payment_received_at: string | null;
+  payment_received_by: string | null;
   created_at: string;
   updated_at: string;
 }

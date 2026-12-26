@@ -222,6 +222,10 @@ export function describeActivity(e: AuditEntry, lookups?: ActivityLookups): Acti
       return t(`${theOrder} rejected`, after.reason ? `Reason: ${after.reason}` : null);
     case "order.status_changed":
       return t(`${theOrder}: status changed`, `${STATUS_WORDS[String(before.status)] ?? before.status} → ${STATUS_WORDS[String(after.status)] ?? after.status}`);
+    case "order.payment_received":
+      return t(`${theOrder}: payment received`, after.totalPaise ? money(Number(after.totalPaise)) : null);
+    case "order.payment_undone":
+      return t(`${theOrder}: payment marked as not received`);
     case "order.tracking_updated": {
       const diff = changes(before, after, TRACKING_LABELS, trackingValue);
       return t(`${theOrder}: tracking updated`, ...(diff.length ? diff : ["Saved without any change"]));

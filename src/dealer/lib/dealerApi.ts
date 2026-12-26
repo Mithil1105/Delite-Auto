@@ -75,6 +75,9 @@ export interface OrderSummary {
   notes: string | null;
   rejectionReason: string | null;
   /** Manual, admin-entered tracking overlay (see OrderMilestone) — null until an admin sets it. */
+  paymentReceivedAt?: string | null;
+  /** Confirmed but not paid: the later stages wait. */
+  paymentLocked?: boolean;
   tracking: { carrier: string | null; ref: string | null; url: string | null; milestone: OrderMilestone | null; eta: string | null; note: string | null; updatedAt: string | null } | null;
   createdAt: string;
   updatedAt: string;

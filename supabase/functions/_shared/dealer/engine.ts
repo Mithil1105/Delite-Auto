@@ -107,9 +107,9 @@ const ODOO_STATE_TO_STATUS: Record<string, OrderStatus> = {
 /** Order-lifecycle events a dealer may see in their own timeline/notifications — never
  * `order.sync_failed` (its `newValue.error` can carry internal Odoo/network error text) or any
  * `security.*` event. Admins see every event; this allowlist only narrows the dealer-facing view. */
-const DEALER_SAFE_ORDER_EVENTS = new Set(["order.placed", "order.synced", "order.accepted", "order.rejected", "order.status_changed", "order.tracking_updated"]);
+const DEALER_SAFE_ORDER_EVENTS = new Set(["order.placed", "order.synced", "order.accepted", "order.rejected", "order.status_changed", "order.tracking_updated", "order.payment_received", "order.payment_undone"]);
 /** Of those, the ones worth a bell notification (placing your own order isn't "news" to you). */
-const DEALER_NOTIFIABLE_EVENTS = new Set(["order.accepted", "order.rejected", "order.status_changed"]);
+const DEALER_NOTIFIABLE_EVENTS = new Set(["order.accepted", "order.rejected", "order.status_changed", "order.payment_received"]);
 
 const EXPIRING_SOON_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_CART_QTY = 100_000;
@@ -586,6 +586,10 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     }
   }
 
+  /** A confirmed order waits here until its payment is marked as received. Orders that already had a
+   * stage when this rule came in carry on. */
+  const paymentLocked = (order: OrderRow) => order.status === "confirmed" && !order.payment_received_at && !order.tracking_milestone;
+
   /** Maps order status + an admin's manual tracking entry + raw Odoo picking states onto the
    * dealer-visible ladder. A manual milestone (set via orders.trackingUpdate) always wins — it's a
    * human asserting a known fact, not the system guessing. Absent that, Odoo's "done" picking state
@@ -601,6 +605,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     if (order.status === "quotation") return "awaiting_confirmation";
     if (order.status === "cancelled") return "placed";
     if (order.tracking_milestone) return order.tracking_milestone;
+    if (paymentLocked(order)) return "confirmed";
     if (deliveries.length === 0) return "confirmed";
     const states = deliveries.map((d) => d.state);
     if (states.every((s) => s === "done")) return "shipped";
@@ -724,6 +729,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
             updatedAt: order.tracking_updated_at,
           }
         : null,
+      paymentReceivedAt: order.payment_received_at ?? null,
+      paymentLocked: paymentLocked(order),
       createdAt: order.created_at,
       updatedAt: order.updated_at,
       syncPending: order.status === "pending_sync",
@@ -867,6 +874,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "orders.accept": "orders.manage",
     "orders.reject": "orders.manage",
     "orders.trackingUpdate": "orders.manage",
+    "orders.setPayment": "orders.manage",
     "orders.reconcile": "orders.view",
     "orders.pendingCount": "orders.view",
     "support.list": "support.manage",
@@ -1843,6 +1851,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       if (order.status !== "confirmed" && order.status !== "completed") {
         throw new DealerError("CONFLICT", "Tracking can only be set once an order is confirmed");
       }
+      if (paymentLocked(order)) throw new DealerError("CONFLICT", "Payment is not done yet. Mark the payment as received first");
       const carrier = optStr(p, "carrier", 80, "Carrier");
       const ref = optStr(p, "trackingRef", 100, "Tracking reference");
       const url = optStr(p, "trackingUrl", 500, "Tracking URL");
@@ -1874,6 +1883,23 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
       const deliveries = await fetchDeliveries(updated);
       return { order: orderView(updated), milestone: orderMilestone(updated, deliveries) };
+    },
+
+    /** Unlocks the stages after "Confirmed". Undo is only for a mistake, before any stage is set. */
+    "orders.setPayment": async (a, p) => {
+      const order = await repo.getOrder(reqUuid(p, "id"));
+      if (!order || !inScope(a, order.dealer_id)) throw new DealerError("NOT_FOUND", "Order not found");
+      const received = optBool(p, "received");
+      if (received === undefined) throw new DealerError("VALIDATION", "Choose whether the payment is received");
+      if (order.status !== "confirmed" && order.status !== "completed") throw new DealerError("CONFLICT", "Payment can only be marked once an order is confirmed");
+      if (received === !!order.payment_received_at) throw new DealerError("CONFLICT", received ? "This payment is already marked as received" : "This payment isn't marked as received");
+      if (!received && order.tracking_milestone) throw new DealerError("CONFLICT", "This order has already moved ahead, so its payment can't be undone");
+      const dealer = await mustDealer(order.dealer_id);
+      const updated = await repo.updateOrder(order.id, { payment_received_at: received ? now().toISOString() : null, payment_received_by: received ? a.id : null });
+      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: received ? "order.payment_received" : "order.payment_undone", entity: "order", entityId: order.id, newValue: { totalPaise: order.total_paise }, requestId: a.requestId });
+      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, orderNumber: updated.order_number, status: updated.status, cause: received ? "payment_received" : "payment_undone" });
+      await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
+      return { order: orderView(updated) };
     },
 
     // Reconciliation report (spec §11): every dealer order vs. the authoritative Odoo record.
@@ -2421,6 +2447,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
           tracking_note: null,
           tracking_updated_at: null,
           tracking_updated_by: null,
+          payment_received_at: null,
+          payment_received_by: null,
         },
         quote.lines.map((l) => ({
           odoo_template_id: l.templateId ?? 0,

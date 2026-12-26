@@ -35,6 +35,7 @@ export function OrderUpdateToast({ dealerId }: { dealerId: string }) {
     // `cause` is only set for an admin's own approve/reject decision.
     if (p.cause === "accepted") return decide({ kind: "accepted", title: "Order approved", detail });
     if (p.cause === "rejected") return decide({ kind: "rejected", title: "Order rejected", detail: [detail, p.reason ? `Reason: ${p.reason}` : null].filter(Boolean).join("\n") || undefined });
+    if (p.cause === "payment_received") return showToast({ kind: "progress", title: "Payment received", detail });
     if (p.cause === "tracking_updated") {
       const stage = p.milestone ? MILESTONE_LABELS[p.milestone as keyof typeof MILESTONE_LABELS] : null;
       return showToast(stage ? { kind: "progress", title: stage, detail, spoken: stage.replace(/ \/ ready$/, "") } : { kind: "progress", title: "Tracking updated", detail });

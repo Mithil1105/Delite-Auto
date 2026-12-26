@@ -1,7 +1,7 @@
 import { ColorWheel } from "../../components/ColorWheel";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Ban, CheckCircle2, Mail, MessageCircle } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, Lock, LockOpen, Mail, MessageCircle } from "lucide-react";
 import { ApiError } from "../../../dealer/lib/transport";
 import { brandingImageUrl } from "../../../dealer/lib/media";
 import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageLoading, Spinner, useApi } from "../../../dealer/ui";
@@ -10,6 +10,7 @@ import { AdminMediaField } from "../../components/AdminMediaPicker";
 import { useWebsiteHero, WebsiteCover } from "../../../dealer/WebsiteCover";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { OrderTimeline } from "../../../dealer/OrderTimeline";
+import { OrderStages } from "../../../dealer/OrderStages";
 import { OrderItemImages } from "../../../dealer/OrderItemImages";
 import { useOrderDetail } from "../../../dealer/lib/useOrderDetail";
 import { describeActivity, type ActivityLine } from "./activityText";
@@ -877,6 +878,27 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
       setBusy(false);
     }
   };
+  const setPayment = async (received: boolean) => {
+    const o = data?.order;
+    if (!o) return;
+    const sure = received
+      ? await confirm(`Has Delite received ${money(o.totalPaise)} for ${o.orderNumber}? This opens the next stages, and the dealer is told.`, { title: "Payment received?", confirmLabel: "Yes, received", cancelLabel: "Cancel" })
+      : await confirm(`${o.orderNumber} will be locked again until the payment is received.`, { title: "Undo payment?", confirmLabel: "Undo payment", cancelLabel: "Cancel" });
+    if (!sure) return;
+    setBusy(true);
+    setMsg(null);
+    setTrackMsg(null);
+    try {
+      await adminDealers.setPayment(id, received);
+      setMsg(received ? "Payment received. You can set the milestone now." : "Payment undone. The order is locked again.");
+      reload();
+      onChanged();
+    } catch (err) {
+      setMsg(err instanceof ApiError ? err.message : "Couldn't save the payment");
+    } finally {
+      setBusy(false);
+    }
+  };
   const o: AdminOrderRow | undefined = data?.order;
   const eligible = !!o && o.status === "quotation" && !o.syncPending;
   return (
@@ -938,7 +960,23 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
                   ))}
                 </div>
               )}
-              <form onSubmit={saveTracking} className="grid grid-cols-2 gap-3">
+              {o.paymentLocked && (
+                <>
+                  <OrderStages milestone={data.milestone} locked color="#0f172a" />
+                  <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
+                    <Lock className="h-4 w-4 shrink-0 text-amber-800" aria-hidden />
+                    <p className="min-w-[180px] flex-1 text-amber-900"><strong className="block">Payment is not done yet</strong>Milestones open after the payment is received.</p>
+                    <button type="button" className={btnPrimary} disabled={busy} onClick={() => setPayment(true)}>{busy ? <Spinner /> : <LockOpen className="h-4 w-4" aria-hidden />} Mark payment as received</button>
+                  </div>
+                </>
+              )}
+              {o.paymentReceivedAt && (
+                <div className="flex flex-wrap items-center gap-3 text-emerald-800">
+                  <span className="inline-flex items-center gap-2"><LockOpen className="h-4 w-4" aria-hidden /> Payment received on {formatDateTime(o.paymentReceivedAt)}</span>
+                  {!o.tracking?.milestone && <button type="button" className={btnOutline} disabled={busy} onClick={() => setPayment(false)}>Undo payment</button>}
+                </div>
+              )}
+              {!o.paymentLocked && <form onSubmit={saveTracking} className="grid grid-cols-2 gap-3">
                 <label className={labelClass}>Carrier<input name="carrier" defaultValue={o.tracking?.carrier ?? ""} className={inputClass} /></label>
                 <label className={labelClass}>Tracking reference<input name="trackingRef" defaultValue={o.tracking?.ref ?? ""} className={inputClass} /></label>
                 <label className={labelClass}>Tracking URL<input name="trackingUrl" type="url" placeholder="https://" defaultValue={o.tracking?.url ?? ""} className={inputClass} /></label>
@@ -955,7 +993,7 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
                   <button type="submit" className={btnPrimary} disabled={trackBusy}>{trackBusy && <Spinner />} Save tracking</button>
                   {trackMsg && <span className="text-steel-700">{trackMsg}</span>}
                 </div>
-              </form>
+              </form>}
             </div>
           )}
           {data.timeline.length > 0 && (

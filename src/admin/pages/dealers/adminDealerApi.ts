@@ -215,6 +215,8 @@ export interface AdminOrderRow {
   shippingAddress: Address;
   notes: string | null;
   rejectionReason: string | null;
+  paymentReceivedAt?: string | null;
+  paymentLocked?: boolean;
   tracking: { carrier: string | null; ref: string | null; url: string | null; milestone: OrderMilestone | null; eta: string | null; note: string | null; updatedAt: string | null } | null;
 }
 
@@ -312,6 +314,7 @@ export const adminDealers = {
   retrySync: (id: string) => a<{ synced: boolean }>("orders.retrySync", { id }),
   acceptOrder: (id: string) => a<{ order: AdminOrderRow }>("orders.accept", { id }),
   rejectOrder: (id: string, reason: string) => a<{ order: AdminOrderRow }>("orders.reject", { id, reason }),
+  setPayment: (id: string, received: boolean) => a<{ order: AdminOrderRow }>("orders.setPayment", { id, received }),
   updateTracking: (id: string, p: { carrier?: string; trackingRef?: string; trackingUrl?: string; milestone?: string; eta?: string; note?: string }) =>
     a<{ order: AdminOrderRow; milestone: OrderMilestone }>("orders.trackingUpdate", { id, ...p }),
   reconcile: () => a<ReconcileReport>("orders.reconcile"),
