@@ -1,4 +1,5 @@
-import { callApi } from "./transport";
+import { callApi, uploadApi } from "./transport";
+import type { ProductOptions, ProductRequest, ProductRequestInput } from "./productRequests";
 import type { SupportCategory, SupportPriority, SupportRequest } from "./support";
 
 // Response shapes of the `dealer-portal` function (see supabase/functions/_shared/dealer/engine.ts).
@@ -53,6 +54,18 @@ export interface CatalogProduct {
   variants: CatalogVariant[];
 }
 
+/** One product of the list the search bar searches in the browser. */
+export interface SearchIndexProduct {
+  templateId: number;
+  name: string;
+  skus: string[];
+  imageUrl: string | null;
+  category: string | null;
+  fromPricePaise: number | null;
+  taxBasis: "exclusive" | "inclusive" | null;
+  variantCount: number;
+}
+
 export interface CatalogPage {
   items: CatalogProduct[];
   page: number;
@@ -75,6 +88,9 @@ export interface OrderSummary {
   notes: string | null;
   rejectionReason: string | null;
   /** Manual, admin-entered tracking overlay (see OrderMilestone) — null until an admin sets it. */
+  paymentReceivedAt?: string | null;
+  /** Confirmed but not paid: the later stages wait. */
+  paymentLocked?: boolean;
   tracking: { carrier: string | null; ref: string | null; url: string | null; milestone: OrderMilestone | null; eta: string | null; note: string | null; updatedAt: string | null } | null;
   createdAt: string;
   updatedAt: string;
@@ -169,11 +185,9 @@ export interface AccountInfo {
   legalName: string;
   displayName: string;
   code: string;
-  gstin: string | null;
   contactName: string | null;
   contactEmail: string;
   contactPhone: string | null;
-  billingAddress: Address;
   shippingAddress: Address;
   paymentTerms: string | null;
   purchaseMethod: "request_order" | "po_required";
@@ -252,12 +266,21 @@ function cartCall(action: string, payload?: Record<string, unknown>) {
 }
 
 export const dealerApi = {
+  productOptions: () => callApi<ProductOptions>("dealer-portal", "products.options"),
+  productRequests: () => callApi<{ requests: ProductRequest[] }>("dealer-portal", "products.list"),
+  uploadProductPhoto: (data: string, opts: { signal: AbortSignal; onProgress: (percent: number) => void }) => uploadApi<{ path: string }>("products.uploadPhoto", { data }, opts),
+  saveProductRequest: (p: ProductRequestInput) => callApi<{ request: ProductRequest }>("dealer-portal", "products.save", { ...p }),
+  /** Only before approval. */
+  deleteProductRequest: (id: string) => callApi<{ ok: true }>("dealer-portal", "products.delete", { id }),
+  askProductRemoval: (id: string, reason: string) => callApi<{ ok: true }>("dealer-portal", "products.askRemoval", { id, reason }),
+  cancelProductRemoval: (id: string) => callApi<{ ok: true }>("dealer-portal", "products.cancelRemoval", { id }),
   supportRequests: () => callApi<{ requests: SupportRequest[] }>("dealer-portal", "support.list"),
   createSupportRequest: (p: { category: SupportCategory; priority: SupportPriority; subject: string; description: string; orderNumber?: string }) => callApi<{ request: SupportRequest }>("dealer-portal", "support.create", p),
   me: () => callApi<Me>("dealer-portal", "me"),
   meEssential: () => callApi<MeEssential>("dealer-portal", "me.essential"),
   meExtra: () => callApi<MeExtra>("dealer-portal", "me.extra"),
   catalog: (p: { q?: string; page?: number; pageSize?: number; categoryId?: number; companyId?: number }) => callApi<CatalogPage>("dealer-portal", "catalog.list", p),
+  searchIndex: () => callApi<{ items: SearchIndexProduct[] }>("dealer-portal", "catalog.index"),
   categories: (companyId?: number) => callApi<{ categories: { id: number; name: string; count: number; company?: boolean }[] }>("dealer-portal", "catalog.categories", companyId ? { companyId } : {}),
   product: (templateId: number) => callApi<{ product: CatalogProduct; related: CatalogProduct[] }>("dealer-portal", "catalog.get", { templateId }),
   cart: () => cartCall("cart.get"),
@@ -279,7 +302,6 @@ export const dealerApi = {
       deliveries: DeliveryInfo[];
       milestone: OrderMilestone;
       timeline: OrderTimelineEvent[];
-      dealer: { legalName: string; displayName: string; gstin: string | null; billingAddress: Address; paymentTerms: string | null };
     }>("dealer-portal", "orders.get", live ? { id } : { id, live }),
   reorder: (id: string) => callApi<{ added: string[]; skipped: { name: string; reason: string }[] }>("dealer-portal", "orders.reorder", { id }),
   insights: (days = 90) => callApi<Insights>("dealer-portal", "insights", { days }),

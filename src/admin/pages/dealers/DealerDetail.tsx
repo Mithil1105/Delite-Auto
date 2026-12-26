@@ -4,6 +4,9 @@ import { ArrowLeft, Check } from "lucide-react";
 import { ApiError } from "../../../dealer/lib/transport";
 import { btnDanger, btnOutline, ErrorState, PageLoading, Spinner, useApi } from "../../../dealer/ui";
 import { adminDealers, type DealerDetailData, type DealerStatus } from "./adminDealerApi";
+import { useAuth } from "../../../context/AuthContext";
+import { roleCanAccess } from "../../services/adminAuth";
+import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { ADMIN_ACCENT_STYLE, DealerStatusBadge, Modal, useAdminBase } from "./dealerAdminUi";
 import { DealerForm, termsPayload, valuesFromDealer } from "./DealerForm";
 
@@ -20,6 +23,7 @@ const TABS = [
   ["catalog", "Catalogue & Pricing"],
   ["access", "Access"],
   ["orders", "Orders"],
+  ["products", "Product requests"],
   ["activity", "Activity"],
 ] as const;
 
@@ -52,6 +56,11 @@ export default function DealerDetail() {
   const base = useAdminBase();
   const { data, error, loading, reload } = useApi(() => adminDealers.get(id), [id]);
   const [confirm, setConfirm] = useState<DealerStatus | null>(null);
+  const { adminRole } = useAuth();
+  // Approving sets a public price, so only the roles that may do it see the tab. The server checks it too.
+  const seesProducts = roleCanAccess(adminRole, "/admin/dealer-products");
+  const waiting = useApi(() => (seesProducts ? adminDealers.openProductCount(id) : Promise.resolve({ count: 0, removals: 0 })), [id, seesProducts]);
+  useAdminPendingOrdersRealtime(seesProducts, waiting.reload);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -97,8 +106,8 @@ export default function DealerDetail() {
 
       {/* Wraps instead of scrolling: a scrolling strip drew its own little scrollbar beside the tabs. */}
       <nav aria-label="Dealer sections" className="flex flex-wrap gap-x-1 border-b border-line mb-6">
-        {TABS.map(([path, label]) => (
-          <NavLink key={path} to={`${base}/dealers/${dealer.id}/${path}`} className={({ isActive }) => `px-4 py-2.5 text-[13.5px] whitespace-nowrap border-b-2 -mb-px ${isActive ? "border-ink font-semibold" : "border-transparent text-steel-700 hover:text-ink"}`}>{label}</NavLink>
+        {TABS.filter(([path]) => path !== "products" || seesProducts).map(([path, label]) => (
+          <NavLink key={path} to={`${base}/dealers/${dealer.id}/${path}`} className={({ isActive }) => `px-4 py-2.5 text-[13.5px] whitespace-nowrap border-b-2 -mb-px ${isActive ? "border-ink font-semibold" : "border-transparent text-steel-700 hover:text-ink"}`}>{label}{path === "products" && !!waiting.data?.count && <span className="ml-1.5 inline-block min-w-[18px] h-[18px] px-1 rounded-full text-[10.5px] leading-[18px] text-center font-semibold bg-sale text-white" aria-label={`${waiting.data.count} waiting for you`}>{waiting.data.count}</span>}</NavLink>
         ))}
       </nav>
       <Outlet context={{ detail: data, reload } satisfies DetailContext} />

@@ -15,18 +15,18 @@ export class ApiError extends Error {
 
 export type DealerFunction = "admin-dealers" | "dealer-portal";
 
-const READ_ACTION = /^me(\.|$)|^insights$|^preview\.(catalog|read)$|\.(list|get|categories|searchMaster|history|summary|pendingCount|openCount|listManagers)$/;
+const READ_ACTION = /^me(\.|$)|^insights$|^preview\.(catalog|read)$|\.(list|get|index|categories|searchMaster|history|summary|options|pendingCount|openCount|listManagers)$/;
 
 // The database is in Tokyo (ap-northeast-1); by default functions run near the caller (Mumbai), so every
 // query crossed that distance. Actions that only use the database run next to it. Actions that also call
 // Odoo keep the default region, which is much closer to Odoo. Add new Odoo-backed actions here.
-const ODOO_ACTION = /^(catalog\.(list|categories|get|searchMaster|assign)|cart\.(get|setItem|acknowledge|removeInvalid)|orders\.(place|get|reorder|retrySync|accept|reject|trackingUpdate|reconcile)|prices\.(importPreview|importCommit)|preview\.(catalog|read)|audit\.list|me\.extra)$/;
+const ODOO_ACTION = /^(catalog\.(list|index|categories|get|searchMaster|assign)|cart\.(get|setItem|acknowledge|removeInvalid)|orders\.(place|get|reorder|retrySync|accept|reject|trackingUpdate|reconcile)|prices\.(importPreview|importCommit)|preview\.(catalog|read)|audit\.list|me\.extra|products\.(options|save|approve))$/;
 const DATABASE_REGION = "ap-northeast-1";
 
 // The admin's "Preview as dealer" shows the dealer portal's own screens. While it is open, the portal's reads are
 // answered from the dealer's data by an admin-only action, and everything that would change something is refused.
 let previewDealerId: string | null = null;
-const PREVIEW_READS = /^(me\.(essential|extra)|catalog\.(list|categories|get)|orders\.(list|get)|support\.list|team\.list|account\.get)$/;
+const PREVIEW_READS = /^(me\.(essential|extra)|catalog\.(list|index|categories|get)|orders\.(list|get)|support\.list|products\.(list|options)|team\.list|account\.get)$/;
 export function setDealerPreview(dealerId: string | null): void {
   previewDealerId = dealerId;
   readCache.clear();
@@ -103,6 +103,64 @@ supabase?.auth.onAuthStateChange((_event, session) => {
   cacheOwner = owner;
 });
 
+/** Turns an answer that wasn't a success into the error the screens show. */
+async function refuse(ctx: Response | undefined, isRead: boolean): Promise<never> {
+  let parsed: { error?: { code?: string; message?: string; details?: unknown } } | null = null;
+  if (ctx && typeof ctx.json === "function") parsed = await ctx.json().catch(() => null);
+  // A 401 means the server answered but refused the sign-in (expired, or ended from elsewhere). If
+  // Auth agrees the session is gone, drop the dead local copy so the app shows its sign-in page.
+  if (ctx?.status === 401 && supabase) {
+    const { error: sessionError } = await supabase.auth.getUser();
+    const status = (sessionError as { status?: number } | null)?.status;
+    if (sessionError && status !== undefined && status >= 400 && status < 500) await supabase.auth.signOut({ scope: "local" });
+    throw new ApiError("UNAUTHENTICATED", parsed?.error?.message ?? "Your sign-in has expired — please sign in again.");
+  }
+  // A server that answered with an error but no readable reply (a gateway timeout, a stopped worker) is
+  // not a connection problem. After a write, say so: the change may or may not have gone through.
+  const serverStopped = ctx?.status !== undefined && ctx.status >= 500;
+  const fallback = serverStopped
+    ? isRead
+      ? "The server took too long to answer. Please try again."
+      : "The server took too long to answer. Refresh to see whether your change was saved, then try again."
+    : "Couldn't reach the server — check your connection and try again.";
+  throw new ApiError(parsed?.error?.code ?? "NETWORK", parsed?.error?.message ?? fallback, parsed?.error?.details);
+}
+
+/**
+ * Sends one large request (a photo) and reports how much of it has really been sent. `fetch` can't report that,
+ * so this uses XMLHttpRequest. Aborting `signal` stops the sending. It changes nothing any screen has read, so
+ * the read cache is left alone.
+ */
+export async function uploadApi<T>(action: string, payload: Record<string, unknown>, { signal, onProgress }: { signal: AbortSignal; onProgress: (percent: number) => void }): Promise<T> {
+  if (!supabase) throw new ApiError("NOT_CONFIGURED", "The portal isn't connected to its backend yet.");
+  if (previewDealerId) throw new ApiError("READ_ONLY", "This is a preview. Nothing can be changed here.");
+  const { data } = await supabase.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new ApiError("UNAUTHENTICATED", "Your sign-in has expired — please sign in again.");
+  const slug = currentPortalSlug();
+  const answer = await new Promise<Response | undefined>((resolve, reject) => {
+    const cancelled = () => new ApiError("CANCELLED", "Upload cancelled");
+    if (signal.aborted) return reject(cancelled());
+    const xhr = new XMLHttpRequest();
+    const stop = () => xhr.abort();
+    signal.addEventListener("abort", stop);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.round((e.loaded / e.total) * 100));
+    xhr.onload = () => resolve(new Response(xhr.responseText, { status: xhr.status }));
+    xhr.onerror = () => resolve(undefined);
+    xhr.ontimeout = () => resolve(undefined);
+    xhr.onabort = () => reject(cancelled());
+    xhr.onloadend = () => signal.removeEventListener("abort", stop);
+    xhr.open("POST", `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/${functionPath("dealer-portal", action, payload)}`);
+    xhr.timeout = 120_000;
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.setRequestHeader("apikey", import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ?? "");
+    xhr.setRequestHeader("Content-Type", "application/json");
+    xhr.send(JSON.stringify({ action, payload: slug ? { ...payload, portalSlug: slug } : payload }));
+  });
+  if (!answer?.ok) return refuse(answer, true);
+  return (await answer.json()) as T;
+}
+
 /** The single door every dealer/admin-dealers request goes through (Supabase Edge Functions). */
 export async function callApi<T>(fn: DealerFunction, action: string, payload: Record<string, unknown> = {}): Promise<T> {
   if (!supabase) throw new ApiError("NOT_CONFIGURED", "The portal isn't connected to its backend yet.");
@@ -119,26 +177,7 @@ export async function callApi<T>(fn: DealerFunction, action: string, payload: Re
   if (!isRead) readCache.clear();
   const { data, error } = await supabase.functions.invoke(functionPath(fn, action, payload), { body });
   if (error) {
-    let parsed: { error?: { code?: string; message?: string; details?: unknown } } | null = null;
-    const ctx = (error as { context?: Response }).context;
-    if (ctx && typeof ctx.json === "function") parsed = await ctx.json().catch(() => null);
-    // A 401 means the server answered but refused the sign-in (expired, or ended from elsewhere). If
-    // Auth agrees the session is gone, drop the dead local copy so the app shows its sign-in page.
-    if (ctx?.status === 401) {
-      const { error: sessionError } = await supabase.auth.getUser();
-      const status = (sessionError as { status?: number } | null)?.status;
-      if (sessionError && status !== undefined && status >= 400 && status < 500) await supabase.auth.signOut({ scope: "local" });
-      throw new ApiError("UNAUTHENTICATED", parsed?.error?.message ?? "Your sign-in has expired — please sign in again.");
-    }
-    // A server that answered with an error but no readable reply (a gateway timeout, a stopped worker) is
-    // not a connection problem. After a write, say so: the change may or may not have gone through.
-    const serverStopped = ctx?.status !== undefined && ctx.status >= 500;
-    const fallback = serverStopped
-      ? isRead
-        ? "The server took too long to answer. Please try again."
-        : "The server took too long to answer. Refresh to see whether your change was saved, then try again."
-      : "Couldn't reach the server — check your connection and try again.";
-    throw new ApiError(parsed?.error?.code ?? "NETWORK", parsed?.error?.message ?? fallback, parsed?.error?.details);
+    return refuse((error as { context?: Response }).context, isRead);
   }
   // Clear again after a write: a read that was in flight during it may have stored old data.
   if (!isRead) readCache.clear();

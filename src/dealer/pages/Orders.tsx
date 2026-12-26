@@ -1,8 +1,9 @@
 import { useState } from "react";
 import { Pager } from "../../components/ui/Pager";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, CheckCircle2, Clock, Printer, RotateCcw } from "lucide-react";
-import { dealerApi, MILESTONE_LABELS, ORDER_MILESTONES } from "../lib/dealerApi";
+import { ArrowLeft, CheckCircle2, Clock, CreditCard, Lock, LockOpen, RotateCcw } from "lucide-react";
+import { dealerApi } from "../lib/dealerApi";
+import { OrderStages } from "../OrderStages";
 import { OrderTimeline } from "../OrderTimeline";
 import { OrderItemImages } from "../OrderItemImages";
 import { useDealerOrderRealtime } from "../lib/realtime";
@@ -115,7 +116,6 @@ export function OrderDetail() {
             </div>
             <div className="flex items-center gap-3">
               <OrderStatusBadge status={data.order.status} rejected={!!data.order.rejectionReason} />
-              <Link to={`/orders/${id}/print`} className={btnOutline}><Printer className="w-4 h-4" aria-hidden /> PDF / Print</Link>
               <button type="button" className={btnOutline} onClick={reorder} disabled={reordering}>{reordering ? <Spinner /> : <RotateCcw className="w-4 h-4" aria-hidden />} Reorder</button>
             </div>
           </div>
@@ -162,16 +162,9 @@ export function OrderDetail() {
           {data.order.status !== "cancelled" && (
             <section className="card-surface rounded-lg p-5 text-[13.5px] mt-5">
               <h2 className="font-semibold mb-3">Tracking</h2>
-              <ol className="flex flex-wrap gap-2 mb-3" aria-label="Order progress">
-                {ORDER_MILESTONES.map((m, i) => {
-                  const reached = ORDER_MILESTONES.indexOf(data.milestone) >= i;
-                  return (
-                    <li key={m} className={`text-[11.5px] font-medium px-2.5 py-1 rounded-full ${reached ? "text-white" : "bg-steel-100 text-steel-500"}`} style={reached ? { background: "var(--dealer-accent)" } : undefined}>
-                      {MILESTONE_LABELS[m]}
-                    </li>
-                  );
-                })}
-              </ol>
+              <div className="mb-3"><OrderStages milestone={data.milestone} locked={!!data.order.paymentLocked} /></div>
+              {data.order.paymentLocked && <PaymentDue totalPaise={data.order.totalPaise} />}
+              {data.order.paymentReceivedAt && <p className="mb-3 inline-flex items-center gap-2 text-emerald-800"><LockOpen className="w-4 h-4" aria-hidden /> Payment received on {formatDateTime(data.order.paymentReceivedAt)}</p>}
               {data.order.tracking && (
                 <div className="text-steel-700 space-y-1 mb-2">
                   {data.order.tracking.carrier && <p>Carrier: {data.order.tracking.carrier}</p>}
@@ -210,6 +203,19 @@ export function OrderDetail() {
           )}
         </>
       )}
+    </div>
+  );
+}
+
+/** Online payment isn't connected yet, so the button only says how to pay for now. */
+function PaymentDue({ totalPaise }: { totalPaise: number }) {
+  const [told, setTold] = useState(false);
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
+      <Lock className="h-4 w-4 shrink-0 text-amber-800" aria-hidden />
+      <p className="min-w-[180px] flex-1 text-amber-900"><strong className="block">Payment is not done yet</strong>The next steps open after payment.</p>
+      <button type="button" className={btnPrimary} onClick={() => setTold(true)}><CreditCard className="h-4 w-4" aria-hidden /> Make payment · {money(totalPaise)}</button>
+      {told && <p role="status" className="w-full text-amber-900">Online payment is coming soon. Please contact Delite to pay for this order.</p>}
     </div>
   );
 }

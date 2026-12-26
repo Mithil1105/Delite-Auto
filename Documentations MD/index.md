@@ -88,6 +88,9 @@ Template for new docs: [template.md](template.md)
 | [delite-writing-loader.md](delite-writing-loader.md) | Written Delite logo as the single loading animation | jay/feature/loader-animation | Done; merged to main | 2026-12-22 |
 | [dealer-request-speed.md](dealer-request-speed.md) | Database-only dealer requests run next to the database; admin price grid shows before Odoo answers | main | Server live; website not published | 2026-12-08 |
 | [server-side-search.md](server-side-search.md) | Case-insensitive, any-word-order search done by the server | main | Server live; website not published | 2026-12-08 |
+| [search-suggestions.md](search-suggestions.md) | Matching products listed under the search bar while typing, on the website and dealer portal | jay/features/dealer-admin-latest-updates | Not in main yet | 2026-12-26 |
+| [search-speed.md](search-speed.md) | Fast search: the product list is searched in the browser, on the website and dealer portal | jay/features/dealer-admin-latest-updates | Server live; pages not in main yet | 2026-12-26 |
+| [dealer-order-payment-lock.md](dealer-order-payment-lock.md) | Dealer order stages stay locked until the admin marks the payment as received | jay/features/dealer-admin-latest-updates | Server live; pages not in main yet | 2026-12-26 |
 | [dealer-whatsapp-cta-setup.md](dealer-whatsapp-cta-setup.md) | Dealer invite/reset links shared as a WhatsApp draft | `jay/features/dealer-portal-and-security-order-tracking` | Server deployed; link needs the website published | 2026-12-08 |
 | [dealer-password-links.md](dealer-password-links.md) | No temporary passwords; users set their own through email or WhatsApp links | main | Server live; website not published | 2026-12-09 |
 | [admin-pagination.md](admin-pagination.md) | Previous / Next and go-to-page above and below every admin and dealer list | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Front end only; not committed | 2026-12-09 |
@@ -108,7 +111,10 @@ Template for new docs: [template.md](template.md)
 | [site-wide-caching.md](site-wide-caching.md) | Remembered reads for admin, dealer and customer screens | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Done (front end only); merged to main | 2026-12-22 |
 | [site-wide-speed.md](site-wide-speed.md) | Quiet page prefetch and early API connection | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Done (front end only); merged to main | 2026-12-22 |
 | [form-error-highlight.md](form-error-highlight.md) | Wrong field is highlighted and the page jumps to it, in every form | jay/features/form-error-highlight | Done; merged to main | 2026-12-22 |
+| [dealer-bill-admin-only.md](dealer-bill-admin-only.md) | Bill is made on the admin side only; dealer print page and billing details removed | jay/features/dealer-admin-latest-updates | Done; not merged | 2026-12-23 |
+| [admin-product-positions.md](admin-product-positions.md) | Drag or type a position to order products shown on the landing page | jay/features/dealer-admin-latest-updates | Done; not merged | 2026-12-23 |
 | [dealer-unarchive.md](dealer-unarchive.md) | Archived dealers can be unarchived; Access tab is locked while archived | jay/features/dealer-unarchive | Done; merged to main | 2026-12-23 |
+| [dealer-product-requests.md](dealer-product-requests.md) | Dealers offer products; admin approves; the product is created in Odoo | jay/features/dealer-admin-latest-updates | In Progress: server live; pages not in main yet | 2026-12-26 |
 
 ## Revision log
 
@@ -355,7 +361,29 @@ Template for new docs: [template.md](template.md)
 | 2026-12-22 | Claude | Jay's branches (dealer portal, security and order tracking, sounds/cart/pricing/support, speed and caching, loader) merged into main; statuses updated. |
 | 2026-12-22 | Claude | dealer-order-sounds.md: shorter order pop-up text, voice for approve/reject no longer cut off. |
 | 2026-12-22 | Claude | Added form-error-highlight.md: wrong fields are outlined and scrolled to in every form. |
+| 2026-12-23 | Claude | Added dealer-bill-admin-only.md: dealer bill/print page removed from the dealer portal, bill made from the admin order window (local only). |
+| 2026-12-23 | Claude | Added admin-product-positions.md: admin product pickers support drag and drop and a position number (local only). |
+| 2026-12-23 | Claude | admin-product-positions.md: merchandising Publish now saves unsaved changes first; rows animate when moved. |
+| 2026-12-23 | Claude | admin-product-positions.md: minimum 4 per homepage list, open pages update after Publish (local only). |
+| 2026-12-23 | Claude | dealer-bill-admin-only.md and admin-product-positions.md pushed to jay/features/dealer-bill-homepage-lists (not merged). |
 | 2026-12-23 | Claude | Added dealer-unarchive.md. |
 | 2026-12-23 | Claude | dealer-unarchive.md merged to main; server function not yet deployed. |
 | 2026-12-23 | Claude | dealer-unarchive.md: admin-dealers function deployed; nothing left to apply for this feature. |
 | 2026-12-23 | Claude | dealer-unarchive.md: one back arrow on a dealer's pages; server lock tests (local only). |
+| 2026-12-26 | Claude | Added dealer-product-requests.md. Migration applied; functions not deployed; nothing pushed. |
+| 2026-12-26 | Claude | dealer-product-requests.md: functions deployed, Odoo permission confirmed. Nothing pushed. |
+| 2026-12-26 | Claude | dealer-product-requests.md: per-photo upload progress, cancel and retry; smaller photos. Local only. |
+| 2026-12-26 | Claude | dealer-product-requests.md: new dropdown with logos and search, and a product preview. Local only. |
+| 2026-12-26 | Claude | dealer-product-requests.md: faster preview, and a real shop view. Local only. |
+| 2026-12-26 | Claude | dealer-product-requests.md: Preview and Edit are buttons. Local only. |
+| 2026-12-26 | Claude | dealer-product-requests.md: preview without scrolling, everything in it works. Local only. |
+| 2026-12-26 | Claude | Updated dealer-product-requests.md: archive, unarchive and removal requests. Brought dealer-bill-admin-only.md and admin-product-positions.md into `jay/features/dealer-product-listing` (local only) |
+| 2026-12-26 | Claude | dealer-product-requests.md: product History tab with filters. Local page; server deployed. |
+| 2026-12-26 | Claude | dealer-product-requests.md: Activity tab, and Product requests inside each dealer's page. Local page; server deployed. |
+| 2026-12-26 | Claude | dealer-product-requests.md: product photos in both activity lists. Local page; server deployed. |
+| 2026-12-26 | Claude | dealer-product-requests.md: one-click hide and show on the website. Local page; server deployed. |
+| 2026-12-26 | Claude | Added search-suggestions.md: product dropdown under the search bar. Local only. |
+| 2026-12-26 | Claude | Added dealer-order-payment-lock.md: order stages locked until payment is received. Local page; server deployed. |
+| 2026-12-26 | Claude | dealer-product-requests.md: History shows each product once. Local page; server deployed. |
+| 2026-12-26 | Claude | Added search-speed.md: search in the browser. Updated search-suggestions.md and server-side-search.md. Local pages; server deployed. |
+| 2026-12-26 | Claude | All work not yet in main collected on `jay/features/dealer-admin-latest-updates`: product requests, admin bill, homepage positions, payment lock and fast search. |

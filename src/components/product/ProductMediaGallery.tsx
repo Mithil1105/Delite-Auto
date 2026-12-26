@@ -54,7 +54,7 @@ function ActiveDot({ className }: { className?: string }) {
 /** Square product shots, capped by the viewport height so the whole image is visible without scrolling the page. */
 const FRAME = "aspect-square max-h-[calc(100dvh-200px)] min-h-[320px]";
 
-export function ProductMediaGallery({ media, productName, fallback }: { media: ProductMedia[]; productName: string; fallback?: ReactNode }) {
+export function ProductMediaGallery({ media, productName, fallback, frame = FRAME }: { media: ProductMedia[]; productName: string; fallback?: ReactNode; /** Size of the main photo from tablets up. */ frame?: string }) {
   const items = useMemo(() => media.slice(0, MAX_MEDIA), [media]);
   const total = items.length;
   const showThumbs = total > 1;
@@ -200,7 +200,7 @@ export function ProductMediaGallery({ media, productName, fallback }: { media: P
 
         {/* All images are stacked and cross-faded (no scrolling inside the stage), so switching is
             instant and the page scroll is never captured. */}
-        <div className={clsx(FRAME, "group relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-line bg-paper")}>
+        <div className={clsx(frame, "group relative min-w-0 flex-1 overflow-hidden rounded-2xl border border-line bg-paper")}>
           {items.map((m, i) => (
             <div
               key={m.id + i}

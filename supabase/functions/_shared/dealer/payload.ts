@@ -49,6 +49,18 @@ export function intArray(p: Payload, key: string, maxLen = 500, label = key): nu
   return [...new Set(out)];
 }
 
+/** From newest-first log entries: the newest entry of each product, and how many entries each product has. */
+export function newestPerProduct(entries: { id: number; entity_id: string | null }[]): { ids: number[]; changes: Record<string, number> } {
+  const ids: number[] = [];
+  const changes: Record<string, number> = {};
+  for (const e of entries) {
+    const product = e.entity_id ?? String(e.id);
+    if (!changes[product]) ids.push(e.id);
+    changes[product] = (changes[product] ?? 0) + 1;
+  }
+  return { ids, changes };
+}
+
 export function optBool(p: Payload, key: string): boolean | undefined {
   const v = p[key];
   if (v === undefined || v === null) return undefined;
@@ -60,6 +72,12 @@ export function pageParams(p: Payload, defaultSize = 25, maxSize = 100): { page:
   const page = Math.max(1, Math.floor(Number(p.page) || 1));
   const pageSize = Math.min(maxSize, Math.max(1, Math.floor(Number(p.pageSize) || defaultSize)));
   return { page, pageSize, offset: (page - 1) * pageSize };
+}
+
+/** The number in "PRD-00012", "prd 12" or "12"; null for any other search. */
+export function productNumberIn(search: string): number | null {
+  const m = /^(?:prd)?[\s-]*0*(\d{1,9})$/i.exec(search.trim());
+  return m ? Number(m[1]) : null;
 }
 
 export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

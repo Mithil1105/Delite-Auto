@@ -1,3 +1,4 @@
+import { onContentPublished, useCmsRevision } from "../services/cms/publishSignal";
 import { useEffect, useState } from "react";
 import { getPublishedPageSections, type PublishedSection } from "../services/cms/publishedCmsService";
 
@@ -7,6 +8,10 @@ import { getPublishedPageSections, type PublishedSection } from "../services/cms
 // Same share-the-in-flight-request pattern useSeoCms.ts already established. Performance pass,
 // 2026-10-13 — see Documentations MD/storefront-performance-2026-10.md.
 let cachePromise: Promise<PublishedSection[]> | null = null;
+onContentPublished(() => {
+  cachePromise = null;
+});
+
 function loadSiteChrome(): Promise<PublishedSection[]> {
   if (!cachePromise) cachePromise = getPublishedPageSections("site-chrome");
   return cachePromise;
@@ -18,15 +23,16 @@ function loadSiteChrome(): Promise<PublishedSection[]> {
 export function useSiteChromeCms() {
   const [sections, setSections] = useState<PublishedSection[] | null>(null);
 
+  const revision = useCmsRevision();
   useEffect(() => {
     let cancelled = false;
     loadSiteChrome().then((s) => {
-      if (!cancelled) setSections(s);
+      if (!cancelled && (revision === 0 || s.length > 0)) setSections(s);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [revision]);
 
   const bySectionKey = new Map((sections ?? []).map((s) => [s.sectionKey, s]));
   return { bySectionKey, loading: sections === null };

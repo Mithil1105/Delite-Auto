@@ -10,7 +10,7 @@
 | Owner          | Jay |
 | Status         | Done (functions deployed; website changes local only) |
 | Created        | 2026-12-08 |
-| Last updated   | 2026-12-08 |
+| Last updated   | 2026-12-26 |
 
 ## Summary
 
@@ -29,6 +29,7 @@ price grid and product picker, "Preview as dealer", media library and media pick
 Already server side and unchanged: dealers list, payments, reviews, activity logs.
 Still filtered in the browser (small, fully loaded lists): category and brand pickers, FAQ,
 analytics product table. Not included: typo tolerance or relevance ranking.
+Since 2026-12-26 the search bar's suggestions are searched in the browser with this same rule: [search-speed.md](search-speed.md).
 
 ## Implementation notes
 
@@ -67,3 +68,4 @@ N/A.
 | Date       | Author | Change          |
 |------------|--------|-----------------|
 | 2026-12-08 | Claude | Initial version |
+| 2026-12-26 | Claude | Linked the browser search of the suggestions. |

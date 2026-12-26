@@ -11,6 +11,7 @@ import { DealerError } from "./errors.ts";
 import { isMobileLoginEmail, mobileLoginEmail, normalizeMobile } from "./mobile.ts";
 import { activeTiers, adjustPaiseByPercent, checkReadiness, planPublish, resolveActiveRule, rupeesToPaise, validatePriceInput } from "./pricing.ts";
 import { parsePriceCsv, istDay, PRICE_CSV_MAX_CHARS, PRICE_CSV_MAX_ROWS, type PriceRowEdit } from "./csv.ts";
+import { createProductRequests } from "./productRequests.ts";
 import { buildDealerQuote, computeLineMoney, type DealerQuote, type DealerQuoteLine } from "./quote.ts";
 import {
   asPayload,
@@ -79,11 +80,11 @@ export interface DealerSession {
  * "can open the admin"). `dealer_manager` holds none of the pricing/portal/roles capabilities by default:
  * pricing comes only from an explicit per-user grant, and dealers are limited to the granted set. The
  * spec's "catalogue manager" is the existing `merchandising` admin role, which has no dealer access. */
-export type Capability = "dealers.view" | "dealers.manage" | "pricing.manage" | "orders.view" | "orders.manage" | "support.manage" | "roles.manage";
+export type Capability = "dealers.view" | "dealers.manage" | "pricing.manage" | "orders.view" | "orders.manage" | "support.manage" | "products.manage" | "roles.manage";
 
 const ROLE_CAPABILITIES: Record<string, Capability[]> = {
-  owner: ["dealers.view", "dealers.manage", "pricing.manage", "orders.view", "orders.manage", "support.manage", "roles.manage"],
-  admin: ["dealers.view", "dealers.manage", "pricing.manage", "orders.view", "orders.manage", "support.manage"],
+  owner: ["dealers.view", "dealers.manage", "pricing.manage", "orders.view", "orders.manage", "support.manage", "products.manage", "roles.manage"],
+  admin: ["dealers.view", "dealers.manage", "pricing.manage", "orders.view", "orders.manage", "support.manage", "products.manage"],
   dealer_manager: ["dealers.view", "dealers.manage", "orders.view", "orders.manage", "support.manage"],
   support: ["dealers.view", "orders.view", "support.manage"],
 };
@@ -107,9 +108,9 @@ const ODOO_STATE_TO_STATUS: Record<string, OrderStatus> = {
 /** Order-lifecycle events a dealer may see in their own timeline/notifications — never
  * `order.sync_failed` (its `newValue.error` can carry internal Odoo/network error text) or any
  * `security.*` event. Admins see every event; this allowlist only narrows the dealer-facing view. */
-const DEALER_SAFE_ORDER_EVENTS = new Set(["order.placed", "order.synced", "order.accepted", "order.rejected", "order.status_changed", "order.tracking_updated"]);
+const DEALER_SAFE_ORDER_EVENTS = new Set(["order.placed", "order.synced", "order.accepted", "order.rejected", "order.status_changed", "order.tracking_updated", "order.payment_received", "order.payment_undone"]);
 /** Of those, the ones worth a bell notification (placing your own order isn't "news" to you). */
-const DEALER_NOTIFIABLE_EVENTS = new Set(["order.accepted", "order.rejected", "order.status_changed"]);
+const DEALER_NOTIFIABLE_EVENTS = new Set(["order.accepted", "order.rejected", "order.status_changed", "order.payment_received"]);
 
 const EXPIRING_SOON_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_CART_QTY = 100_000;
@@ -410,6 +411,24 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     return { items, page: opts.page, pageSize: opts.pageSize, total, totalPages: Math.max(1, Math.ceil(total / opts.pageSize)) };
   }
 
+  /** Every product this dealer can see, in short form, for the search bar to search in the browser.
+   * Same rules and prices as the catalogue itself. */
+  async function searchIndex(dealer: DealerRow, includeDrafts = false) {
+    const { items } = await buildCatalog(dealer, { page: 1, pageSize: 5000, includeDrafts });
+    return {
+      items: items.map((p) => ({
+        templateId: p.templateId,
+        name: p.name,
+        skus: [...new Set([p.sku, ...p.variants.map((v) => v.sku)].filter((s): s is string => !!s))],
+        imageUrl: p.imageUrl,
+        category: p.categories[0] ?? null,
+        fromPricePaise: p.fromPricePaise,
+        taxBasis: p.variants.find((v) => v.pricePaise !== null)?.taxBasis ?? null,
+        variantCount: p.variants.length,
+      })),
+    };
+  }
+
   /** Dealer-only "More products in your catalogue" rail for the product-detail page (spec §product
    * detail). Restricted server-side to THIS dealer's own assigned+visible catalogue (via
    * buildCatalog -> assignedTemplates(dealer), never another dealer's assignments or the public
@@ -586,6 +605,10 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     }
   }
 
+  /** A confirmed order waits here until its payment is marked as received. Orders that already had a
+   * stage when this rule came in carry on. */
+  const paymentLocked = (order: OrderRow) => order.status === "confirmed" && !order.payment_received_at && !order.tracking_milestone;
+
   /** Maps order status + an admin's manual tracking entry + raw Odoo picking states onto the
    * dealer-visible ladder. A manual milestone (set via orders.trackingUpdate) always wins — it's a
    * human asserting a known fact, not the system guessing. Absent that, Odoo's "done" picking state
@@ -601,6 +624,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     if (order.status === "quotation") return "awaiting_confirmation";
     if (order.status === "cancelled") return "placed";
     if (order.tracking_milestone) return order.tracking_milestone;
+    if (paymentLocked(order)) return "confirmed";
     if (deliveries.length === 0) return "confirmed";
     const states = deliveries.map((d) => d.state);
     if (states.every((s) => s === "done")) return "shipped";
@@ -686,7 +710,17 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     );
     const sources = idsOf((r) => r.event_type === "catalog.copied").filter((id) => !allowedDealerIds || allowedDealerIds.includes(id));
     for (const d of await Promise.all(sources.map((id) => repo.getDealer(id)))) if (d) dealers[d.id] = d.display_name;
-    return { products, templates, orders, orderItems, dealers };
+    // The main photo of each product a dealer offered. Deleted ones have none.
+    const requestPhotos: Record<string, string> = {};
+    try {
+      const requests = await Promise.all(idsOf((r) => r.entity === "product_request").map((id) => repo.getProductRequest(id)));
+      const mains = requests.flatMap((r) => (r?.photos[0] ? [{ id: r.id, path: r.photos[0] }] : []));
+      const urls = mains.length && deps.photos ? await deps.photos.urls(mains.map((m) => m.path)) : new Map<string, string>();
+      for (const m of mains) if (urls.has(m.path)) requestPhotos[m.id] = urls.get(m.path)!;
+    } catch (err) {
+      console.error("[dealer] activity photo lookup failed", err);
+    }
+    return { products, templates, orders, orderItems, dealers, requestPhotos };
   }
 
   async function orderTimeline(orderId: string, dealerId: string, dealerSafe: boolean) {
@@ -724,6 +758,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
             updatedAt: order.tracking_updated_at,
           }
         : null,
+      paymentReceivedAt: order.payment_received_at ?? null,
+      paymentLocked: paymentLocked(order),
       createdAt: order.created_at,
       updatedAt: order.updated_at,
       syncPending: order.status === "pending_sync",
@@ -817,6 +853,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     return { user };
   }
 
+  const products = createProductRequests<AdminActor>({ repo, odoo, photos: deps.photos, notifier: deps.notifier, now, audit, notifyRealtime, mustDealer, inScope, scopeIds });
+
   // ------------------------------------------------------------------------------------------
   // ADMIN actions
   // ------------------------------------------------------------------------------------------
@@ -867,11 +905,25 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "orders.accept": "orders.manage",
     "orders.reject": "orders.manage",
     "orders.trackingUpdate": "orders.manage",
+    "orders.setPayment": "orders.manage",
     "orders.reconcile": "orders.view",
     "orders.pendingCount": "orders.view",
     "support.list": "support.manage",
     "support.update": "support.manage",
     "support.openCount": "support.manage",
+    // They put a product and its public price on the website, so owner and admin only.
+    "products.options": "products.manage",
+    "products.list": "products.manage",
+    "products.openCount": "products.manage",
+    "products.requestChanges": "products.manage",
+    "products.reject": "products.manage",
+    "products.approve": "products.manage",
+    "products.openOrders": "products.manage",
+    "products.history": "products.manage",
+    "products.archive": "products.manage",
+    "products.unarchive": "products.manage",
+    "products.keep": "products.manage",
+    "products.setVisible": "products.manage",
     "audit.list": "dealers.view",
     "security.summary": "dealers.view",
     "roles.listManagers": "roles.manage",
@@ -879,6 +931,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
   };
 
   const admin: Record<string, AdminHandler> = {
+    ...products.admin,
+
     "dealers.list": async (a, p) => {
       const { page, pageSize, offset } = pageParams(p, 25, 100);
       const status = optStr(p, "status", 20) as DealerStatus | null;
@@ -1695,6 +1749,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         case "me.extra":
         case "catalog.categories":
         case "support.list":
+        case "products.list":
+        case "products.options":
         case "team.list":
         case "account.get":
           return dealerActions[action](s, input);
@@ -1702,6 +1758,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
           const { page, pageSize } = pageParams(input, 12, 48);
           return buildCatalog(dealer, { q: optStr(input, "q", 100), page, pageSize, categoryId: optInt(input, "categoryId"), companyId: optInt(input, "companyId"), includeDrafts: true });
         }
+        case "catalog.index":
+          return searchIndex(dealer, true);
         case "catalog.get": {
           const templateId = reqInt(input, "templateId");
           const res = await buildCatalog(dealer, { page: 1, pageSize: 1, templateId, includeDrafts: true });
@@ -1843,6 +1901,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       if (order.status !== "confirmed" && order.status !== "completed") {
         throw new DealerError("CONFLICT", "Tracking can only be set once an order is confirmed");
       }
+      if (paymentLocked(order)) throw new DealerError("CONFLICT", "Payment is not done yet. Mark the payment as received first");
       const carrier = optStr(p, "carrier", 80, "Carrier");
       const ref = optStr(p, "trackingRef", 100, "Tracking reference");
       const url = optStr(p, "trackingUrl", 500, "Tracking URL");
@@ -1874,6 +1933,23 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
       const deliveries = await fetchDeliveries(updated);
       return { order: orderView(updated), milestone: orderMilestone(updated, deliveries) };
+    },
+
+    /** Unlocks the stages after "Confirmed". Undo is only for a mistake, before any stage is set. */
+    "orders.setPayment": async (a, p) => {
+      const order = await repo.getOrder(reqUuid(p, "id"));
+      if (!order || !inScope(a, order.dealer_id)) throw new DealerError("NOT_FOUND", "Order not found");
+      const received = optBool(p, "received");
+      if (received === undefined) throw new DealerError("VALIDATION", "Choose whether the payment is received");
+      if (order.status !== "confirmed" && order.status !== "completed") throw new DealerError("CONFLICT", "Payment can only be marked once an order is confirmed");
+      if (received === !!order.payment_received_at) throw new DealerError("CONFLICT", received ? "This payment is already marked as received" : "This payment isn't marked as received");
+      if (!received && order.tracking_milestone) throw new DealerError("CONFLICT", "This order has already moved ahead, so its payment can't be undone");
+      const dealer = await mustDealer(order.dealer_id);
+      const updated = await repo.updateOrder(order.id, { payment_received_at: received ? now().toISOString() : null, payment_received_by: received ? a.id : null });
+      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: received ? "order.payment_received" : "order.payment_undone", entity: "order", entityId: order.id, newValue: { totalPaise: order.total_paise }, requestId: a.requestId });
+      await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, orderNumber: updated.order_number, status: updated.status, cause: received ? "payment_received" : "payment_undone" });
+      await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
+      return { order: orderView(updated) };
     },
 
     // Reconciliation report (spec §11): every dealer order vs. the authoritative Odoo record.
@@ -2183,6 +2259,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
   // ------------------------------------------------------------------------------------------
 
   const dealerActions: Record<string, DealerHandler> = {
+    ...products.dealer,
+
     me: async (s) => {
       const { dealer } = s;
       const [branding, access, rules, cart, orders, offers] = await Promise.all([repo.getBranding(dealer.id), repo.listAccess(dealer.id), repo.listRules(dealer.id, { statuses: ["active"] }), repo.listCart(dealer.id), repo.listOrders({ dealerId: dealer.id, offset: 0, limit: 5 }), repo.listOffers(dealer.id)]);
@@ -2289,6 +2367,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const { page, pageSize } = pageParams(p, 12, 48);
       return buildCatalog(s.dealer, { q: optStr(p, "q", 100), page, pageSize, categoryId: optInt(p, "categoryId"), companyId: optInt(p, "companyId") });
     },
+
+    "catalog.index": async (s) => searchIndex(s.dealer),
 
     // Category navigation scoped to THIS dealer's assigned products only. Brand categories are
     // flagged as companies; with a company chosen, the other categories count only its products.
@@ -2421,6 +2501,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
           tracking_note: null,
           tracking_updated_at: null,
           tracking_updated_by: null,
+          payment_received_at: null,
+          payment_received_by: null,
         },
         quote.lines.map((l) => ({
           odoo_template_id: l.templateId ?? 0,

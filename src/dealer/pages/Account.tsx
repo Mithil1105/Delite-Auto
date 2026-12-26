@@ -72,7 +72,6 @@ export function Account() {
     }
   };
   const set = (k: keyof Address) => (e: React.ChangeEvent<HTMLInputElement>) => setAddr((a) => ({ ...a, [k]: e.target.value }));
-  const fmt = (a: Address) => [a.line1, a.line2, a.city, a.state, a.pincode].filter(Boolean).join(", ") || "—";
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -81,12 +80,10 @@ export function Account() {
       <section className="card-surface rounded-lg p-5 grid sm:grid-cols-2 gap-x-6 gap-y-4 text-[14px]">
         <div><div className={labelClass}>Business</div>{d.legalName}</div>
         <div><div className={labelClass}>Dealer code</div><span className="font-mono">{d.code}</span></div>
-        <div><div className={labelClass}>GSTIN</div>{d.gstin ?? "—"}</div>
         <div><div className={labelClass}>Sign-in email</div>{d.contactEmail}</div>
         <div><div className={labelClass}>Ordering</div>{d.purchaseMethod === "po_required" ? "Purchase order required" : "Purchase request"}</div>
         <div><div className={labelClass}>Payment terms</div>{d.paymentTerms ?? "As agreed with Delite"}</div>
-        <div className="sm:col-span-2"><div className={labelClass}>Billing address</div>{fmt(d.billingAddress)}</div>
-        <p className="sm:col-span-2 text-[12.5px] text-steel-500">Legal name, GSTIN, billing address and terms are managed by Delite — contact your representative to change them.</p>
+        <p className="sm:col-span-2 text-[12.5px] text-steel-500">Legal name and terms are managed by Delite — contact your representative to change them.</p>
       </section>
 
       <form onSubmit={save} className="card-surface rounded-lg p-5 space-y-4">

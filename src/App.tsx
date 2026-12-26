@@ -105,6 +105,8 @@ const DealerAccess = lazyPage(() => import("./admin/pages/dealers/DealerTabs").t
 const DealerOrdersTab = lazyPage(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerOrdersTab })));
 const DealerActivity = lazyPage(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerActivity })));
 const AllDealerOrders = lazyPage(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.AllDealerOrders })));
+const DealerProductRequests = lazyPage(() => import("./admin/pages/dealers/ProductRequests").then((m) => ({ default: m.ProductRequests })));
+const DealerProducts = lazyPage(() => import("./admin/pages/dealers/ProductRequests").then((m) => ({ default: m.DealerProducts })));
 const DealerSupportRequests = lazyPage(() => import("./admin/pages/dealers/SupportRequests").then((m) => ({ default: m.SupportRequests })));
 // Analytics pages (and their charting library) load only when an admin opens them, so none of it
 // ships in the storefront bundle.
@@ -206,9 +208,11 @@ export default function App() {
                     <Route path="branding" element={<DealerBranding />} />
                     <Route path="access" element={<DealerAccess />} />
                     <Route path="orders" element={<DealerOrdersTab />} />
+                    <Route path="products" element={<RoleRoute path="/admin/dealer-products"><DealerProducts /></RoleRoute>} />
                     <Route path="activity" element={<DealerActivity />} />
                   </Route>
                   <Route path="dealer-orders" element={<RoleRoute path="/admin/dealer-orders"><AllDealerOrders /></RoleRoute>} />
+                  <Route path="dealer-products" element={<RoleRoute path="/admin/dealer-products"><DealerProductRequests /></RoleRoute>} />
                   <Route path="dealer-support" element={<RoleRoute path="/admin/dealer-support"><DealerSupportRequests /></RoleRoute>} />
 
                   <Route path="reviews" element={<RoleRoute path="/admin/reviews"><AdminReviews /></RoleRoute>} />

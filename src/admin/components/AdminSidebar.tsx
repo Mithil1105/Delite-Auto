@@ -28,10 +28,13 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
   const dealersVisible = groups.some((g) => g.items.some((i) => i.label === "Dealers"));
   const [pendingCount, setPendingCount] = useState(0);
   const [supportCount, setSupportCount] = useState(0);
+  const [productCount, setProductCount] = useState(0);
+  const canApproveProducts = role === "owner" || role === "admin";
   const loadPendingCount = useCallback(() => {
+    if (canApproveProducts) adminDealers.openProductCount().then((res) => setProductCount(res.count)).catch(() => {});
     adminDealers.pendingCount().then((res) => setPendingCount(res.count)).catch(() => {});
     adminDealers.openSupportCount().then((res) => setSupportCount(res.count)).catch(() => {});
-  }, []);
+  }, [canApproveProducts]);
   useEffect(() => {
     if (dealersVisible) loadPendingCount();
   }, [dealersVisible, loadPendingCount]);
@@ -79,12 +82,12 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
                   >
                     <item.icon className="w-4 h-4 shrink-0" />
                     {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
-                    {item.label === "Dealers" && pendingCount + supportCount > 0 && (
+                    {item.label === "Dealers" && pendingCount + supportCount + productCount > 0 && (
                       <span
                         className={clsx("min-w-[20px] h-5 px-1.5 rounded-full text-[11px] leading-5 text-center font-semibold bg-sale text-white shrink-0", collapsed && "absolute left-8 top-1")}
-                        aria-label={`${pendingCount} order${pendingCount === 1 ? "" : "s"} awaiting your decision, ${supportCount} new support request${supportCount === 1 ? "" : "s"}`}
+                        aria-label={`${pendingCount} order${pendingCount === 1 ? "" : "s"} awaiting your decision, ${supportCount} new support request${supportCount === 1 ? "" : "s"}, ${productCount} product${productCount === 1 ? "" : "s"} waiting for approval`}
                       >
-                        {pendingCount + supportCount}
+                        {pendingCount + supportCount + productCount}
                       </span>
                     )}
                   </Link>

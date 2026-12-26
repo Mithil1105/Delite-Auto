@@ -68,8 +68,8 @@ export function MediaLightbox({
         }
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true); // before a dialog underneath, so Esc closes only the viewer
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [go, onClose]);
 
   // Lock background scroll while open.

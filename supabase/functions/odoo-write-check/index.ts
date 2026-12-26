@@ -36,11 +36,21 @@ Deno.serve(restrictCors(withRateLimit({ name: "odoo-write-check", limit: 10, win
     const saleOrderCreate = await odooCheckAccessRights(config, "sale.order", "create");
     await sleep(300);
     const saleOrderLineCreate = await odooCheckAccessRights(config, "sale.order.line", "create");
+    // Approving a dealer's product (Documentations MD/dealer-product-requests.md) needs these two.
+    await sleep(300);
+    const productCreate = await odooCheckAccessRights(config, "product.template", "create");
+    await sleep(300);
+    // Archiving one, and bringing it back, needs this.
+    const productWrite = await odooCheckAccessRights(config, "product.template", "write");
+    await sleep(300);
+    const productImageCreate = await odooCheckAccessRights(config, "product.image", "create");
     return json({
       configured: true,
       "res.partner": { create: partnerCreate, write: partnerWrite },
       "sale.order": { create: saleOrderCreate },
       "sale.order.line": { create: saleOrderLineCreate },
+      "product.template": { create: productCreate, write: productWrite },
+      "product.image": { create: productImageCreate },
       canPlaceRealOrders: partnerCreate && partnerWrite && saleOrderCreate && saleOrderLineCreate,
     });
   } catch (err) {

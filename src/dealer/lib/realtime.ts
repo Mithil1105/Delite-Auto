@@ -62,7 +62,7 @@ function reconnects(onBack: () => void, onState?: (reconnecting: boolean) => voi
   };
 }
 
-type OrderUpdate = { orderId: string; orderNumber?: string; status: string; cause?: "accepted" | "rejected" | "tracking_updated"; milestone?: string | null; reason?: string | null };
+type OrderUpdate = { orderId: string; orderNumber?: string; status: string; cause?: "accepted" | "rejected" | "tracking_updated" | "payment_received" | "payment_undone"; milestone?: string | null; reason?: string | null };
 
 /** Order and support-request changes on the dealer's own channel (`dealer-orders:{dealerId}`). */
 export function useDealerOrderRealtime(dealerId: string | null, onUpdate: () => void, onPayload?: (p: OrderUpdate) => void): { reconnecting: boolean } {

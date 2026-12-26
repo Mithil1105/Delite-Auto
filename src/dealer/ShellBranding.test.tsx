@@ -12,6 +12,7 @@ vi.mock("./lib/dealerApi", async (orig) => ({
   ...(await orig<typeof import("./lib/dealerApi")>()),
   dealerApi: {
     meEssential: async () => ({ dealer: { id: "d1", displayName: "Acme" }, user: { name: "Asha", orderSoundsEnabled: true }, branding: brandRef.mark ? { logoPath: null, coverPath: null, accentColor: "#10148F", tagline: null, welcomeText: null, deliteMark: brandRef.mark } : null, terms: null, support: null, cartLines: 0 }),
+    searchIndex: async () => ({ items: [] }),
     meExtra: async () => ({ credit: null, offers: [], stats: { assignedProducts: 0, orderableProducts: 0, totalOrders: 0, openOrders: 0 }, recentOrders: [], featured: [] }),
   },
 }));

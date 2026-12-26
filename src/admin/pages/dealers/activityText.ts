@@ -222,10 +222,43 @@ export function describeActivity(e: AuditEntry, lookups?: ActivityLookups): Acti
       return t(`${theOrder} rejected`, after.reason ? `Reason: ${after.reason}` : null);
     case "order.status_changed":
       return t(`${theOrder}: status changed`, `${STATUS_WORDS[String(before.status)] ?? before.status} → ${STATUS_WORDS[String(after.status)] ?? after.status}`);
+    case "order.payment_received":
+      return t(`${theOrder}: payment received`, after.totalPaise ? money(Number(after.totalPaise)) : null);
+    case "order.payment_undone":
+      return t(`${theOrder}: payment marked as not received`);
     case "order.tracking_updated": {
       const diff = changes(before, after, TRACKING_LABELS, trackingValue);
       return t(`${theOrder}: tracking updated`, ...(diff.length ? diff : ["Saved without any change"]));
     }
+
+    case "product.submitted":
+      return t("Product sent for approval", after.name ? String(after.name) : null);
+    case "product.updated":
+      return t("Product request edited", after.name ? String(after.name) : null);
+    case "product.approved":
+      return t("Product approved and created in Odoo", after.name ? String(after.name) : null, after.nameWas ? `The dealer called it: ${after.nameWas}` : null, after.sellingPricePaise ? `Selling price ${money(Number(after.sellingPricePaise))}${after.dealerPricePaise ? `, dealer's price ${money(Number(after.dealerPricePaise))}` : ""}` : null, after.published ? "Shown on the website" : "Hidden from the website");
+    case "product.changes_requested":
+      return t("Product sent back for changes", after.name ? String(after.name) : null, after.note ? String(after.note) : null);
+    case "product.odoo_refused":
+      return t(`Odoo refused to ${["archive", "unarchive", "show", "hide"].includes(String(after.tried)) ? after.tried : "create"} a product, so nothing changed`, after.name ? String(after.name) : null, after.error ? String(after.error) : null);
+    case "product.archived":
+      return t("Product archived", after.name ? String(after.name) : null, after.note ? `Reason: ${after.note}` : null, after.dealerAsked ? `The dealer asked: ${after.dealerAsked}` : null);
+    case "product.unarchived":
+      return t("Product unarchived", after.name ? String(after.name) : null, after.published ? "Shown on the website" : "Hidden from the website");
+    case "product.shown":
+      return t("Product shown on the website", after.name ? String(after.name) : null);
+    case "product.hidden":
+      return t("Product hidden from the website", after.name ? String(after.name) : null);
+    case "product.kept":
+      return t("Product kept, although the dealer asked to remove it", after.name ? String(after.name) : null, after.note ? `Reason: ${after.note}` : null);
+    case "product.removal_asked":
+      return t("Dealer asked to remove a product", after.name ? String(after.name) : null, after.reason ? `Reason: ${after.reason}` : null);
+    case "product.removal_cancelled":
+      return t("Dealer no longer wants a product removed", after.name ? String(after.name) : null);
+    case "product.deleted":
+      return t("Product deleted by the dealer before approval", after.name ? String(after.name) : null);
+    case "product.rejected":
+      return t("Product rejected", after.name ? String(after.name) : null, after.note ? `Reason: ${after.note}` : null);
 
     case "support.request_created":
       return t(

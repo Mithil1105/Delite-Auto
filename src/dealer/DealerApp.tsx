@@ -15,14 +15,14 @@ const Cart = lazyPage(() => import("./pages/Cart").then((m) => ({ default: m.Car
 const Checkout = lazyPage(() => import("./pages/Cart").then((m) => ({ default: m.Checkout })));
 const Orders = lazyPage(() => import("./pages/Orders").then((m) => ({ default: m.Orders })));
 const OrderDetail = lazyPage(() => import("./pages/Orders").then((m) => ({ default: m.OrderDetail })));
-const OrderPrint = lazyPage(() => import("./pages/OrderPrint"));
 const Account = lazyPage(() => import("./pages/Account").then((m) => ({ default: m.Account })));
+const MyProducts = lazyPage(() => import("./pages/MyProducts").then((m) => ({ default: m.MyProducts })));
 const Support = lazyPage(() => import("./pages/Support").then((m) => ({ default: m.Support })));
 
 // Every dealer screen downloads quietly once the first one is showing, so moving between them never pauses.
 prefetchIdle([
   () => import("./pages/Catalog"), () => import("./pages/ProductDetail"), () => import("./pages/Cart"),
-  () => import("./pages/Orders"), () => import("./pages/Support"), () => import("./pages/Account"),
+  () => import("./pages/Orders"), () => import("./pages/MyProducts"), () => import("./pages/Support"), () => import("./pages/Account"),
 ]);
 
 /**
@@ -52,7 +52,7 @@ export default function DealerApp() {
               <Route path="checkout" element={<Checkout />} />
               <Route path="orders" element={<Orders />} />
               <Route path="orders/:id" element={<OrderDetail />} />
-              <Route path="orders/:id/print" element={<OrderPrint />} />
+              <Route path="my-products" element={<MyProducts />} />
               <Route path="account" element={<Account />} />
               <Route path="support" element={<Support />} />
             </Route>

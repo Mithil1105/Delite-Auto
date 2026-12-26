@@ -5,7 +5,7 @@
 // Edge Functions, against in-memory fakes in Vitest, and against the same fakes in the browser demo.
 
 import type { PublishPlan } from "./pricing.ts";
-import type { SupportRequestRow, SupportStatus,
+import type { ProductRequestRow, ProductRequestStatus, ProductVehicle, SupportRequestRow, SupportStatus,
   AccessRow,
   AdminGrantRow,
   AuditRow,
@@ -43,6 +43,9 @@ export type NewOrder = Omit<OrderRow, "id" | "order_number" | "created_at" | "up
 export type NewOrderItem = Omit<OrderItemRow, "id" | "order_id">;
 export type NewAudit = Omit<AuditRow, "id" | "created_at">;
 export type NewSupportRequest = Omit<SupportRequestRow, "id" | "request_number" | "status" | "reply" | "created_at" | "updated_at">;
+/** What the dealer fills in. */
+export type ProductRequestFields = Pick<ProductRequestRow, "name" | "description" | "sku" | "barcode" | "vehicle" | "brand_id" | "brand_name" | "type_id" | "type_name" | "fits" | "dealer_price_paise" | "gst_rate" | "hsn_code" | "quantity" | "weight_grams" | "photos">;
+export type NewProductRequest = ProductRequestFields & Pick<ProductRequestRow, "dealer_id" | "created_by">;
 
 export interface DealerRepo {
   listDealers(f: { search?: string; status?: DealerStatus; offset: number; limit: number; sortBy?: "name" | "status" | "code" | "created" | "updated"; sortDir?: "asc" | "desc"; onlyIds?: string[] }): Promise<{ rows: DealerRow[]; total: number }>;
@@ -131,6 +134,9 @@ export interface DealerRepo {
     /** Free-text match against the event type (e.g. "reject"). */
     search?: string;
   }): Promise<{ rows: AuditRow[]; total: number }>;
+  /** Newest first, across dealers. `search` matches the product name, or its number such as PRD-00012 or 12.
+   * `perProduct`: only the newest entry of each product; `changes` says how many it has, by product. */
+  listProductHistory(f: { events: string[]; dealerIds?: string[]; requestId?: string; search?: string; fromIso?: string; toIso?: string; perProduct?: boolean; offset: number; limit: number }): Promise<{ rows: AuditRow[]; total: number; changes?: Record<string, number> }>;
   countAudit(f: { eventTypes: string[]; sinceIso: string; dealerIds?: string[] }): Promise<Record<string, number>>;
 
   listOffers(dealerId: string): Promise<OfferRow[]>;
@@ -143,6 +149,14 @@ export interface DealerRepo {
   /** Newest first for one dealer; across dealers the most urgent first. `unresolved` = open or in progress. */
   listSupportRequests(f: { dealerId?: string; onlyIds?: string[]; status?: SupportStatus | "unresolved"; byPriority?: boolean; offset: number; limit: number }): Promise<{ rows: SupportRequestRow[]; total: number }>;
 
+  insertProductRequest(row: NewProductRequest): Promise<ProductRequestRow>;
+  getProductRequest(id: string): Promise<ProductRequestRow | null>;
+  /** Only if it still has this status and version. Null when someone else changed it first. */
+  updateProductRequestIf(id: string, expected: { status: ProductRequestStatus; updatedAt: string }, patch: Partial<ProductRequestRow>): Promise<ProductRequestRow | null>;
+  /** Same rule as above. False when someone else changed it first. */
+  deleteProductRequestIf(id: string, expected: { status: ProductRequestStatus; updatedAt: string }): Promise<boolean>;
+  /** Newest first. */
+  listProductRequests(f: { dealerId?: string; onlyIds?: string[]; status?: ProductRequestStatus; askedRemoval?: boolean; offset: number; limit: number }): Promise<{ rows: ProductRequestRow[]; total: number }>;
 
   getAdminGrant(userId: string): Promise<AdminGrantRow | null>;
   upsertAdminGrant(row: Omit<AdminGrantRow, "updated_at">): Promise<AdminGrantRow>;
@@ -181,6 +195,42 @@ export interface OdooPort {
    * "best" record. Empty array = no picking yet. Best-effort — a failure here must never fail an
    * order read. */
   getDelivery(saleOrderId: number): Promise<DeliveryInfo[]>;
+  /** The website's brands and product types, from Odoo's own category list. */
+  productOptions(): Promise<{ brands: { id: number; name: string }[]; types: { id: number; name: string }[] }>;
+  /** Creates one product. `reference` makes a repeat after a lost answer return the first product, not a second one. */
+  createProduct(args: NewOdooProduct): Promise<{ templateId: number; photosFailed: number; published: boolean }>;
+  /** Archived products included. An id that is missing from the answer was deleted in Odoo. */
+  productStates(templateIds: number[]): Promise<Map<number, { active: boolean; published: boolean }>>;
+  /** Archives or brings back a product, never deletes one: old orders and bills need it. */
+  setProductState(templateId: number, state: { active: boolean; published: boolean }): Promise<void>;
+  /** Orders and quotations with this product that are not fully delivered or cancelled. */
+  openOrderCount(templateId: number): Promise<number>;
+}
+
+export interface NewOdooProduct {
+  reference: string;
+  internalNote: string;
+  name: string;
+  description: string;
+  sellingPricePaise: number;
+  sku: string | null;
+  barcode: string | null;
+  hsnCode: string | null;
+  weightGrams: number | null;
+  vehicle: ProductVehicle;
+  categoryIds: number[];
+  /** Base64; the first is the main photo. */
+  photos: string[];
+  publish: boolean;
+}
+
+/** Private storage for photos of products waiting for approval. */
+export interface PhotoPort {
+  save(path: string, bytes: Uint8Array, mime: string): Promise<void>;
+  /** Short-lived links by path. */
+  urls(paths: string[]): Promise<Map<string, string>>;
+  readBase64(path: string): Promise<string>;
+  remove(paths: string[]): Promise<void>;
 }
 
 export interface AuthPort {
@@ -208,6 +258,12 @@ export interface NotifierPort {
   supportRequested(args: { dealer: DealerRow; request: SupportRequestRow }): Promise<void>;
   /** Tells the dealer Delite replied or resolved it. */
   supportAnswered(args: { dealer: DealerRow; request: SupportRequestRow }): Promise<void>;
+  /** Tells Delite a dealer sent a product for approval. */
+  productSubmitted(args: { dealer: DealerRow; request: ProductRequestRow }): Promise<void>;
+  /** Tells Delite a dealer wants an approved product taken off the website. */
+  productRemovalAsked(args: { dealer: DealerRow; request: ProductRequestRow }): Promise<void>;
+  /** Tells the dealer what Delite decided. `outcome` finishes the sentence "Your product was ...". */
+  productDecision(args: { dealer: DealerRow; request: ProductRequestRow; outcome: string }): Promise<void>;
 }
 
 /** Push "something changed, go refetch" signals only — never raw order/dealer data (so a
@@ -224,6 +280,7 @@ export interface EngineDeps {
   auth: AuthPort;
   notifier?: NotifierPort;
   realtime?: RealtimePort;
+  photos?: PhotoPort;
   now?: () => Date;
   /** Injectable for deterministic tests. */
   random?: () => number;

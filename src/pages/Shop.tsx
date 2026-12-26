@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight, PackageSearch, Search, TriangleAlert, X } from "lucide-react";
 import type { Category, Product } from "../data/types";
 import { catalogService, type PagedProductQuery, type PagedProductResult, type ProductSort } from "../services/catalog/catalogService";
+import { SHOP_PAGE_SIZE } from "../services/catalog/types";
 import { brands as mockBrands } from "../data/brands";
 import { ProductCard } from "../components/product/ProductCard";
 import { TrustBadgesRow } from "../components/home/TrustBadgesRow";
@@ -17,7 +18,6 @@ import { track } from "../lib/analytics/client";
 import { Reveal, staggerDelay } from "../components/motion/Reveal";
 import { PageLoader } from "../components/ui/Loader";
 const MAX_PRICE = 70000;
-const PAGE_SIZE = 9;
 
 // Real Odoo data via Supabase — category/brand filters are real category ids, not the static
 // mock slug sets. See Documentations MD/odoo-real-catalog.md.
@@ -126,7 +126,7 @@ export default function Shop() {
   const query: PagedProductQuery = useMemo(
     () => ({
       page,
-      pageSize: PAGE_SIZE,
+      pageSize: SHOP_PAGE_SIZE,
       q: q || model || undefined,
       sort,
       vehicle: vehicle || undefined,

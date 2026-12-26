@@ -102,6 +102,7 @@ Deno.serve(withRateLimit({ name: "dealer-portal", limit: 300, windowSeconds: 60 
     const { data, error } = await db.auth.getUser(authHeader.replace(/^Bearer\s+/i, ""));
     if (error || !data.user) throw new DealerError("UNAUTHENTICATED", "Your session has expired — please sign in again");
     rateLimit(`dealer:${data.user.id}`, 180);
+    if (action === "products.uploadPhoto") rateLimit(`dealer-photo:${data.user.id}`, 60, 600_000);
 
     // An admin-issued temporary password opens nothing until the dealer has replaced it.
     const jwt = authHeader.replace(/^Bearer\s+/i, "");

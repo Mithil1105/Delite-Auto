@@ -256,6 +256,17 @@ describe("Phase 1 — dealer experience and tenant isolation", () => {
     expect(JSON.stringify(ca)).not.toContain("975000"); // another dealer's price never leaks
   });
 
+  it("the search bar's list has only the dealer's own products at its own prices", async () => {
+    const { a, sa } = await twoDealers();
+    const { items } = await call(sa, "catalog.index");
+    const listed = (await call(sa, "catalog.list")).items;
+    expect(items.map((p: any) => [p.templateId, p.name, p.fromPricePaise])).toEqual(listed.map((p: any) => [p.templateId, p.name, p.fromPricePaise]));
+    expect(items.find((p: any) => p.templateId === 101)).toMatchObject({ fromPricePaise: 380000, variantCount: 1, skus: expect.any(Array) });
+    expect(JSON.stringify(items)).not.toMatch(/500000|975000|410000|Leather/); // public price, dealer B's prices and product
+    const seen = await admin("preview.read", { dealerId: a.id, readAction: "catalog.index", readPayload: {} });
+    expect(seen.items.map((p: any) => p.templateId)).toEqual(items.map((p: any) => p.templateId));
+  });
+
   it("admin can opt a dealer into seeing the public reference price", async () => {
     const { a, sa } = await twoDealers();
     await admin("dealers.branding", { id: a.id, showPublicPrice: true });
@@ -912,6 +923,7 @@ describe("Phase 6 — order tracking, dealer notifications, realtime signals", (
   it("getDelivery returns every shipment, not just the furthest-along one — partial deliveries are never collapsed", async () => {
     const { orderId } = await syncedOrder("order-key-partial-0000001");
     await admin("orders.accept", { id: orderId });
+    await admin("orders.setPayment", { id: orderId, received: true });
     const saleOrderId = odoo.quotations[0].id;
     odoo.deliveries.set(saleOrderId, [
       { state: "done", doneAt: "2026-10-29T00:00:00Z", trackingRef: "TRK-1", trackingUrl: "https://track.test/TRK-1" },
@@ -927,6 +939,7 @@ describe("Phase 6 — order tracking, dealer notifications, realtime signals", (
   it("an all-done picking maps to shipped, never a fabricated delivered — Odoo's 'done' only means goods left the warehouse", async () => {
     const { orderId } = await syncedOrder("order-key-shipped-0000001");
     await admin("orders.accept", { id: orderId });
+    await admin("orders.setPayment", { id: orderId, received: true });
     const saleOrderId = odoo.quotations[0].id;
     odoo.deliveries.set(saleOrderId, [{ state: "done", doneAt: "2026-10-29T00:00:00Z", trackingRef: "TRK-2", trackingUrl: null }]);
     expect((await admin("orders.get", { id: orderId })).milestone).toBe("shipped");
@@ -936,6 +949,7 @@ describe("Phase 6 — order tracking, dealer notifications, realtime signals", (
     it("an admin sets carrier/ref/milestone/eta/note; the dealer sees it at once, audited, pushed over the dealer realtime channel", async () => {
       const { s, d, orderId } = await syncedOrder("order-key-manual-0000001");
       await admin("orders.accept", { id: orderId });
+      await admin("orders.setPayment", { id: orderId, received: true });
       realtime.published = [];
 
       const res = await admin("orders.trackingUpdate", { id: orderId, carrier: "BlueDart", trackingRef: "BD-123", trackingUrl: "https://bluedart.test/BD-123", milestone: "shipped", eta: "2026-11-05", note: "Left warehouse" });
@@ -965,9 +979,47 @@ describe("Phase 6 — order tracking, dealer notifications, realtime signals", (
 
       const { orderId } = await syncedOrder("order-key-manual-0000003");
       await admin("orders.accept", { id: orderId });
+      await admin("orders.setPayment", { id: orderId, received: true });
       await expectCode(admin("orders.trackingUpdate", { id: orderId, milestone: "awaiting_confirmation" }), "VALIDATION"); // not a manually-settable milestone
       await expectCode(admin("orders.trackingUpdate", { id: orderId, trackingUrl: "not-a-url" }), "VALIDATION");
       await expectCode(admin("orders.trackingUpdate", { id: orderId, carrier: "X" }, SUPPORT), "FORBIDDEN"); // support can view, not decide/edit
     });
+  });
+
+  it("a confirmed order stays locked until its payment is marked as received", async () => {
+    const { s, d, orderId } = await syncedOrder("order-key-pay-0000001");
+    await expectCode(admin("orders.setPayment", { id: orderId, received: true }), "CONFLICT"); // not confirmed yet
+    expect((await call(s, "orders.get", { id: orderId })).order.paymentLocked).toBe(false);
+    await admin("orders.accept", { id: orderId });
+
+    odoo.deliveries.set(odoo.quotations[0].id, [{ state: "waiting", doneAt: null, trackingRef: null, trackingUrl: null }]);
+    let view = await call(s, "orders.get", { id: orderId });
+    expect(view).toMatchObject({ milestone: "confirmed", order: { paymentLocked: true, paymentReceivedAt: null } });
+    await expectCode(admin("orders.trackingUpdate", { id: orderId, milestone: "processing" }), "CONFLICT");
+    await expectCode(admin("orders.setPayment", { id: orderId, received: true }, SUPPORT), "FORBIDDEN");
+    await expectCode(admin("orders.setPayment", { id: orderId }), "VALIDATION");
+
+    realtime.published = [];
+    await admin("orders.setPayment", { id: orderId, received: true });
+    expect(realtime.published).toEqual(expect.arrayContaining([expect.objectContaining({ channel: `dealer-orders:${d.id}`, payload: expect.objectContaining({ orderId, cause: "payment_received" }) })]));
+    view = await call(s, "orders.get", { id: orderId });
+    expect(view).toMatchObject({ milestone: "processing", order: { paymentLocked: false } });
+    expect(view.timeline.map((t: any) => t.event)).toContain("order.payment_received");
+    expect((await call(s, "notifications.list")).items[0].event).toBe("order.payment_received");
+    await expectCode(admin("orders.setPayment", { id: orderId, received: true }), "CONFLICT"); // already done
+
+    await admin("orders.setPayment", { id: orderId, received: false }); // marked by mistake
+    await expectCode(admin("orders.trackingUpdate", { id: orderId, milestone: "packed" }), "CONFLICT");
+    await admin("orders.setPayment", { id: orderId, received: true });
+    await admin("orders.trackingUpdate", { id: orderId, milestone: "packed" });
+    await expectCode(admin("orders.setPayment", { id: orderId, received: false }), "CONFLICT"); // too late to undo
+  });
+
+  it("an order that already had a stage before the payment rule carries on", async () => {
+    const { orderId } = await syncedOrder("order-key-pay-0000002");
+    await admin("orders.accept", { id: orderId });
+    await repo.updateOrder(orderId, { tracking_milestone: "shipped" });
+    expect((await admin("orders.get", { id: orderId })).order.paymentLocked).toBe(false);
+    expect((await admin("orders.trackingUpdate", { id: orderId, milestone: "delivered" })).milestone).toBe("delivered");
   });
 });

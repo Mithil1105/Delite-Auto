@@ -11,8 +11,8 @@ import { DealerError } from "./errors.ts";
 import { OdooDealerPort } from "./odooPort.ts";
 import { isAllowedOrigin } from "./origins.ts";
 import { SupabaseDealerRepo } from "./supabaseRepo.ts";
-import type { AuthPort, EngineDeps, NotifierPort, OdooPort, RealtimePort } from "./ports.ts";
-import type { SupportRequestRow } from "./types.ts";
+import type { AuthPort, EngineDeps, NotifierPort, OdooPort, PhotoPort, RealtimePort } from "./ports.ts";
+import type { ProductRequestRow, SupportRequestRow } from "./types.ts";
 import type { DealerRow, OrderItemRow, OrderRow } from "./types.ts";
 
 const PORTAL_URL = (): string => (Deno.env.get("DEALER_PORTAL_URL") ?? "https://dealers.deliteauto.com").replace(/\/$/, "");
@@ -36,6 +36,11 @@ class UnconfiguredOdoo implements OdooPort {
   confirmOrder = async () => this.fail();
   cancelOrder = async () => this.fail();
   getDelivery = async () => null;
+  productOptions = async () => this.fail();
+  createProduct = async () => this.fail();
+  productStates = async () => this.fail();
+  setProductState = async () => this.fail();
+  openOrderCount = async () => this.fail();
 }
 
 class SupabaseInviteAuth implements AuthPort {
@@ -205,6 +210,40 @@ class ResendNotifier implements NotifierPort {
     });
   }
 
+  async productSubmitted({ dealer, request }: { dealer: DealerRow; request: ProductRequestRow }) {
+    const to = dealer.support_email ?? Deno.env.get("CONTACT_NOTIFICATION_EMAIL");
+    if (!to) return;
+    await sendEmail({
+      idempotencyKey: `dealer-product-${request.id}-${request.updated_at}`,
+      emailType: "dealer_product_submitted",
+      to,
+      subject: `Dealer product waiting for approval: ${request.name}`,
+      html: `<p><strong>${esc(dealer.display_name)}</strong> (${esc(dealer.dealer_code)}) wants to sell <strong>${esc(request.name)}</strong> on Delite.</p><p>Open Dealers, then Product requests, in the admin panel to approve or reject it.</p>`,
+    });
+  }
+
+  async productRemovalAsked({ dealer, request }: { dealer: DealerRow; request: ProductRequestRow }) {
+    const to = dealer.support_email ?? Deno.env.get("CONTACT_NOTIFICATION_EMAIL");
+    if (!to) return;
+    await sendEmail({
+      idempotencyKey: `dealer-product-${request.id}-${request.updated_at}`,
+      emailType: "dealer_product_removal",
+      to,
+      subject: `Dealer asks to remove a product: ${request.name}`,
+      html: `<p><strong>${esc(dealer.display_name)}</strong> (${esc(dealer.dealer_code)}) asks to take <strong>${esc(request.name)}</strong> off Delite.</p><p style="white-space:pre-line">${esc(request.removal_reason ?? "")}</p><p>It stays on the website until you answer under Dealers, then Product requests, in the admin panel.</p>`,
+    });
+  }
+
+  async productDecision({ dealer, request, outcome }: { dealer: DealerRow; request: ProductRequestRow; outcome: string }) {
+    await sendEmail({
+      idempotencyKey: `dealer-product-${request.id}-${request.updated_at}`,
+      emailType: "dealer_product_decision",
+      to: dealer.contact_email,
+      subject: `Your product was ${outcome}: ${request.name}`,
+      html: `<p>Hello ${esc(dealer.contact_name ?? dealer.display_name)},</p><p>Your product <strong>${esc(request.name)}</strong> was ${outcome}.</p>${request.admin_note ? `<p style="white-space:pre-line">${esc(request.admin_note)}</p>` : ""}<p>You can see it under My Products in your dealer portal.</p>`,
+    });
+  }
+
   async orderPlaced(args: { dealer: DealerRow; order: OrderRow; items: OrderItemRow[] }) {
     const { dealer, order, items } = args;
     const inr = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`;
@@ -260,6 +299,39 @@ class SupabaseRealtime implements RealtimePort {
   }
 }
 
+const PHOTO_BUCKET = "dealer-product-photos";
+
+class SupabasePhotos implements PhotoPort {
+  db: SupabaseClient;
+  constructor(db: SupabaseClient) {
+    this.db = db;
+  }
+  async save(path: string, bytes: Uint8Array, mime: string) {
+    const { error } = await this.db.storage.from(PHOTO_BUCKET).upload(path, bytes, { contentType: mime });
+    if (error) {
+      console.error("[dealer-photos] upload failed:", error.message);
+      throw new DealerError("VALIDATION", "The photo could not be saved. Please try again");
+    }
+  }
+  async urls(paths: string[]) {
+    const { data, error } = await this.db.storage.from(PHOTO_BUCKET).createSignedUrls(paths, 3600);
+    if (error) throw new Error(error.message);
+    return new Map((data ?? []).flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl] as const] : [])));
+  }
+  async readBase64(path: string) {
+    const { data, error } = await this.db.storage.from(PHOTO_BUCKET).download(path);
+    if (error || !data) throw new Error("A photo of this product could not be read");
+    const bytes = new Uint8Array(await data.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(binary);
+  }
+  async remove(paths: string[]) {
+    const { error } = await this.db.storage.from(PHOTO_BUCKET).remove(paths);
+    if (error) throw new Error(error.message);
+  }
+}
+
 export function adminClient(): SupabaseClient {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
 }
@@ -272,6 +344,7 @@ export function buildDeps(db: SupabaseClient): EngineDeps {
     auth: new SupabaseInviteAuth(db),
     notifier: new ResendNotifier(),
     realtime: new SupabaseRealtime(db),
+    photos: new SupabasePhotos(db),
   };
 }
 

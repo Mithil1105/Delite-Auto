@@ -13,6 +13,7 @@ const ProductDetail = lazyPage(() => import("../../../dealer/pages/ProductDetail
 const Orders = lazyPage(() => import("../../../dealer/pages/Orders").then((m) => ({ default: m.Orders })));
 const OrderDetail = lazyPage(() => import("../../../dealer/pages/Orders").then((m) => ({ default: m.OrderDetail })));
 const Account = lazyPage(() => import("../../../dealer/pages/Account").then((m) => ({ default: m.Account })));
+const MyProducts = lazyPage(() => import("../../../dealer/pages/MyProducts").then((m) => ({ default: m.MyProducts })));
 const Support = lazyPage(() => import("../../../dealer/pages/Support").then((m) => ({ default: m.Support })));
 
 let mounts = 0;
@@ -30,6 +31,7 @@ function PortalCopy({ email }: { email: string }) {
               <Route path="catalog/:slug" element={<ProductDetail />} />
               <Route path="orders" element={<Orders />} />
               <Route path="orders/:id" element={<OrderDetail />} />
+              <Route path="my-products" element={<MyProducts />} />
               <Route path="account" element={<Account />} />
               <Route path="support" element={<Support />} />
               <Route path="*" element={<Navigate to="/dashboard" replace />} />

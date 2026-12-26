@@ -11,16 +11,19 @@
 // preserves an explicit price_unit end to end MUST be proven against the live instance in Phase 0
 // before pilot — see Documentations MD/dealer-portal.md ("Verification still required").
 
-import { odooCreate, odooExecuteKw, odooSearchCount, odooSearchRead, type OdooConfig } from "../odoo/client.ts";
-import { buildCatalogDomain, CATALOG_ELIGIBILITY_DOMAIN, classifyCategoryId, getCategoryNameMap, STORE_INVENTORY_TRACKED, TEMPLATE_DETAIL_FIELDS, TEMPLATE_LIST_FIELDS, VEHICLE_TYPE_CATEGORY_IDS } from "../odoo/catalog.ts";
+import { odooCheckAccessRights, odooCreate, odooExecuteKw, type OdooFieldMeta, odooSearchCount, odooSearchRead, type OdooConfig } from "../odoo/client.ts";
+import { buildCatalogDomain, CATALOG_ELIGIBILITY_DOMAIN, classifyCategoryId, getCategoryNameMap, OTHER_CATEGORY_IDS, STORE_INVENTORY_TRACKED, TEMPLATE_DETAIL_FIELDS, TEMPLATE_LIST_FIELDS, VEHICLE_TYPE_CATEGORY_IDS } from "../odoo/catalog.ts";
 import { normalizeTemplates } from "../odoo/fetch.ts";
 import type { OdooProductTemplateRecord } from "../odoo/types.ts";
-import type { OdooPort } from "./ports.ts";
+import type { NewOdooProduct, OdooPort } from "./ports.ts";
 import type { DealerRow, DeliveryInfo, OdooProductSummary, OdooVariantInfo, TaxRecordLite } from "./types.ts";
 
 /** Priority order when a sale order has more than one picking — the furthest-along one wins
  * (same list customer-order-detail/index.ts uses for the storefront's own delivery display). */
 const PICKING_STATE_PRIORITY = ["done", "assigned", "confirmed", "waiting", "draft", "cancel"];
+
+/** POPULAR, UPCOMING and NEWLEY: Delite's own promotions, not something a product is. */
+const PROMO_CATEGORY_IDS = new Set([11, 12, 13]);
 
 interface VariantRecord {
   id: number;
@@ -285,4 +288,70 @@ export class OdooDealerPort implements OdooPort {
       return [];
     }
   }
+  async productOptions() {
+    const names = await withRetry(() => getCategoryNameMap(this.config));
+    const pick = (keep: (id: number) => boolean) => [...names].filter(([id]) => keep(id)).map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
+    return { brands: pick((id) => classifyCategoryId(id) === "brand"), types: pick((id) => OTHER_CATEGORY_IDS.includes(id) && !PROMO_CATEGORY_IDS.has(id)) };
+  }
+
+  async createProduct(p: NewOdooProduct) {
+    if (!(await odooCheckAccessRights(this.config, "product.template", "create"))) throw new Error("The Odoo login used by the website is not allowed to create products. Give it product rights in Odoo.");
+    // Odoo rejects a whole record over one unknown field, so optional ones are only sent if this Odoo has them.
+    const has = await odooExecuteKw<Record<string, OdooFieldMeta>>(this.config, "product.template", "fields_get", [["description", "barcode", "weight", "l10n_in_hsn_code"]], { attributes: ["type"] });
+    const marker = `delite-request-${p.reference}`;
+    if (has.description) {
+      const [existing] = await odooSearchRead<{ id: number; is_published: boolean }>(this.config, "product.template", [["description", "ilike", marker], ["active", "in", [true, false]]], ["id", "is_published"], { limit: 1 });
+      if (existing) return { templateId: existing.id, photosFailed: 0, published: existing.is_published };
+    }
+    const vehicles = p.vehicle === "both" ? [VEHICLE_TYPE_CATEGORY_IDS.car, VEHICLE_TYPE_CATEGORY_IDS.bike] : [VEHICLE_TYPE_CATEGORY_IDS[p.vehicle]];
+    const templateId = await odooCreate(this.config, "product.template", {
+      name: p.name,
+      list_price: p.sellingPricePaise / 100,
+      description_sale: p.description,
+      sale_ok: true,
+      is_published: p.publish,
+      public_categ_ids: [[6, 0, [...new Set([...vehicles, ...p.categoryIds])]]],
+      image_1920: p.photos[0],
+      ...(p.sku ? { default_code: p.sku } : {}),
+      ...(p.barcode && has.barcode ? { barcode: p.barcode } : {}),
+      ...(p.weightGrams && has.weight ? { weight: p.weightGrams / 1000 } : {}),
+      ...(p.hsnCode && has.l10n_in_hsn_code ? { l10n_in_hsn_code: p.hsnCode } : {}),
+      // Odoo's staff-only notes: where it came from, and the marker that stops a second copy.
+      ...(has.description ? { description: `<p>${escapeHtml(p.internalNote)}</p><p>${marker}</p>` } : {}),
+    });
+    // The product exists now, so a failed extra photo is reported, never thrown.
+    let photosFailed = 0;
+    for (const [i, image] of p.photos.slice(1).entries()) {
+      try {
+        await odooCreate(this.config, "product.image", { name: `${p.name} ${i + 2}`, product_tmpl_id: templateId, sequence: 10 + i, image_1920: image });
+      } catch (err) {
+        photosFailed++;
+        console.error("[dealer-odoo] extra product photo failed", err instanceof Error ? err.message : err);
+      }
+    }
+    return { templateId, photosFailed, published: p.publish };
+  }
+
+  // Never from the display cache: this decides what an admin sees right after archiving.
+  async productStates(templateIds: number[]) {
+    if (templateIds.length === 0) return new Map<number, { active: boolean; published: boolean }>();
+    const rows = await withRetry(() => odooSearchRead<{ id: number; active: boolean; is_published: boolean }>(this.config, "product.template", [["id", "in", templateIds], ["active", "in", [true, false]]], ["id", "active", "is_published"], { limit: templateIds.length }));
+    return new Map(rows.map((r) => [r.id, { active: r.active, published: r.is_published }]));
+  }
+
+  /** Odoo archives and brings back the product's variants together with it. */
+  async setProductState(templateId: number, state: { active: boolean; published: boolean }) {
+    if (!(await odooCheckAccessRights(this.config, "product.template", "write"))) throw new Error("The Odoo login used by the website is not allowed to change products. Give it product rights in Odoo.");
+    await withRetry(() => odooExecuteKw(this.config, "product.template", "write", [[templateId], { active: state.active, is_published: state.published }]));
+    displayCache.clear();
+  }
+
+  async openOrderCount(templateId: number) {
+    const lines = await withRetry(() => odooSearchRead<{ order_id: [number, string]; product_uom_qty: number; qty_delivered: number }>(this.config, "sale.order.line", [["product_id.product_tmpl_id", "=", templateId], ["order_id.state", "in", ["draft", "sent", "sale"]]], ["order_id", "product_uom_qty", "qty_delivered"], { limit: 1000 }));
+    return new Set(lines.filter((l) => l.qty_delivered < l.product_uom_qty).map((l) => l.order_id[0])).size;
+  }
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }

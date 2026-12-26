@@ -16,6 +16,7 @@ describe("functionPath", () => {
   it("leaves Odoo-backed actions in the default region", () => {
     expect(functionPath("admin-dealers", "catalog.get", {})).toBe("admin-dealers");
     expect(functionPath("dealer-portal", "catalog.list", {})).toBe("dealer-portal");
+    expect(functionPath("dealer-portal", "catalog.index", {})).toBe("dealer-portal");
     expect(functionPath("dealer-portal", "orders.place", {})).toBe("dealer-portal");
   });
 });

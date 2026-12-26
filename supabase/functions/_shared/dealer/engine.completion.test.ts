@@ -304,6 +304,8 @@ describe("dealer_manager role: scoped, pricing only by explicit grant (spec §2)
     // orders.trackingUpdate follows the exact same dealer-scope rule.
     await admin("orders.accept", { id: orderB }); // owner confirms B so it's eligible for tracking too
     await expectCode(admin("orders.trackingUpdate", { id: orderB, carrier: "X" }, MANAGER), "NOT_FOUND"); // outside the grant
+    await expectCode(admin("orders.setPayment", { id: orderB, received: true }, MANAGER), "NOT_FOUND");
+    await admin("orders.setPayment", { id: orderA, received: true }, MANAGER);
     const tracked = await admin("orders.trackingUpdate", { id: orderA, carrier: "BlueDart" }, MANAGER); // in scope
     expect(tracked.order.tracking).toMatchObject({ carrier: "BlueDart" });
   });

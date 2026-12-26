@@ -6,9 +6,10 @@
 // — the SAME engine runs against these and against Postgres+Odoo. TEST-ONLY: never imported by the Edge
 // Functions or the browser bundle.
 
+import { newestPerProduct, productNumberIn } from "./payload.ts";
 import { matchesSearch } from "../search.ts";
-import { SUPPORT_PRIORITIES, type SupportRequestRow, type SupportStatus } from "./types.ts";
-import type { NewSupportRequest } from "./ports.ts";
+import { SUPPORT_PRIORITIES, type ProductRequestRow, type ProductRequestStatus, type SupportRequestRow, type SupportStatus } from "./types.ts";
+import type { NewOdooProduct, NewProductRequest, NewSupportRequest, PhotoPort } from "./ports.ts";
 import { DealerError } from "./errors.ts";
 import { windowsOverlap, type PublishPlan } from "./pricing.ts";
 import type {
@@ -65,13 +66,14 @@ export interface MemoryState {
   auditSeq: number;
   offers: OfferRow[];
   support: SupportRequestRow[];
+  productRequests: ProductRequestRow[];
   grants: AdminGrantRow[];
   /** Admin accounts known to the test harness (id, name, role) for the grants screen. */
   admins: { id: string; fullName: string | null; role: string }[];
 }
 
 export function emptyState(): MemoryState {
-  return { dealers: [], users: [], branding: [], access: [], rules: [], cart: [], orders: [], orderItems: [], audit: [], orderSeq: 1000, auditSeq: 0, offers: [], grants: [], admins: [], support: [] };
+  return { dealers: [], users: [], branding: [], access: [], rules: [], cart: [], orders: [], orderItems: [], audit: [], orderSeq: 1000, auditSeq: 0, offers: [], grants: [], admins: [], support: [], productRequests: [] };
 }
 
 export class MemoryRepo implements DealerRepo {
@@ -351,6 +353,24 @@ export class MemoryRepo implements DealerRepo {
     all = all.slice().sort((a, b) => b.id - a.id);
     return { rows: all.slice(f.offset, f.offset + f.limit), total: all.length };
   }
+  async listProductHistory(f: { events: string[]; dealerIds?: string[]; requestId?: string; search?: string; fromIso?: string; toIso?: string; perProduct?: boolean; offset: number; limit: number }) {
+    const needle = f.search?.toLowerCase();
+    const number = f.search ? productNumberIn(f.search) : null;
+    const numbered = this.state.productRequests.find((r) => r.request_number === number)?.id;
+    const all = this.state.audit
+      .filter((a) => {
+        const v = (a.new_value ?? {}) as { name?: string; number?: string };
+        return a.entity === "product_request" && f.events.includes(a.event_type)
+          && (!f.dealerIds || (!!a.dealer_id && f.dealerIds.includes(a.dealer_id)))
+          && (!f.requestId || a.entity_id === f.requestId)
+          && (!f.fromIso || a.created_at >= f.fromIso) && (!f.toIso || a.created_at <= f.toIso)
+          && (!needle || !!v.name?.toLowerCase().includes(needle) || !!v.number?.toLowerCase().includes(needle) || (!!numbered && a.entity_id === numbered));
+      })
+      .sort((a, b) => b.id - a.id);
+    if (!f.perProduct) return { rows: all.slice(f.offset, f.offset + f.limit), total: all.length };
+    const { ids, changes } = newestPerProduct(all);
+    return { rows: all.filter((a) => ids.slice(f.offset, f.offset + f.limit).includes(a.id)), total: ids.length, changes };
+  }
   async countAudit(f: { eventTypes: string[]; sinceIso: string; dealerIds?: string[] }) {
     const out: Record<string, number> = {};
     for (const a of this.state.audit) if (f.eventTypes.includes(a.event_type) && a.created_at >= f.sinceIso && (!f.dealerIds || (!!a.dealer_id && f.dealerIds.includes(a.dealer_id)))) out[a.event_type] = (out[a.event_type] ?? 0) + 1;
@@ -376,6 +396,33 @@ export class MemoryRepo implements DealerRepo {
     const all = this.state.support
       .filter((r) => (!f.dealerId || r.dealer_id === f.dealerId) && (!f.onlyIds || f.onlyIds.includes(r.dealer_id)) && (!f.status || (f.status === "unresolved" ? r.status !== "resolved" : r.status === f.status)))
       .sort((a, b) => (f.byPriority ? rank(b) - rank(a) : 0) || b.request_number - a.request_number);
+    return { rows: all.slice(f.offset, f.offset + f.limit).map((r) => ({ ...r })), total: all.length };
+  }
+
+  async insertProductRequest(row: NewProductRequest) {
+    const request: ProductRequestRow = { ...row, id: uuid(), request_number: this.state.productRequests.length + 1, status: "pending", selling_price_paise: null, admin_note: null, removal_reason: null, odoo_template_id: null, published: false, last_error: null, created_at: this.ts(), updated_at: this.ts() };
+    this.state.productRequests.push(request);
+    return { ...request };
+  }
+  async getProductRequest(id: string) {
+    const r = this.state.productRequests.find((x) => x.id === id);
+    return r ? { ...r } : null;
+  }
+  async updateProductRequestIf(id: string, expected: { status: ProductRequestStatus; updatedAt: string }, patch: Partial<ProductRequestRow>) {
+    const r = this.state.productRequests.find((x) => x.id === id && x.status === expected.status && x.updated_at === expected.updatedAt);
+    if (!r) return null;
+    Object.assign(r, patch, { updated_at: this.ts() });
+    return { ...r };
+  }
+  async deleteProductRequestIf(id: string, expected: { status: ProductRequestStatus; updatedAt: string }) {
+    const i = this.state.productRequests.findIndex((x) => x.id === id && x.status === expected.status && x.updated_at === expected.updatedAt);
+    if (i >= 0) this.state.productRequests.splice(i, 1);
+    return i >= 0;
+  }
+  async listProductRequests(f: { dealerId?: string; onlyIds?: string[]; status?: ProductRequestStatus; askedRemoval?: boolean; offset: number; limit: number }) {
+    const all = this.state.productRequests
+      .filter((r) => (!f.dealerId || r.dealer_id === f.dealerId) && (!f.onlyIds || f.onlyIds.includes(r.dealer_id)) && (!f.status || r.status === f.status) && (!f.askedRemoval || r.removal_reason !== null))
+      .sort((a, b) => b.request_number - a.request_number);
     return { rows: all.slice(f.offset, f.offset + f.limit).map((r) => ({ ...r })), total: all.length };
   }
 
@@ -566,6 +613,52 @@ export class FakeOdoo implements OdooPort {
     this.guard();
     return this.deliveries.get(saleOrderId) ?? [];
   }
+  async productOptions() {
+    this.guard();
+    return { brands: [{ id: 25, name: "4N" }, { id: 38, name: "SONY" }], types: [{ id: 59, name: "CAR MATS" }, { id: 17, name: "CAR CARE" }] };
+  }
+  created: NewOdooProduct[] = [];
+  async createProduct(args: NewOdooProduct) {
+    this.guard();
+    const again = this.created.findIndex((x) => x.reference === args.reference);
+    if (again < 0) this.created.push(args);
+    const templateId = 900 + (again < 0 ? this.created.length : again + 1);
+    if (again < 0) this.states.set(templateId, { active: true, published: args.publish });
+    return { templateId, photosFailed: 0, published: args.publish };
+  }
+  /** Test hook: change or delete an entry to act like someone working in Odoo itself. */
+  states = new Map<number, { active: boolean; published: boolean }>();
+  openOrders = 0;
+  async productStates(templateIds: number[]) {
+    this.guard();
+    return new Map(templateIds.flatMap((id) => (this.states.has(id) ? [[id, { ...this.states.get(id)! }] as const] : [])));
+  }
+  async setProductState(templateId: number, state: { active: boolean; published: boolean }) {
+    this.guard();
+    this.states.set(templateId, state);
+  }
+  async openOrderCount() {
+    this.guard();
+    return this.openOrders;
+  }
+}
+
+export class FakePhotos implements PhotoPort {
+  files = new Map<string, Uint8Array>();
+  async save(path: string, bytes: Uint8Array) {
+    this.files.set(path, bytes);
+  }
+  async urls(paths: string[]) {
+    return new Map(paths.filter((p) => this.files.has(p)).map((p) => [p, `https://photos.test/${p}`]));
+  }
+  async readBase64(path: string) {
+    const bytes = this.files.get(path);
+    if (!bytes) throw new Error("A photo is missing");
+    return btoa(String.fromCharCode(...bytes));
+  }
+  async remove(paths: string[]) {
+    paths.forEach((p) => this.files.delete(p));
+  }
 }
 
 export class FakeAuth implements AuthPort {
@@ -625,6 +718,16 @@ export class RecordingNotifier implements NotifierPort {
   }
   async supportAnswered(args: { request: SupportRequestRow }) {
     this.support.push({ event: "answered", subject: args.request.subject });
+  }
+  products: { event: string; name: string }[] = [];
+  async productSubmitted(args: { request: ProductRequestRow }) {
+    this.products.push({ event: "submitted", name: args.request.name });
+  }
+  async productRemovalAsked(args: { request: ProductRequestRow }) {
+    this.products.push({ event: "removal asked", name: args.request.name });
+  }
+  async productDecision(args: { request: ProductRequestRow; outcome: string }) {
+    this.products.push({ event: args.outcome, name: args.request.name });
   }
   sent: { orderNumber: string; dealer: string }[] = [];
   decisions: { orderNumber: string; dealer: string; decision: "accepted" | "rejected"; reason?: string | null }[] = [];

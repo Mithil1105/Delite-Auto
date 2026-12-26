@@ -4,12 +4,13 @@
 // enabled with no policies — see the migrations). Deno-only: imported by the Edge Functions, never by
 // the browser bundle or Vitest.
 
+import { newestPerProduct, productNumberIn } from "./payload.ts";
 import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { DealerError } from "./errors.ts";
 import { isMobileLoginEmail } from "./mobile.ts";
 import type { PublishPlan } from "./pricing.ts";
-import type { DealerRepo, DealerStats, NewAccess, NewAudit, NewDealer, NewOrder, NewOrderItem, NewRule, NewSupportRequest } from "./ports.ts";
-import type { SupportRequestRow, SupportStatus } from "./types.ts";
+import type { DealerRepo, DealerStats, NewAccess, NewAudit, NewDealer, NewOrder, NewOrderItem, NewProductRequest, NewRule, NewSupportRequest } from "./ports.ts";
+import type { ProductRequestRow, ProductRequestStatus, SupportRequestRow, SupportStatus } from "./types.ts";
 import type {
   AccessRow,
   AdminGrantRow,
@@ -325,6 +326,43 @@ export class SupabaseDealerRepo implements DealerRepo {
     if (res.error) check(res as never, "listAudit");
     return { rows: (res.data ?? []) as AuditRow[], total: res.count ?? 0 };
   }
+  async listProductHistory(f: { events: string[]; dealerIds?: string[]; requestId?: string; search?: string; fromIso?: string; toIso?: string; perProduct?: boolean; offset: number; limit: number }) {
+    if (f.dealerIds && f.dealerIds.length === 0) return { rows: [], total: 0 };
+    const words = safeSearch(f.search ?? "");
+    let match = "";
+    if (words) {
+      const like = `%${words.replace(/_/g, "\\_")}%`;
+      const number = productNumberIn(words);
+      // Entries written before the number was logged are found through the request itself.
+      const found = number === null ? null : (check(await this.db.from("dealer_product_requests").select("id").eq("request_number", number).maybeSingle(), "listProductHistory.number") as { id: string } | null);
+      match = `new_value->>name.ilike.${like},new_value->>number.ilike.${like}${found ? `,entity_id.eq.${found.id}` : ""}`;
+    }
+    const matching = (columns: string) => {
+      let q = this.db.from("dealer_audit_log").select(columns, { count: "exact" }).eq("entity", "product_request").in("event_type", f.events);
+      if (f.dealerIds) q = q.in("dealer_id", f.dealerIds);
+      if (f.requestId) q = q.eq("entity_id", f.requestId);
+      if (f.fromIso) q = q.gte("created_at", f.fromIso);
+      if (f.toIso) q = q.lte("created_at", f.toIso);
+      if (match) q = q.or(match);
+      return q.order("id", { ascending: false });
+    };
+    if (!f.perProduct) {
+      const res = await matching("*").range(f.offset, f.offset + f.limit - 1);
+      return { rows: (check(res as never, "listProductHistory") ?? []) as AuditRow[], total: res.count ?? 0 };
+    }
+    // Only ids first, 1000 at a time (the most one read returns), then the full entries of this page.
+    const entries: { id: number; entity_id: string | null }[] = [];
+    for (;;) {
+      const part = (check((await matching("id, entity_id").range(entries.length, entries.length + 999)) as never, "listProductHistory.ids") ?? []) as typeof entries;
+      entries.push(...part);
+      if (part.length < 1000) break;
+    }
+    const { ids, changes } = newestPerProduct(entries);
+    const wanted = ids.slice(f.offset, f.offset + f.limit);
+    if (wanted.length === 0) return { rows: [], total: ids.length, changes };
+    const rows = check(await this.db.from("dealer_audit_log").select("*").in("id", wanted).order("id", { ascending: false }), "listProductHistory.rows") as AuditRow[];
+    return { rows, total: ids.length, changes };
+  }
   async countAudit(f: { eventTypes: string[]; sinceIso: string; dealerIds?: string[] }) {
     const out: Record<string, number> = {};
     await Promise.all(
@@ -357,6 +395,30 @@ export class SupabaseDealerRepo implements DealerRepo {
     if (f.byPriority) q = q.order("priority", { ascending: false });
     const res = await q.order("created_at", { ascending: false }).range(f.offset, f.offset + f.limit - 1);
     return { rows: (check(res, "listSupportRequests") ?? []) as SupportRequestRow[], total: res.count ?? 0 };
+  }
+
+  async insertProductRequest(row: NewProductRequest) {
+    return check(await this.db.from("dealer_product_requests").insert(row).select("*").single(), "insertProductRequest") as ProductRequestRow;
+  }
+  async getProductRequest(id: string) {
+    return check(await this.db.from("dealer_product_requests").select("*").eq("id", id).maybeSingle(), "getProductRequest") as ProductRequestRow | null;
+  }
+  async updateProductRequestIf(id: string, expected: { status: ProductRequestStatus; updatedAt: string }, patch: Partial<ProductRequestRow>) {
+    return check(await this.db.from("dealer_product_requests").update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id).eq("status", expected.status).eq("updated_at", expected.updatedAt).select("*").maybeSingle(), "updateProductRequestIf") as ProductRequestRow | null;
+  }
+  async deleteProductRequestIf(id: string, expected: { status: ProductRequestStatus; updatedAt: string }) {
+    const gone = check(await this.db.from("dealer_product_requests").delete().eq("id", id).eq("status", expected.status).eq("updated_at", expected.updatedAt).select("id").maybeSingle(), "deleteProductRequestIf");
+    return gone !== null;
+  }
+  async listProductRequests(f: { dealerId?: string; onlyIds?: string[]; status?: ProductRequestStatus; askedRemoval?: boolean; offset: number; limit: number }) {
+    if (f.onlyIds && f.onlyIds.length === 0) return { rows: [], total: 0 };
+    let q = this.db.from("dealer_product_requests").select("*", { count: "exact" });
+    if (f.dealerId) q = q.eq("dealer_id", f.dealerId);
+    if (f.onlyIds) q = q.in("dealer_id", f.onlyIds);
+    if (f.status) q = q.eq("status", f.status);
+    if (f.askedRemoval) q = q.not("removal_reason", "is", null);
+    const res = await q.order("created_at", { ascending: false }).range(f.offset, f.offset + f.limit - 1);
+    return { rows: (check(res, "listProductRequests") ?? []) as ProductRequestRow[], total: res.count ?? 0 };
   }
 
   async listOffers(dealerId: string) {

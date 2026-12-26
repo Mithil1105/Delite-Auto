@@ -1,15 +1,17 @@
 import { ColorWheel } from "../../components/ColorWheel";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { AlertTriangle, Ban, CheckCircle2, Mail, MessageCircle } from "lucide-react";
+import { AlertTriangle, Ban, CheckCircle2, Lock, LockOpen, Mail, MessageCircle, Printer } from "lucide-react";
+import { buildBillHtml, canMakeBill } from "./orderBill";
 import { ApiError } from "../../../dealer/lib/transport";
 import { brandingImageUrl } from "../../../dealer/lib/media";
-import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageLoading, Spinner, useApi } from "../../../dealer/ui";
+import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageLoading, ProductThumb, Spinner, useApi } from "../../../dealer/ui";
 import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { AdminMediaField } from "../../components/AdminMediaPicker";
 import { useWebsiteHero, WebsiteCover } from "../../../dealer/WebsiteCover";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { OrderTimeline } from "../../../dealer/OrderTimeline";
+import { OrderStages } from "../../../dealer/OrderStages";
 import { OrderItemImages } from "../../../dealer/OrderItemImages";
 import { useOrderDetail } from "../../../dealer/lib/useOrderDetail";
 import { describeActivity, type ActivityLine } from "./activityText";
@@ -877,6 +879,51 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
       setBusy(false);
     }
   };
+  const setPayment = async (received: boolean) => {
+    const o = data?.order;
+    if (!o) return;
+    const sure = received
+      ? await confirm(`Has Delite received ${money(o.totalPaise)} for ${o.orderNumber}? This opens the next stages, and the dealer is told.`, { title: "Payment received?", confirmLabel: "Yes, received", cancelLabel: "Cancel" })
+      : await confirm(`${o.orderNumber} will be locked again until the payment is received.`, { title: "Undo payment?", confirmLabel: "Undo payment", cancelLabel: "Cancel" });
+    if (!sure) return;
+    setBusy(true);
+    setMsg(null);
+    setTrackMsg(null);
+    try {
+      await adminDealers.setPayment(id, received);
+      setMsg(received ? "Payment received. You can set the milestone now." : "Payment undone. The order is locked again.");
+      reload();
+      onChanged();
+    } catch (err) {
+      setMsg(err instanceof ApiError ? err.message : "Couldn't save the payment");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const [billBusy, setBillBusy] = useState(false);
+  const makeBill = async () => {
+    if (!data) return;
+    // Opened straight from the click so the browser doesn't block it; filled in once the dealer's details arrive.
+    const win = window.open("", "_blank");
+    if (!win) {
+      setMsg("Your browser blocked the bill window — allow pop-ups for this site and try again.");
+      return;
+    }
+    win.document.write("<p style=\"font:14px system-ui;padding:24px\">Preparing the bill…</p>");
+    setBillBusy(true);
+    try {
+      const { dealer } = await adminDealers.get(data.order.dealerId);
+      const html = buildBillHtml({ order: data.order, items: data.items, dealer });
+      win.document.open();
+      win.document.write(html);
+      win.document.close();
+    } catch (err) {
+      win.close();
+      setMsg(err instanceof ApiError ? err.message : "Couldn't prepare the bill");
+    } finally {
+      setBillBusy(false);
+    }
+  };
   const o: AdminOrderRow | undefined = data?.order;
   const eligible = !!o && o.status === "quotation" && !o.syncPending;
   return (
@@ -916,6 +963,13 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
               <p className="mt-1 break-words">{o.rejectionReason}</p>
             </div>
           )}
+          {canMakeBill(o.status) && (
+            <div className="flex flex-wrap items-center gap-3 border border-line rounded-lg p-3">
+              <span className="font-semibold">Bill</span>
+              <span className="text-steel-500">Made here only — dealers can't see or print a bill.</span>
+              <button type="button" className={`${btnOutline} ml-auto`} disabled={billBusy} onClick={makeBill}>{billBusy ? <Spinner /> : <Printer className="w-4 h-4" aria-hidden />} Make bill (print / PDF)</button>
+            </div>
+          )}
           {msg && <p role="status" className="text-steel-700">{msg}</p>}
           <table className="w-full">
             <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line"><tr><th className="py-2 font-medium">Product</th><th className="py-2 font-medium text-right">Qty</th><th className="py-2 font-medium text-right">Unit (snapshot)</th><th className="py-2 font-medium text-right">Total</th></tr></thead>
@@ -938,7 +992,23 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
                   ))}
                 </div>
               )}
-              <form onSubmit={saveTracking} className="grid grid-cols-2 gap-3">
+              {o.paymentLocked && (
+                <>
+                  <OrderStages milestone={data.milestone} locked color="#0f172a" />
+                  <div className="flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
+                    <Lock className="h-4 w-4 shrink-0 text-amber-800" aria-hidden />
+                    <p className="min-w-[180px] flex-1 text-amber-900"><strong className="block">Payment is not done yet</strong>Milestones open after the payment is received.</p>
+                    <button type="button" className={btnPrimary} disabled={busy} onClick={() => setPayment(true)}>{busy ? <Spinner /> : <LockOpen className="h-4 w-4" aria-hidden />} Mark payment as received</button>
+                  </div>
+                </>
+              )}
+              {o.paymentReceivedAt && (
+                <div className="flex flex-wrap items-center gap-3 text-emerald-800">
+                  <span className="inline-flex items-center gap-2"><LockOpen className="h-4 w-4" aria-hidden /> Payment received on {formatDateTime(o.paymentReceivedAt)}</span>
+                  {!o.tracking?.milestone && <button type="button" className={btnOutline} disabled={busy} onClick={() => setPayment(false)}>Undo payment</button>}
+                </div>
+              )}
+              {!o.paymentLocked && <form onSubmit={saveTracking} className="grid grid-cols-2 gap-3">
                 <label className={labelClass}>Carrier<input name="carrier" defaultValue={o.tracking?.carrier ?? ""} className={inputClass} /></label>
                 <label className={labelClass}>Tracking reference<input name="trackingRef" defaultValue={o.tracking?.ref ?? ""} className={inputClass} /></label>
                 <label className={labelClass}>Tracking URL<input name="trackingUrl" type="url" placeholder="https://" defaultValue={o.tracking?.url ?? ""} className={inputClass} /></label>
@@ -955,7 +1025,7 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
                   <button type="submit" className={btnPrimary} disabled={trackBusy}>{trackBusy && <Spinner />} Save tracking</button>
                   {trackMsg && <span className="text-steel-700">{trackMsg}</span>}
                 </div>
-              </form>
+              </form>}
             </div>
           )}
           {data.timeline.length > 0 && (
@@ -1113,6 +1183,7 @@ const ACTIVITY_CATEGORIES = [
   { value: "order", label: "Orders" },
   { value: "dealer", label: "Dealer profile" },
   { value: "branding", label: "Branding" },
+  { value: "product", label: "Product requests" },
   { value: "price", label: "Pricing" },
   { value: "access", label: "Catalogue access" },
   { value: "team", label: "Team" },
@@ -1190,13 +1261,18 @@ export function DealerActivity() {
                   return (
                     <tr key={r.id}>
                       <td className="p-3 sm:whitespace-nowrap">{formatDateTime(r.at)}</td>
-                      <td className="p-3 min-w-[150px] max-w-[220px] break-words">
+                      <td className="p-3 sm:min-w-[150px] max-w-[220px] break-words">
                         <div className="font-semibold">{r.actorName ?? (r.actorType === "system" ? "System" : kind)}</div>
                         {r.actorName && <div className="text-[11.5px] text-steel-500">{kind}{account?.login && account.login !== r.actorName ? ` · ${account.login}` : ""}</div>}
                       </td>
                       <td className="p-3 w-full">
-                        <div className="text-steel-700 font-medium">{what.title}</div>
-                        <ActivityDetails lines={what.details} images={images} />
+                        <div className="flex flex-col items-start gap-2 sm:flex-row sm:gap-3">
+                          {r.entity === "product_request" && <ProductThumb url={data.lookups?.requestPhotos?.[r.entityId ?? ""] ?? null} name={typeof what.details[0] === "string" ? what.details[0] : "Product"} className="w-14 h-14 shrink-0" />}
+                          <div className="min-w-0 flex-1">
+                            <div className="text-steel-700 font-medium">{what.title}</div>
+                            <ActivityDetails lines={what.details} images={images} />
+                          </div>
+                        </div>
                       </td>
                     </tr>
                   );

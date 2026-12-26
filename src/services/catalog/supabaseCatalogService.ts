@@ -1,4 +1,4 @@
-import type { CatalogService, PagedProductQuery, PagedProductResult, ProductListQuery } from "./types";
+import type { CatalogService, PagedProductQuery, PagedProductResult, ProductListQuery, SearchProduct } from "./types";
 import type { Category, Product, ProductDetail, ProductMedia, ProductVariant, ProductVideo, Vehicle } from "../../data/types";
 import { videosFirst } from "../../lib/media/videosFirst";
 import { cached } from "../../lib/swrCache";
@@ -122,6 +122,7 @@ const MINUTE = 60_000;
 const CACHE_AGE: Record<string, { freshMs: number; maxAgeMs: number }> = {
   "catalog-products": { freshMs: 2 * MINUTE, maxAgeMs: 30 * MINUTE },
   "catalog-product-detail": { freshMs: MINUTE / 2, maxAgeMs: 10 * MINUTE },
+  "catalog-search": { freshMs: 2 * MINUTE, maxAgeMs: 30 * MINUTE },
   "catalog-categories": { freshMs: 10 * MINUTE, maxAgeMs: 24 * 60 * MINUTE },
 };
 
@@ -227,6 +228,10 @@ function loadCategories(): Promise<Category[]> {
   return categoriesPromise;
 }
 
+// The list is asked for on every letter; it is only rebuilt when a new one arrived.
+let searchSource: unknown = null;
+let searchProducts: SearchProduct[] = [];
+
 export const supabaseCatalogService: CatalogService = {
   async getProducts(query: ProductListQuery = {}) {
     const page = await supabaseCatalogService.getProductsPage({ page: 1, pageSize: query.limit ?? 100 });
@@ -259,6 +264,16 @@ export const supabaseCatalogService: CatalogService = {
 
   async getCategories() {
     return loadCategories();
+  },
+
+  async getSearchProducts(): Promise<SearchProduct[]> {
+    const { items } = await callFunction<{ items: (Omit<SearchProduct, "imageUrl"> & { v: string })[] }>("catalog-search");
+    if (items !== searchSource) {
+      searchSource = items;
+      const media = `${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/catalog-media?model=product.template`;
+      searchProducts = items.map(({ v, ...p }) => ({ ...p, imageUrl: `${media}&id=${p.id}&field=image_128${v ? `&v=${v}` : ""}` }));
+    }
+    return searchProducts;
   },
 
   async getRelatedProducts(product: Product, count = 4) {

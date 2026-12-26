@@ -35,7 +35,16 @@ export function AdminTabs() {
   useEffect(() => {
     if (showPendingBadge) loadSupportCount();
   }, [showPendingBadge, loadSupportCount, pathname]);
+  const showProductBadge = tabs.some((t) => t.label === "Product requests");
+  const [productCount, setProductCount] = useState(0);
+  const loadProductCount = useCallback(() => {
+    adminDealers.openProductCount().then((res) => setProductCount(res.count)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (showProductBadge) loadProductCount();
+  }, [showProductBadge, loadProductCount, pathname]);
   useAdminPendingOrdersRealtime(showPendingBadge, () => {
+    if (showProductBadge) loadProductCount();
     loadPendingCount();
     loadSupportCount();
   });
@@ -58,6 +67,11 @@ export function AdminTabs() {
                 )}
               >
                 {tab.label}
+                {tab.label === "Product requests" && productCount > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[10.5px] leading-[18px] text-center font-semibold bg-sale text-white" aria-label={`${productCount} product${productCount === 1 ? "" : "s"} waiting for approval`}>
+                    {productCount}
+                  </span>
+                )}
                 {tab.label === "Support requests" && supportCount > 0 && (
                   <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[10.5px] leading-[18px] text-center font-semibold bg-sale text-white" aria-label={`${supportCount} new support request${supportCount === 1 ? "" : "s"}`}>
                     {supportCount}

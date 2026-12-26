@@ -116,6 +116,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       tabbed("Dealers", Building2, [
         { label: "Dealers", path: "/admin/dealers", roles: DEALER_ADMINS },
         { label: "Dealer orders", path: "/admin/dealer-orders", roles: DEALER_ADMINS },
+        { label: "Product requests", path: "/admin/dealer-products", roles: ["owner", "admin"] },
         { label: "Support requests", path: "/admin/dealer-support", roles: DEALER_ADMINS },
       ]),
     ],

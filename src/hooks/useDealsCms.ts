@@ -1,3 +1,4 @@
+import { onContentPublished, useCmsRevision } from "../services/cms/publishSignal";
 import { useEffect, useMemo, useState } from "react";
 import { getPublishedPageSections, type PublishedSection } from "../services/cms/publishedCmsService";
 import { isDealsPageEnabled, resolveDealsSections } from "../lib/deals/helpers";
@@ -12,6 +13,10 @@ import { isDealsPageEnabled, resolveDealsSections } from "../lib/deals/helpers";
 const CACHE_MS = 60_000;
 let cache: { at: number; promise: Promise<PublishedSection[]> } | null = null;
 
+onContentPublished(() => {
+  cache = null;
+});
+
 function loadPublished(): Promise<PublishedSection[]> {
   if (!cache || Date.now() - cache.at > CACHE_MS) {
     const promise = getPublishedPageSections("deals").catch(() => [] as PublishedSection[]);
@@ -23,15 +28,16 @@ function loadPublished(): Promise<PublishedSection[]> {
 export function useDealsCms() {
   const [rows, setRows] = useState<PublishedSection[] | null>(null);
 
+  const revision = useCmsRevision();
   useEffect(() => {
     let cancelled = false;
     loadPublished().then((r) => {
-      if (!cancelled) setRows(r);
+      if (!cancelled && (revision === 0 || r.length > 0)) setRows(r);
     });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [revision]);
 
   const sections = useMemo(() => resolveDealsSections(rows ?? []), [rows]);
   return { loading: rows === null, sections, pageEnabled: isDealsPageEnabled(sections) };

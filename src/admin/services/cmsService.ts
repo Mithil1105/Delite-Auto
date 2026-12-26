@@ -1,3 +1,5 @@
+import { clearCached } from "../../lib/swrCache";
+import { announcePublish } from "../../services/cms/publishSignal";
 import { supabase } from "../../lib/supabaseClient";
 
 /**
@@ -106,6 +108,11 @@ export async function reorderSections(updates: { sectionId: string; displayOrder
 export async function publishPage(pageSlug: string, note?: string): Promise<{ error?: string }> {
   if (!supabase) return { error: "cms-not-configured" };
   const { error } = await supabase.rpc("cms_publish_page", { p_slug: pageSlug, p_note: note ?? null });
+  // Drop this browser's stored copy of published content, so the site opened next shows the new version.
+  if (!error) {
+    clearCached("cms:");
+    await announcePublish();
+  }
   return { error: error?.message };
 }
 

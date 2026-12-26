@@ -163,6 +163,9 @@ export interface OrderRow {
   tracking_note: string | null;
   tracking_updated_at: string | null;
   tracking_updated_by: string | null;
+  /** Set by hand through orders.setPayment; null = not paid yet. */
+  payment_received_at: string | null;
+  payment_received_by: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -317,6 +320,56 @@ export interface SupportRequestRow {
   status: SupportStatus;
   /** Delite's latest reply, visible to the dealer. */
   reply: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export const PRODUCT_REQUEST_STATUSES = ["pending", "changes_needed", "rejected", "publishing", "approved", "archived"] as const;
+export type ProductRequestStatus = (typeof PRODUCT_REQUEST_STATUSES)[number];
+/** What an admin can decide about a dealer's product, and what a dealer can do. Names in the activity log. */
+export const PRODUCT_DECISIONS = ["product.approved", "product.changes_requested", "product.rejected", "product.archived", "product.unarchived", "product.shown", "product.hidden", "product.kept"] as const;
+/** An approval, archive or unarchive that Odoo refused: nothing changed, but the admin did try. */
+export const PRODUCT_REFUSED = "product.odoo_refused";
+export const PRODUCT_DEALER_EVENTS = ["product.submitted", "product.updated", "product.deleted", "product.removal_asked", "product.removal_cancelled"] as const;
+export const PRODUCT_VEHICLES = ["car", "bike", "both"] as const;
+export type ProductVehicle = (typeof PRODUCT_VEHICLES)[number];
+export const GST_RATES = [0, 5, 12, 18, 28, 40] as const;
+
+/** A product a dealer offers to sell on Delite. */
+export interface ProductRequestRow {
+  id: string;
+  request_number: number;
+  dealer_id: string;
+  created_by: string | null;
+  status: ProductRequestStatus;
+  name: string;
+  description: string;
+  sku: string | null;
+  barcode: string | null;
+  vehicle: ProductVehicle;
+  /** Odoo website category ids; the names are copied for display. A brand without an id is only text. */
+  brand_id: number | null;
+  brand_name: string | null;
+  type_id: number | null;
+  type_name: string | null;
+  fits: string | null;
+  /** What the dealer wants from Delite, before GST. Never shown to shoppers. */
+  dealer_price_paise: number;
+  gst_rate: number;
+  hsn_code: string | null;
+  quantity: number;
+  weight_grams: number | null;
+  /** Paths in the private `dealer-product-photos` bucket; the first is the main photo. */
+  photos: string[];
+  selling_price_paise: number | null;
+  /** Delite's reason for sending it back or rejecting it, visible to the dealer. */
+  admin_note: string | null;
+  /** The dealer asked to take an approved product off the website and waits for an answer. */
+  removal_reason: string | null;
+  odoo_template_id: number | null;
+  published: boolean;
+  /** Admin only: why Odoo refused the last approval. */
+  last_error: string | null;
   created_at: string;
   updated_at: string;
 }

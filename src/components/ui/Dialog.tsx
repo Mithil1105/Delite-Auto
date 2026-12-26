@@ -18,7 +18,8 @@ export function Dialog({
   onClose: () => void;
   title: string;
   children: ReactNode;
-  size?: "md" | "lg";
+  /** "full" nearly fills the screen and shows no scrollbar: its content is laid out to fit (phones still swipe). */
+  size?: "md" | "lg" | "full";
 }) {
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -30,6 +31,7 @@ export function Dialog({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return; // something on top of this dialog, such as the photo viewer, used the key
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
@@ -58,7 +60,7 @@ export function Dialog({
   if (!open) return null;
   return createPortal(
     <div
-      className="fixed inset-0 z-[90] flex items-end justify-center bg-black/55 sm:items-center sm:p-6"
+      className="fixed inset-0 z-[90] flex items-end justify-center bg-black/55 sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -69,17 +71,18 @@ export function Dialog({
         aria-modal="true"
         aria-label={title}
         className={clsx(
-          "flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-lift sm:max-h-[85vh] sm:rounded-2xl",
-          size === "lg" ? "sm:max-w-3xl" : "sm:max-w-xl"
+          "flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-white shadow-lift sm:rounded-2xl",
+          size === "full" ? "h-[92dvh] sm:h-[95dvh] sm:max-h-[95dvh] sm:max-w-[1440px]" : "sm:max-h-[85vh]",
+          size === "full" ? "" : size === "lg" ? "sm:max-w-3xl" : "sm:max-w-xl"
         )}
       >
-        <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-4">
+        <div className={clsx("flex items-center justify-between gap-4 border-b border-line px-5", size === "full" ? "py-2.5" : "py-4")}>
           <h2 className="text-lg heading">{title}</h2>
           <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full transition hover:bg-steel-100">
             <X className="h-5 w-5" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">{children}</div>
+        <div className={clsx("min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4", size === "full" && "[scrollbar-width:none] [&::-webkit-scrollbar]:hidden")}>{children}</div>
       </div>
     </div>,
     document.body

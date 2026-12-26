@@ -62,7 +62,7 @@ describe("dealer portal: every action, called by dealer B with dealer A's identi
   /** Actions that take an id of something: calling with A's id must be refused. */
   const BY_ID = ["catalog.get", "cart.setItem", "orders.get", "orders.reorder"];
   /** Actions that act only on the session's own dealer: A's ids in the payload are ignored. */
-  const OWN_SCOPE = ["me", "me.essential", "me.extra", "notifications.list", "notifications.markSeen", "catalog.list", "catalog.categories", "cart.get", "cart.acknowledge", "cart.removeInvalid", "cart.clear", "orders.place", "orders.list", "insights", "team.list", "account.get", "account.update", "account.setName", "account.updateOrderSounds", "support.list", "support.create"];
+  const OWN_SCOPE = ["me", "me.essential", "me.extra", "notifications.list", "notifications.markSeen", "catalog.list", "catalog.index", "catalog.categories", "cart.get", "cart.acknowledge", "cart.removeInvalid", "cart.clear", "orders.place", "orders.list", "insights", "team.list", "account.get", "account.update", "account.setName", "account.updateOrderSounds", "support.list", "support.create"];
 
   it("every dealer action is classified", () => {
     expect([...BY_ID, ...OWN_SCOPE].sort()).toEqual(actionsOf("const dealerActions:", "async function scopeFor").sort());
@@ -97,7 +97,7 @@ describe("dealer portal: every action, called by dealer B with dealer A's identi
 describe("admin portal: a dealer manager granted only dealer B", () => {
   /** Act on one dealer, named by `id` or `dealerId`: must be refused for A. */
   const BY_DEALER = ["dealers.get", "dealers.update", "dealers.branding", "dealers.setStatus", "dealers.invite", "dealers.addUser", "dealers.setUserStatus", "dealers.setUserName", "dealers.editUser", "dealers.sendReset", "dealers.whatsappDraft", "dealers.revokeSessions", "offers.list", "offers.save", "offers.delete", "catalog.searchMaster", "catalog.get", "catalog.assign", "catalog.unassign", "catalog.updateAccess", "catalog.updateAccessMany", "prices.saveDraft", "prices.saveDrafts", "prices.discardDraft", "prices.removeTier", "prices.applyToVariants", "prices.publish", "prices.history", "prices.revert", "prices.bulkAdjust", "prices.copyFrom", "prices.importPreview", "prices.importCommit", "preview.catalog", "preview.read", "audit.list"];
-  const BY_ORDER = ["orders.get", "orders.retrySync", "orders.accept", "orders.reject", "orders.trackingUpdate"];
+  const BY_ORDER = ["orders.get", "orders.retrySync", "orders.accept", "orders.reject", "orders.trackingUpdate", "orders.setPayment"];
   /** Lists and counts: must be filtered to the granted dealers. */
   const FILTERED = ["dealers.list", "dealers.bulkSuspend", "dealers.deliteMarkAll", "orders.list", "orders.reconcile", "orders.pendingCount", "security.summary", "support.list", "support.openCount"];
   /** Acts on a support request by its own id. */

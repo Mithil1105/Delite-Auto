@@ -6,6 +6,7 @@ import { useAdminToast } from "../../components/AdminToastProvider";
 import { AdminCategoryPicker } from "../../components/AdminCategoryPicker";
 import type { CategorySelection } from "../../../hooks/useMerchandisingCms";
 import { PageLoader } from "../../../components/ui/Loader";
+import { MinimumNotice, MIN_ITEMS, shortDraftLists, tooFew } from "./minimums";
 
 /**
  * Homepage Categories merchandising. Drives the existing `CategoryIconStrip` component (currently
@@ -37,21 +38,34 @@ export default function Categories() {
   };
 
   const onSaveDraft = async () => {
-    if (!section || !user) return;
+    if (!section || !user) return false;
     setSaving(true);
     const { error } = await saveSectionDraft(section.sectionId, { content: { categorySelections: selections } }, user.id);
     setSaving(false);
     if (error) {
       showToast("Couldn't save draft", "error");
-      return;
+      return false;
     }
     setDirty(false);
     showToast("Draft saved");
     logActivity("cms.draft_saved", "cms_section", section.sectionId, { sectionKey: "categories", count: selections.length });
+    return true;
   };
 
   const onPublish = async () => {
+    if (tooFew(selections.filter((c) => c.visible !== false).length)) {
+      showToast(`Add at least ${MIN_ITEMS} before publishing`, "error");
+      return;
+    }
+    // Publishing copies the saved draft, so unsaved changes are saved first or they would be left out.
+    if (dirty && !(await onSaveDraft())) return;
     setPublishing(true);
+    const short = await shortDraftLists();
+    if (short.length > 0) {
+      setPublishing(false);
+      showToast(`Not published: ${short.join(", ")} has fewer than ${MIN_ITEMS}`, "error");
+      return;
+    }
     const { error } = await publishPage("merchandising");
     setPublishing(false);
     if (error) {
@@ -73,7 +87,7 @@ export default function Categories() {
           <button type="button" onClick={onSaveDraft} disabled={saving || !dirty} className="btn-outline disabled:opacity-50">
             {saving ? "Saving…" : "Save Draft"}
           </button>
-          <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">
+          <button type="button" onClick={onPublish} disabled={publishing || saving || tooFew(selections.filter((c) => c.visible !== false).length)} className="btn-dark disabled:opacity-50">
             {publishing ? "Publishing…" : "Publish"}
           </button>
         </div>
@@ -83,6 +97,7 @@ export default function Categories() {
         icon fallback.
       </p>
 
+      <MinimumNotice count={selections.filter((c) => c.visible !== false).length} noun="categories" />
       <AdminCategoryPicker selections={selections} onChange={update} />
     </div>
   );
