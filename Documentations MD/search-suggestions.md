@@ -8,7 +8,7 @@
 | File           | `Documentations MD/search-suggestions.md` |
 | Branch         | `jay/features/dealer-admin-latest-updates` |
 | Owner          | Claude (for Jay) |
-| Status         | Done; not in main yet |
+| Status         | Done; merged to main 2026-12-26 |
 | Created        | 2026-12-26 |
 | Last updated   | 2026-12-26 |
 

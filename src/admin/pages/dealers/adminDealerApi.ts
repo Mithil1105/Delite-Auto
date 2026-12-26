@@ -1,3 +1,4 @@
+import type { PortalSite } from "../../../../supabase/functions/_shared/dealer/portalAddress";
 import { callApi } from "../../../dealer/lib/transport";
 import type { ProductOptions, ProductRequest, ProductVehicle } from "../../../dealer/lib/productRequests";
 import type { SupportRequest, SupportStatus } from "../../../dealer/lib/support";
@@ -55,6 +56,7 @@ export interface DealerRecord {
   payment_terms: string | null;
   credit_limit_paise: number | null;
   portal_slug: string | null;
+  portal_site?: PortalSite;
   support_name?: string | null;
   support_email?: string | null;
   support_phone?: string | null;
@@ -325,6 +327,8 @@ export const adminDealers = {
   updateTracking: (id: string, p: { carrier?: string; trackingRef?: string; trackingUrl?: string; milestone?: string; eta?: string; note?: string }) =>
     a<{ order: AdminOrderRow; milestone: OrderMilestone }>("orders.trackingUpdate", { id, ...p }),
   reconcile: () => a<ReconcileReport>("orders.reconcile"),
+  /** Which websites already open dealer-name addresses. */
+  portalSites: () => a<{ connected: PortalSite[] }>("dealers.portalSites"),
   pendingCount: () => a<{ count: number }>("orders.pendingCount"),
   supportRequests: (p: { status?: string; page?: number }) => a<{ rows: AdminSupportRequest[]; total: number; page: number; pageSize: number }>("support.list", p),
   updateSupportRequest: (id: string, p: { status: SupportStatus; reply: string | null }) => a<{ request: SupportRequest }>("support.update", { id, ...p }),

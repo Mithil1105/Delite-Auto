@@ -8,7 +8,7 @@
 | File           | `Documentations MD/dealer-product-requests.md` |
 | Branch         | `jay/features/dealer-admin-latest-updates` |
 | Owner          | Jay |
-| Status         | In Progress: server live; website not published; real approve and archive tried |
+| Status         | Done; merged to main 2026-12-26 |
 | Created        | 2026-12-26 |
 | Last updated   | 2026-12-26 |
 
@@ -75,6 +75,11 @@ Decisions:
 - **Uploading** shows each photo at once in grey with its real percentage, then in colour once the server has saved it. Each has its own cancel.
 - **The page only ever draws the small photo copy** (longest side 1280 px), never the dealer's original. Drawing several full-size photos made the preview lag. Photos are shrunk one after another as they are added; a photo shows "Preparing…" until its copy is ready.
 - **The preview fits a computer screen without scrolling** (`Dialog size="full"`): the description sits beside the photos and long text has Read more. Phones swipe. Cart, wishlist and quantity work inside the preview only; Delite's own products open on the real site in a new tab.
+- **Preview after approval** opens the real product page (`/product/<liveSlug>?yours=1`) while it is live on the website. Waiting, hidden and
+  removed products keep the preview window, because they have no page a shopper can open.
+- **The dealer's highlight** is a green banner and outline with a way back to My Products. The page removes `yours` from the address at once and
+  remembers it for that tab only (`src/components/product/YourProduct.tsx`), so a shared link looks normal to shoppers. It is a mark, not a
+  permission: typing `?yours=1` shows it too, and it reveals nothing private.
 - **Logos are small copies.** The originals are up to 6.8 MB, so Supabase storage resizes them to 96 px. If there is no stored copy yet, the original is used, then the first letter. Supabase counts resized images in its plan usage.
 - **The preview shows "Price set by Delite"**, because the dealer's price is not the public price.
 - **Photos** are shrunk to JPEG in the browser (longest side 1280 px), checked by their bytes on the server, and kept private. A dealer can only
@@ -164,3 +169,4 @@ must be allowed to create `product.template` and `product.image`; run `odoo-writ
 | 2026-12-26 | Claude | Product photos in the Activity tab and in each dealer's Activity tab (`lookups.requestPhotos`). |
 | 2026-12-26 | Claude | One-click "Hide from website" and "Show on website" (`products.setVisible`): changes Odoo directly, logged, no email. Timeline sits beside the product. Unarchive tried on the live Odoo by Jay: works. |
 | 2026-12-26 | Claude | History shows each product once, with its latest decision and the number of changes (`perProduct` on `products.history`). View has every step; Activity stays the full log. |
+| 2026-12-26 | Claude | "Back to My Products" on the add and edit form, which now shows without the list below it. Preview of a live product opens its real page on the website, highlighted for the dealer (`liveSlug` on `products.list`, built by the new `_shared/odoo/slug.ts`). Both functions deployed; pages local only. |

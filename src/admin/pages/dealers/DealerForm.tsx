@@ -1,3 +1,4 @@
+import { formChanged } from "../../../lib/formChanged";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { checkDealerForm, fieldForServerError } from "./dealerFormChecks";
 import { accept, accepted, type Rule } from "./inputRules";
@@ -6,7 +7,8 @@ import { ApiError } from "../../../dealer/lib/transport";
 import { btnOutline, btnPrimary, inputClass, labelClass, Spinner } from "../../../dealer/ui";
 import type { DealerRecord } from "./adminDealerApi";
 import { adminInput } from "./dealerAdminUi";
-import { portalAddress } from "../../../dealer/lib/portalHost";
+import type { PortalSite } from "../../../../supabase/functions/_shared/dealer/portalAddress";
+import { PortalAddressFields } from "./PortalAddressFields";
 import { useDefaultSupportContact } from "../../../dealer/lib/supportContact";
 
 export interface DealerFormValues {
@@ -24,6 +26,7 @@ export interface DealerFormValues {
   paymentTerms: string;
   creditLimitRupees: string;
   portalSlug: string;
+  portalSite: PortalSite;
   supportName: string;
   supportEmail: string;
   supportPhone: string;
@@ -44,6 +47,7 @@ export function termsPayload(v: DealerFormValues) {
     paymentTerms: v.paymentTerms.trim() || null,
     creditLimitPaise: v.creditLimitRupees.trim() ? rupees(v.creditLimitRupees) : null,
     portalSlug: v.portalSlug.trim().toLowerCase() || null,
+    portalSite: v.portalSite,
     supportName: v.supportName.trim() || null,
     supportEmail: v.supportEmail.trim() || null,
     supportPhone: v.supportPhone.trim() || null,
@@ -66,6 +70,7 @@ export function valuesFromDealer(d?: DealerRecord): DealerFormValues {
     paymentTerms: d?.payment_terms ?? "",
     creditLimitRupees: d?.credit_limit_paise ? String(d.credit_limit_paise / 100) : "",
     portalSlug: d?.portal_slug ?? "",
+    portalSite: d?.portal_site ?? "delite",
     supportName: d?.support_name ?? "",
     supportEmail: d?.support_email ?? "",
     supportPhone: d?.support_phone ?? "",
@@ -151,6 +156,8 @@ function SupportContactFields({ v, defaults, editing, onEdit, onUseDefault, text
 
 export function DealerForm({ initial, submitLabel, onSubmit, autosave = false }: { initial: DealerFormValues; submitLabel: string; onSubmit: (v: DealerFormValues, opts?: { auto?: boolean }) => Promise<void>; autosave?: boolean }) {
   const [v, setV] = useState(initial);
+  /** What the server has: the values opened with, then whatever was last saved. */
+  const [stored, setStored] = useState(initial);
   const [autoSaved, setAutoSaved] = useState(false);
   const first = useRef(true);
   const [busy, setBusy] = useState(false);
@@ -162,6 +169,7 @@ export function DealerForm({ initial, submitLabel, onSubmit, autosave = false }:
   const [attempted, setAttempted] = useState(false);
   const [refused, setRefused] = useState<{ id: string; message: string; values: DealerFormValues } | null>(null);
   const form = useRef<HTMLFormElement>(null);
+  const changed = formChanged(withoutDefaultSupport(v, support), withoutDefaultSupport(stored, support));
   const problems = checkDealerForm(withoutDefaultSupport(v, support));
   const shown = (id: string) => (refused?.id === id && refused.values === v ? refused.message : attempted ? problems[id] : undefined);
   const jumpTo = (id: string) => {
@@ -184,7 +192,6 @@ export function DealerForm({ initial, submitLabel, onSubmit, autosave = false }:
     setSaved(false);
     setV((x) => ({ ...x, [k]: val }));
   };
-  const [slugTouched, setSlugTouched] = useState(!!initial.portalSlug);
   const text = (k: keyof DealerFormValues, rule: Rule = accept.free) => (e: React.ChangeEvent<HTMLInputElement>) => {
     const value = accepted(e, rule);
     setSaved(false);
@@ -211,6 +218,7 @@ export function DealerForm({ initial, submitLabel, onSubmit, autosave = false }:
         await onSubmit(withoutDefaultSupport(v, support), { auto: true });
         setError(null);
         setAutoSaved(true);
+        setStored(v);
       } catch (err) {
         setAutoSaved(false);
         setError(err instanceof ApiError ? err.message : "Couldn't autosave");
@@ -236,6 +244,7 @@ export function DealerForm({ initial, submitLabel, onSubmit, autosave = false }:
       await onSubmit(withoutDefaultSupport(v, support));
       setAttempted(false);
       setSaved(true);
+      setStored(v);
       setEditingSupport(false);
     } catch (err) {
       const message = err instanceof ApiError ? err.message : "Couldn't save";
@@ -261,16 +270,14 @@ export function DealerForm({ initial, submitLabel, onSubmit, autosave = false }:
       </div>
       <AddressFields shown={shown} legend="Billing address" value={v.billingAddress} onChange={(a) => { setSaved(false); setV((x) => ({ ...x, billingAddress: a })); }} />
       <AddressFields shown={shown} legend="Shipping address" value={v.shippingAddress} onChange={(a) => { setSaved(false); setV((x) => ({ ...x, shippingAddress: a })); }} />
-      <fieldset className="border border-line rounded-lg p-4">
-        <legend className="px-2 text-[12px] font-medium uppercase tracking-wide text-steel-500">Dealer portal address</legend>
-        <label className={labelClass} htmlFor="df-slug">Own web address (optional)</label>
-        <div className="flex items-stretch max-w-xl">
-          <input id="df-slug" {...flag(shown, "df-slug")} className={`${inputClass} rounded-r-none lowercase ${bad(shown, "df-slug")}`} maxLength={30} value={v.portalSlug} placeholder={`e.g. ${suggestSlug(v.displayName) || "apex-motors"}`} onChange={(e) => { setSlugTouched(true); setSaved(false); setV((x) => ({ ...x, portalSlug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })); }} />
-          <span className="inline-flex items-center px-3 border border-l-0 border-line rounded-r-lg bg-steel-50 text-[13px] text-steel-700 whitespace-nowrap">.{portalAddress("").replace(/^\./, "")}</span>
-        </div>
-        <FieldError shown={shown} id="df-slug" />
-        <p className="text-[12px] text-steel-500 mt-1.5">{v.portalSlug ? <>This dealer signs in at <strong>https://{portalAddress(v.portalSlug)}</strong> — a landing page with their logo and colours. Invite and reset emails will link there.</> : <>Leave empty to use the shared dealer portal address. {!slugTouched && v.displayName && <button type="button" className="underline" onClick={() => { setSlugTouched(true); setV((x) => ({ ...x, portalSlug: suggestSlug(x.displayName) })); }}>Use “{suggestSlug(v.displayName)}”</button>}</>}</p>
-      </fieldset>
+      <PortalAddressFields
+        shown={shown}
+        slug={v.portalSlug}
+        site={v.portalSite}
+        suggestion={suggestSlug(v.displayName)}
+        onSlug={(portalSlug) => field("portalSlug", portalSlug)}
+        onSite={(portalSite) => field("portalSite", portalSite)}
+      />
       <fieldset className="border border-line rounded-lg p-4">
         <legend className="px-2 text-[12px] font-medium uppercase tracking-wide text-steel-500">Commercial terms</legend>
         <div className="grid sm:grid-cols-2 gap-3">
@@ -292,7 +299,7 @@ export function DealerForm({ initial, submitLabel, onSubmit, autosave = false }:
         </button>
       )}
       <div className="flex items-center gap-3">
-        <button type="submit" disabled={busy} className={btnPrimary}>{busy && <Spinner />} {submitLabel}</button>
+        <button type="submit" disabled={busy || !changed} className={btnPrimary}>{busy && <Spinner />} {submitLabel}</button>
         {saved && <span role="status" className="text-[13px] text-emerald-700">Saved</span>}
         {!saved && autoSaved && <span role="status" className="text-[13px] text-steel-500">Draft saved automatically</span>}
       </div>

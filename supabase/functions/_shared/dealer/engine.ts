@@ -6,6 +6,7 @@
 // caller and hand this engine a trusted identity; the engine never accepts a dealer id from a
 // dealer-facing payload. See Documentations MD/dealer-portal.md.
 
+import { isPortalSite, isReservedSlug, PORTAL_SLUG_RE, type PortalSite } from "./portalAddress.ts";
 import { matchesSearch } from "../search.ts";
 import { DealerError } from "./errors.ts";
 import { isMobileLoginEmail, mobileLoginEmail, normalizeMobile } from "./mobile.ts";
@@ -151,16 +152,18 @@ export interface PublicBrand {
   welcomeText: string | null;
 }
 
-/** Reserved so a dealer can never take an address that looks like Delite infrastructure. */
-const RESERVED_SLUGS = new Set(["www", "admin", "api", "app", "dealers", "dealer", "staging", "mail", "support", "static", "assets", "cdn", "auth", "login", "portal", "delite", "deliteauto", "odoo", "test"]);
-
 export function parsePortalSlug(raw: unknown): string | null {
   if (raw === null || raw === undefined || raw === "") return null;
   if (typeof raw !== "string") throw new DealerError("VALIDATION", "Portal address must be text");
   const slug = raw.trim().toLowerCase();
-  if (!/^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/.test(slug)) throw new DealerError("VALIDATION", "Portal address must be 3–30 characters: letters, numbers and hyphens, not starting or ending with a hyphen");
-  if (RESERVED_SLUGS.has(slug)) throw new DealerError("VALIDATION", "That portal address is reserved — choose another");
+  if (!PORTAL_SLUG_RE.test(slug)) throw new DealerError("VALIDATION", "Portal address must be 3–30 characters: letters, numbers and hyphens, not starting or ending with a hyphen");
+  if (isReservedSlug(slug)) throw new DealerError("VALIDATION", "That portal address is reserved — choose another");
   return slug;
+}
+
+function reqPortalSite(raw: unknown): PortalSite {
+  if (!isPortalSite(raw)) throw new DealerError("VALIDATION", "Choose the Delite or 4N Mats address");
+  return raw;
 }
 
 type AdminHandler = (actor: AdminActor, p: Payload) => Promise<unknown>;
@@ -846,7 +849,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     const meta = { dealerCode: dealer.dealer_code, displayName: dealer.display_name };
     const login = email ?? mobileLoginEmail(phone!);
     const account = email
-      ? await auth.inviteDealerUser(email, { ...meta, portalSlug: dealer.portal_slug })
+      ? await auth.inviteDealerUser(email, { ...meta, portalSlug: dealer.portal_slug, portalSite: dealer.portal_site })
       : await auth.createMobileLogin(login, { ...meta, mobile: phone! });
     if (await repo.getDealerUserByAuthId(account.authUserId)) throw new DealerError("CONFLICT", "That email already belongs to a dealer account");
     const user = await repo.insertDealerUser({ dealer_id: dealer.id, auth_user_id: account.authUserId, email: login, ...(phone ? { phone } : {}), ...(name ? { full_name: name } : {}), role: "buyer", status: "invited", invited_at: now().toISOString(), last_login_at: null, sessions_revoked_before: null, notifications_seen_before: null });
@@ -862,6 +865,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
   const adminCaps: Record<string, Capability> = {
     "dealers.list": "dealers.view",
     "dealers.get": "dealers.view",
+    "dealers.portalSites": "dealers.view",
     "dealers.create": "dealers.manage",
     "dealers.update": "dealers.manage",
     "dealers.branding": "dealers.manage",
@@ -978,6 +982,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       };
     },
 
+    "dealers.portalSites": async () => ({ connected: deps.connectedSites ?? [] }),
+
     "dealers.get": async (_a, p) => {
       const dealer = await mustDealer(reqUuid(p, "id"));
       const [branding, users, access, rules, orderCounts, offers] = await Promise.all([
@@ -1027,6 +1033,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         payment_terms: terms.payment_terms ?? null,
         credit_limit_paise: terms.credit_limit_paise ?? null,
         portal_slug: "portalSlug" in p ? parsePortalSlug(p.portalSlug) : null,
+        ...("portalSite" in p ? { portal_site: reqPortalSite(p.portalSite) } : {}),
         // Only filled-in values are written, so creating a dealer never depends on these optional columns.
         ...Object.fromEntries(Object.entries(parseSupport(p)).filter(([, value]) => value !== null)),
         created_by: a.id,
@@ -1050,6 +1057,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       if ("billingAddress" in p) patch.billing_address = parseAddress(p.billingAddress, false, "Billing address");
       if ("shippingAddress" in p) patch.shipping_address = parseAddress(p.shippingAddress, false, "Shipping address");
       Object.assign(patch, parseTerms(p), parseSupport(p));
+      if ("portalSite" in p) patch.portal_site = reqPortalSite(p.portalSite);
       if ("portalSlug" in p) {
         patch.portal_slug = parsePortalSlug(p.portalSlug);
         if (patch.portal_slug && patch.portal_slug !== dealer.portal_slug) {
@@ -1173,7 +1181,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         return { dealer: updatedW, existingAccount: false, userId: owner.id };
       }
 
-      const invited = await auth.inviteDealerUser(dealer.contact_email, { dealerCode: dealer.dealer_code, displayName: dealer.display_name, portalSlug: dealer.portal_slug });
+      const invited = await auth.inviteDealerUser(dealer.contact_email, { dealerCode: dealer.dealer_code, displayName: dealer.display_name, portalSlug: dealer.portal_slug, portalSite: dealer.portal_site });
       const existingMapping = await repo.getDealerUserByAuthId(invited.authUserId);
       if (existingMapping && existingMapping.dealer_id !== dealer.id) throw new DealerError("CONFLICT", "That email already belongs to another dealer account");
       if (!existingMapping) {
@@ -1286,7 +1294,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       if (!user) throw new DealerError("NOT_FOUND", "User not found");
       if (user.status === "disabled") throw new DealerError("CONFLICT", "Enable this user before sending a reset");
       if (isMobileLoginEmail(user.email)) throw new DealerError("VALIDATION", "This user has no email. Send them a WhatsApp link instead.");
-      await auth.sendPasswordReset(user.email, dealer.portal_slug);
+      await auth.sendPasswordReset(user.email, dealer.portal_slug, dealer.portal_site);
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "auth.reset_sent", entity: "dealer_user", entityId: user.auth_user_id, newValue: { email: user.email }, requestId: a.requestId });
       return { sent: true };
     },
@@ -1307,7 +1315,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       // The owner may borrow the dealer's contact number, but not once another login signs in with it:
       // the link would reset a different account from the one that number opens.
       if (users.some((u) => u.id !== user.id && normalizeMobile(u.phone ?? "") === phone)) throw new DealerError("CONFLICT", "That mobile number signs in to another login of this dealer. Send the link from that login's card.");
-      const link = await auth.createAccessLink(user.auth_user_id, dealer.portal_slug);
+      const link = await auth.createAccessLink(user.auth_user_id, dealer.portal_slug, dealer.portal_site);
       const contactName = user.full_name?.trim() || (phone === contactPhone ? dealer.contact_name?.trim() : null) || "there";
       // This action prepares a WhatsApp draft only. The admin reviews it and presses Send in WhatsApp.
       await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: "auth.whatsapp_link_created", entity: "dealer_user", entityId: user.auth_user_id, newValue: { phone, linkType: purpose === "invite" ? "one_time_password_setup" : "one_time_password_reset", delivery: "manual" }, requestId: a.requestId });

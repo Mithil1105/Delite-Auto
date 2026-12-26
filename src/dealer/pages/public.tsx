@@ -8,6 +8,7 @@ import { passwordProblem } from "../../lib/passwordPolicy";
 import { useDealerAuth } from "../DealerAuth";
 import { brandingImageUrl } from "../lib/media";
 import { usePortalBrand } from "../lib/portalBrand";
+import { onDealerDomain } from "../lib/portalHost";
 import { btnPrimary, inputClass, labelClass, Spinner } from "../ui";
 import { PasswordInput } from "../../components/ui/PasswordInput";
 import { SplashLoader } from "../../components/ui/Loader";
@@ -369,7 +370,7 @@ export function SetPassword({ mode }: { mode: "invite" | "reset" | "change" }) {
               <PasswordInput id="np2" autoComplete="new-password" required value={confirm} onChange={(e) => setConfirm(e.target.value)} className={inputClass} />
             </div>
             {error && <p role="alert" className="text-[13px] text-sale">{error}</p>}
-            <button type="submit" disabled={busy} className={`${btnPrimary} w-full`}>{busy && <Spinner />} Save password</button>
+            <button type="submit" disabled={busy || !pw || !confirm} className={`${btnPrimary} w-full`}>{busy && <Spinner />} Save password</button>
           </form>
         )}
       </div>
@@ -383,7 +384,8 @@ function NotFoundBody() {
       <div>
         <h1 className="text-3xl font-semibold mb-2">Page not found</h1>
         <p className="text-[14px] text-steel-500 mb-6">That page doesn't exist, or you don't have access to it.</p>
-        <Link to="/" className={btnPrimary}>Go to the portal</Link>
+        {/* Not a router link: on an unknown dealer name "/" is this same page. */}
+        <a href={onDealerDomain() ? "/" : "/dealer"} className={btnPrimary}>Go to the portal</a>
       </div>
     </div>
   );

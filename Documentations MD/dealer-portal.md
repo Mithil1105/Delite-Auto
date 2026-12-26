@@ -10,7 +10,7 @@
 | Owner          | Claude (for Jay) |
 | Status         | **Code complete for all spec phases (1–4) plus Accept/Reject.** Production portal route is `https://www.deliteauto.com/dealer`; no dealer wildcard DNS or second Vercel project is required. Live Supabase migrations/functions and the newer tracking UI have separate deployment statuses in [dealer-order-tracking.md](dealer-order-tracking.md). The slug migration is only needed if the live API requires that optional per-dealer address field; live-Odoo price proof remains pending. |
 | Created        | 2026-10-27 |
-| Last updated   | 2026-12-09 |
+| Last updated   | 2026-12-26 |
 
 ## Summary
 
@@ -47,13 +47,12 @@ that stays consistent with Odoo (product master, tax, orders).
   enforced against open orders, pilot flag); **team users** (owner + buyers, owner-managed); **account
   offers** shown on the dashboard; **spend insights** (90 days); **printable order / PDF** (browser
   "Save as PDF"); category filter and in-stock signal in the catalogue; product URL slugs.
-- **Per-dealer address** (`<slug>.dealers.deliteauto.com`) — each dealer can have its own branded landing page
-  and sign-in on its own subdomain. Admin sets the address on the dealer form (Overview → "Dealer portal
-  address"; unique, 3–30 chars, reserved words blocked). The landing page shows only branding (name, logo, cover,
+- **Per-dealer address** (`www.deliteauto.com/dealer/<name>` or `4nmats.com/dealer/<name>`) — optional. Each dealer can have
+  their own branded landing page and sign-in. See "Dealer-name addresses" below. The landing page shows only branding (name, logo, cover,
   accent colour, tagline, welcome text) via the one unauthenticated action `public.brand`; an unknown, draft,
   suspended or archived dealer address returns the same safe 404. The browser tags every dealer-portal call with
   the address it came from and the server refuses a sign-in that belongs to another dealer (audited as
-  `security.denied / wrong_portal`). Invite and reset emails link to the dealer's own address.
+  `security.denied / wrong_portal`).
 - **Autosave** — the setup form of a *draft* dealer saves itself 1.5 s after the last edit (optimistic-lock stamp
   kept locally, so typing is never interrupted).
 - **Security/ops** — real **session revocation** (`dealer_revoke_sessions` + `sessions_revoked_before`
@@ -177,12 +176,8 @@ actions.
 
 ## Dependencies
 
-Optional per-dealer subdomain mode needs: frontend env `VITE_DEALER_BASE_DOMAIN` (default `dealers.deliteauto.com`); secret
-`DEALER_PORTAL_BASE_DOMAIN` (same value, so invite/reset links use the dealer's own address); a wildcard domain
-`*.dealers.deliteauto.com` on the dealer Vercel project (wildcard domains require Vercel nameservers or a
-DNS `CNAME *.dealers` record per Vercel's instructions); and the Supabase Auth redirect URL
-`https://*.dealers.deliteauto.com/**`. Local testing: `http://<slug>.localhost:5173/dealer` (browsers resolve
-`*.localhost` to your machine).
+Dealer-name addresses: secret `DEALER_NAMED_SITES` (see "Dealer-name addresses"). The older subdomain style
+(`<slug>.dealers.deliteauto.com`, `DEALER_PORTAL_BASE_DOMAIN`) is no longer offered in admin or used in links.
 
 Supabase Edge Function secrets (server-only): `DEALER_PORTAL_URL` (invite/reset redirect; default
 `https://dealers.deliteauto.com`), `DEALER_ALLOWED_ORIGINS`, plus existing `ODOO_*`, `SUPABASE_*`,
@@ -278,6 +273,33 @@ Current route setup:
 
 The `dealers.deliteauto.com` DNS and wildcard-domain steps elsewhere in this document are no longer needed.
 
+## Dealer-name addresses (2026-12-26)
+
+In the dealer form, "Dealer portal address" has the dealer's name and two buttons: **Delite** (`www.deliteauto.com/dealer/<name>`)
+and **4N Mats** (`4nmats.com/dealer/<name>`). One name works for both; the button decides which address invite and password links use.
+A dealer without a name uses the shared `/dealer`, as before.
+
+- File: `supabase/functions/_shared/dealer/portalAddress.ts` — the two websites, name rules, reserved names and link rule, shared by server, admin and portal.
+- File: `supabase/migrations/20261226190000_dealer_portal_site.sql` — `dealers.portal_site` (`delite` or `4nmats`).
+- File: `src/dealer/lib/portalHost.ts`, `media.ts` — read the name from the path; every page then stays under `/dealer/<name>/`.
+- File: `src/admin/pages/dealers/PortalAddressFields.tsx` — the two buttons.
+- A dealer can't take the name of a portal page (`orders`, `login`). **A new page in `DealerApp.tsx` must be added to `PORTAL_PAGES`.**
+
+**A link never leads to a page that isn't there.** `DEALER_NAMED_SITES` lists the websites that are ready. While a website is not in it, admin
+shows it as not open yet, and links fall back to the Delite name address, then to the shared portal.
+
+After these pages are live on the Delite website:
+1. Open `www.deliteauto.com/dealer/<name>` for one dealer and check it.
+2. Check that Supabase Auth Redirect URLs has `https://www.deliteauto.com/dealer/**`.
+3. Set the secret `DEALER_NAMED_SITES=delite`.
+
+When we have access to 4nmats.com (on 2026-12-26 a live GoDaddy Website Builder site):
+1. Decide what happens to the current site. `4nmats.com/dealer` needs the whole domain to point at our hosting, or a proxy in front of it.
+   If the current site must stay, use a subdomain instead and change `base` in `portalAddress.ts`.
+2. Add the domain to the `deliteauto` Vercel project and set its DNS. Until other pages are blocked, `4nmats.com/` would show the Delite store.
+3. Add `https://4nmats.com` to the secret `DEALER_ALLOWED_ORIGINS`, and `https://4nmats.com/dealer/**` to Supabase Auth Redirect URLs. If the captcha is on, allow the domain there too.
+4. Set `DEALER_NAMED_SITES=delite,4nmats`.
+
 ## Revision log
 
 | Date       | Author | Change                                  |
@@ -300,3 +322,4 @@ The `dealers.deliteauto.com` DNS and wildcard-domain steps elsewhere in this doc
 | 2026-12-07 | Claude | Live secret `DEALER_PORTAL_URL` set to https://www.deliteauto.com/dealer. Auth redirect URL and a test invite still to be done in the dashboard/admin. |
 | 2026-12-07 | Codex | Clarified that wildcard DNS and a second Vercel project are obsolete for the selected `/dealer` route; called out `DEALER_PORTAL_BASE_DOMAIN` as a setting to verify/unset so invite links do not unexpectedly use dealer subdomains. |
 | 2026-12-09 | Claude | Admin dealer page: the section tabs now run Overview, Branding, Catalogue & Pricing, Access, Orders, Activity, the same order as the setup steps (Details, Branding, Products & Pricing, Review & Invite). Front end only; `DealerTabOrder.test.tsx`. |
+| 2026-12-26 | Claude | Dealer-name addresses: `/dealer/<name>` on Delite or 4N Mats, chosen with two buttons in the dealer form; replaces the subdomain option. Migration applied and both functions deployed; `DEALER_NAMED_SITES` not set; pages local only. |

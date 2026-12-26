@@ -4,6 +4,7 @@
 // See Documentations MD/dealer-product-requests.md.
 
 import { DealerError } from "./errors.ts";
+import { buildStableSlug } from "../odoo/slug.ts";
 import { sniffImage } from "../uploads/sniff.ts";
 import { optBool, optInt, optStr, pageParams, reqInt, reqStr, reqUuid, type Payload } from "./payload.ts";
 import type { DealerRepo, NotifierPort, OdooPort, PhotoPort, ProductRequestFields } from "./ports.ts";
@@ -145,7 +146,15 @@ export function createProductRequests<A extends Admin>(ctx: Context<A>) {
     };
   };
   /** To a dealer, "being created in Odoo" is still "waiting for Delite". */
-  const dealerView = (r: ProductRequestRow, urls: Map<string, string>, states?: OdooStates) => ({ ...view(r, urls, states), status: r.status === "publishing" ? "pending" : r.status });
+  const dealerView = (r: ProductRequestRow, urls: Map<string, string>, states?: OdooStates) => {
+    const seen = view(r, urls, states);
+    return {
+      ...seen,
+      status: r.status === "publishing" ? "pending" : r.status,
+      /** Its page on the website (`/product/<liveSlug>`), only while shoppers can open it. */
+      liveSlug: r.status === "approved" && seen.published && r.odoo_template_id ? buildStableSlug(r.name, r.odoo_template_id) : null,
+    };
+  };
   const adminView = (r: ProductRequestRow, urls: Map<string, string>, states?: OdooStates) => ({ ...view(r, urls, states), sellingPricePaise: r.selling_price_paise, odooTemplateId: r.odoo_template_id, lastError: r.last_error });
 
   async function urlsFor(rows: ProductRequestRow[]): Promise<Map<string, string>> {

@@ -1,10 +1,12 @@
+import { slugFromPath } from "../../../supabase/functions/_shared/dealer/portalAddress";
+
 /**
  * Which dealer portal address are we on?
- *   dealers.deliteauto.com            -> the shared portal (no slug)
- *   <slug>.dealers.deliteauto.com     -> that one dealer's own branded portal
- *   <slug>.localhost (dev)            -> same, for local testing (served at /dealer on the dev server)
+ *   www.deliteauto.com/dealer          -> the shared portal (no slug)
+ *   www.deliteauto.com/dealer/<slug>   -> that one dealer's own branded portal; the same on 4nmats.com and localhost
+ *   <slug>.dealers.deliteauto.com      -> the older subdomain style, not connected; <slug>.localhost still works for testing
  * The slug only selects branding and tags requests so the server can refuse another dealer's account;
- * identity and data access always come from the signed-in session, never from the host.
+ * identity and data access always come from the signed-in session, never from the host or path.
  */
 const BASE = String(import.meta.env.VITE_DEALER_BASE_DOMAIN ?? "dealers.deliteauto.com").toLowerCase().replace(/^\.+/, "");
 const NOT_A_DEALER = new Set(["www", "staging", "dealers", "admin", "api"]);
@@ -18,7 +20,7 @@ export function currentPortalSlug(): string | null {
       if (sub && !sub.includes(".") && !NOT_A_DEALER.has(sub)) return sub;
     }
   }
-  return null;
+  return onDealerDomain() ? null : slugFromPath(location.pathname);
 }
 
 /** True when the app is served at the root of a dealer domain (not under /dealer on the shared dev server). */
@@ -28,7 +30,7 @@ export function onDealerDomain(): boolean {
   return host === BASE || host.endsWith(`.${BASE}`) || host.startsWith("dealers.");
 }
 
-/** The address a dealer's own portal will have, for the admin form's preview. */
-export function portalAddress(slug: string): string {
-  return `${slug}.${BASE}`;
+/** A product's page on the shopper website, marked as the dealer's own so the page highlights it for them. */
+export function liveProductUrl(slug: string): string {
+  return `${onDealerDomain() ? "https://www.deliteauto.com" : ""}/product/${slug}?yours=1`;
 }

@@ -663,14 +663,14 @@ export class FakePhotos implements PhotoPort {
 
 export class FakeAuth implements AuthPort {
   users = new Map<string, string>();
-  invites: { email: string; at: string; portalSlug: string | null }[] = [];
+  invites: { email: string; at: string; portalSlug: string | null; portalSite: string | null }[] = [];
   resets: string[] = [];
   revoked: string[][] = [];
-  async inviteDealerUser(email: string, meta?: { portalSlug?: string | null }) {
+  async inviteDealerUser(email: string, meta?: { portalSlug?: string | null; portalSite?: string }) {
     const key = email.toLowerCase();
     const existing = this.users.has(key);
     if (!existing) this.users.set(key, uuid());
-    this.invites.push({ email: key, at: new Date().toISOString(), portalSlug: meta?.portalSlug ?? null });
+    this.invites.push({ email: key, at: new Date().toISOString(), portalSlug: meta?.portalSlug ?? null, portalSite: meta?.portalSite ?? null });
     return { authUserId: this.users.get(key)!, existing };
   }
   whatsappLinks: string[] = [];

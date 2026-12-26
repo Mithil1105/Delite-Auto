@@ -14,13 +14,12 @@ import { SupabaseDealerRepo } from "./supabaseRepo.ts";
 import type { AuthPort, EngineDeps, NotifierPort, OdooPort, PhotoPort, RealtimePort } from "./ports.ts";
 import type { ProductRequestRow, SupportRequestRow } from "./types.ts";
 import type { DealerRow, OrderItemRow, OrderRow } from "./types.ts";
+import { parseConnectedSites, portalLinkBase, type PortalSite } from "./portalAddress.ts";
 
 const PORTAL_URL = (): string => (Deno.env.get("DEALER_PORTAL_URL") ?? "https://dealers.deliteauto.com").replace(/\/$/, "");
-/** A dealer with its own address gets invite/reset links on it (needs DEALER_PORTAL_BASE_DOMAIN, e.g. dealers.deliteauto.com). */
-const portalUrlFor = (slug?: string | null): string => {
-  const base = Deno.env.get("DEALER_PORTAL_BASE_DOMAIN");
-  return slug && base ? `https://${slug}.${base.replace(/^\.+/, "")}` : PORTAL_URL();
-};
+const connectedSites = () => parseConnectedSites(Deno.env.get("DEALER_NAMED_SITES"));
+/** A dealer with its own address gets invite/reset links on it, once that site is listed in DEALER_NAMED_SITES. */
+const portalUrlFor = (slug?: string | null, site?: PortalSite): string => portalLinkBase({ slug, site }, connectedSites(), PORTAL_URL());
 
 class UnconfiguredOdoo implements OdooPort {
   private fail(): never {
@@ -48,8 +47,8 @@ class SupabaseInviteAuth implements AuthPort {
   constructor(db: SupabaseClient) {
     this.db = db;
   }
-  async inviteDealerUser(email: string, meta: { dealerCode: string; displayName: string; portalSlug?: string | null }) {
-    const redirectTo = `${portalUrlFor(meta.portalSlug)}/invite/accept`;
+  async inviteDealerUser(email: string, meta: { dealerCode: string; displayName: string; portalSlug?: string | null; portalSite?: PortalSite }) {
+    const redirectTo = `${portalUrlFor(meta.portalSlug, meta.portalSite)}/invite/accept`;
     const invited = await this.db.auth.admin.inviteUserByEmail(email, { redirectTo, data: { full_name: meta.displayName, dealer_code: meta.dealerCode } });
     if (!invited.error && invited.data.user) return { authUserId: invited.data.user.id, existing: false };
 
@@ -81,15 +80,15 @@ class SupabaseInviteAuth implements AuthPort {
     throw new DealerError("VALIDATION", "Couldn't add this user - please try again");
   }
 
-  async sendPasswordReset(email: string, portalSlug?: string | null) {
-    const { error } = await this.db.auth.resetPasswordForEmail(email, { redirectTo: `${portalUrlFor(portalSlug)}/reset-password` });
+  async sendPasswordReset(email: string, portalSlug?: string | null, portalSite?: PortalSite) {
+    const { error } = await this.db.auth.resetPasswordForEmail(email, { redirectTo: `${portalUrlFor(portalSlug, portalSite)}/reset-password` });
     if (error) {
       console.error("[dealer-auth] reset failed:", error.message);
       throw new DealerError("VALIDATION", "Couldn't send the reset email — please try again shortly");
     }
   }
 
-  async createAccessLink(authUserId: string, portalSlug?: string | null) {
+  async createAccessLink(authUserId: string, portalSlug?: string | null, portalSite?: PortalSite) {
     // A one-use token, without Supabase emailing it. The link carries only the token hash, which the
     // portal exchanges in the browser, so a chat app previewing the link cannot use it up.
     const found = await this.db.auth.admin.getUserById(authUserId);
@@ -98,7 +97,7 @@ class SupabaseInviteAuth implements AuthPort {
       console.error("[dealer-auth] WhatsApp setup link user lookup failed:", found.error?.message ?? "missing email");
       throw new DealerError("VALIDATION", "Couldn't create an access link for this user");
     }
-    const redirectTo = `${portalUrlFor(portalSlug)}/reset-password`;
+    const redirectTo = `${portalUrlFor(portalSlug, portalSite)}/reset-password`;
     const generated = await this.db.auth.admin.generateLink({ type: "recovery", email, options: { redirectTo } });
     const tokenHash = generated.data.properties?.hashed_token;
     if (generated.error || !tokenHash) {
@@ -345,6 +344,7 @@ export function buildDeps(db: SupabaseClient): EngineDeps {
     notifier: new ResendNotifier(),
     realtime: new SupabaseRealtime(db),
     photos: new SupabasePhotos(db),
+    connectedSites: connectedSites(),
   };
 }
 

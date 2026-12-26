@@ -4,6 +4,7 @@
 // ever talks to these interfaces, which is what lets one engine run against Postgres+Odoo in the
 // Edge Functions, against in-memory fakes in Vitest, and against the same fakes in the browser demo.
 
+import type { PortalSite } from "./portalAddress.ts";
 import type { PublishPlan } from "./pricing.ts";
 import type { ProductRequestRow, ProductRequestStatus, ProductVehicle, SupportRequestRow, SupportStatus,
   AccessRow,
@@ -235,15 +236,15 @@ export interface PhotoPort {
 
 export interface AuthPort {
   /** Creates (or finds) the auth user and emails a single-use, expiring invite/setup link. */
-  inviteDealerUser(email: string, meta: { dealerCode: string; displayName: string; portalSlug?: string | null }): Promise<{ authUserId: string; existing: boolean }>;
+  inviteDealerUser(email: string, meta: { dealerCode: string; displayName: string; portalSlug?: string | null; portalSite?: PortalSite }): Promise<{ authUserId: string; existing: boolean }>;
   /** A one-use set-password link (and its token, for the WhatsApp template button). Sends nothing. */
-  createAccessLink(authUserId: string, portalSlug?: string | null): Promise<{ tokenHash: string; url: string }>;
+  createAccessLink(authUserId: string, portalSlug?: string | null, portalSite?: PortalSite): Promise<{ tokenHash: string; url: string }>;
   /** Updates the Auth login email and mobile metadata for an existing dealer user. */
   updateDealerIdentity(authUserId: string, email: string, mobile: string | null): Promise<void>;
   /** Creates a confirmed login with NO password for a mobile-only user. Refuses one that already exists. */
   createMobileLogin(email: string, meta: { dealerCode: string; displayName: string; mobile: string }): Promise<{ authUserId: string }>;
   /** Single-use password reset email (spec §3.1 / FR-01). */
-  sendPasswordReset(email: string, portalSlug?: string | null): Promise<void>;
+  sendPasswordReset(email: string, portalSlug?: string | null, portalSite?: PortalSite): Promise<void>;
   /** Ends every Supabase session of these users (refresh tokens deleted) — spec FR-01 "session revoke". */
   revokeSessions(authUserIds: string[]): Promise<void>;
 }
@@ -275,6 +276,8 @@ export interface RealtimePort {
 }
 
 export interface EngineDeps {
+  /** The websites where dealer-name addresses already open; none when unset. */
+  connectedSites?: PortalSite[];
   repo: DealerRepo;
   odoo: OdooPort;
   auth: AuthPort;

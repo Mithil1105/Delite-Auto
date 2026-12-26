@@ -1,6 +1,7 @@
 // The editor under a row of the import preview. Changes are sent to the server with the file; the server
 // checks them with the same rules as file cells, so this only catches the obvious mistakes early.
 import { useState } from "react";
+import { formChanged } from "../../../lib/formChanged";
 import { btnOutline, btnPrimary } from "../../../dealer/ui";
 import type { ImportEdit, ImportRow, TaxBasis } from "./adminDealerApi";
 import { adminInput, toDateInput } from "./dealerAdminUi";
@@ -79,7 +80,7 @@ export function ImportRowEditor({ row, columns = 10, onSave, onCancel }: { row: 
             {note(problems.moq)}
           </div>
           <div className="flex items-center gap-2 self-end pb-0.5">
-            <button type="submit" className={btnPrimary} disabled={bad}>Save row</button>
+            <button type="submit" className={btnPrimary} disabled={bad || !formChanged(d, draftOf(row))}>Save row</button>
             <button type="button" className={btnOutline} onClick={onCancel}>Cancel</button>
           </div>
         </form>

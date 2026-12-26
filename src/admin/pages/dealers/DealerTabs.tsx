@@ -1,3 +1,4 @@
+import { formChanged } from "../../../lib/formChanged";
 import { ColorWheel } from "../../components/ColorWheel";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
@@ -456,7 +457,7 @@ function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactNam
           <div><label htmlFor="edit-dealer-user-mobile" className={labelClass}>Mobile number</label><input id="edit-dealer-user-mobile" type="tel" inputMode="tel" autoComplete="tel" maxLength={24} className={inputClass} value={editPhone} onChange={(e) => setEditPhone(e.target.value)} placeholder="+91 98765 43210" /></div>
           <p className="text-[12px] text-steel-500">At least one sign-in method is required. A mobile-only user can sign in with their mobile number and password; email changes are applied to their Supabase Auth account as well.</p>
           {editError && <p role="alert" className="text-[13px] text-sale">{editError}</p>}
-          <div className="flex justify-end gap-2"><button type="button" className={btnOutline} onClick={() => setEditingUser(null)}>Cancel</button><button type="submit" className={btnPrimary} disabled={busy === editingUser.id}>{busy === editingUser.id && <Spinner />} Save changes</button></div>
+          <div className="flex justify-end gap-2"><button type="button" className={btnOutline} onClick={() => setEditingUser(null)}>Cancel</button><button type="submit" className={btnPrimary} disabled={busy === editingUser.id || !formChanged([editName, editEmail, editPhone], [editingUser.name, editingUser.email, phoneOf(editingUser)])}>{busy === editingUser.id && <Spinner />} Save changes</button></div>
         </form>
       </Modal>}
       {whatsAppDraft && <Modal title={whatsAppDraft.purpose === "invite" ? "WhatsApp invitation preview" : "WhatsApp password reset preview"} wide onClose={() => setWhatsAppDraft(null)}>
@@ -628,6 +629,7 @@ export function DealerBranding() {
   };
   const logoUrl = brandingImageUrl(logo);
   const coverUrl = brandingImageUrl(cover);
+  const changed = formChanged([logo, cover, accent.toLowerCase(), tagline, welcome, mark], [b?.logo_path, b?.cover_path, (b?.accent_color ?? "#10148F").toLowerCase(), b?.tagline, b?.welcome_text, b?.delite_mark ?? "footer"]);
   const validHex = /^#[0-9A-Fa-f]{6}$/.test(accent);
   const safeAccent = validHex ? accent : "#10148F";
   const websiteHero = useWebsiteHero();
@@ -659,7 +661,7 @@ export function DealerBranding() {
           <button type="button" className="mt-2 text-[12.5px] font-semibold underline disabled:opacity-60" disabled={busy} onClick={applyToAll}>Use this for all dealers</button>
         </fieldset>
         <div className="flex items-center gap-3">
-          <button type="button" className={btnPrimary} disabled={busy || !validHex} onClick={save}>{busy && <Spinner />} Save &amp; publish</button>
+          <button type="button" className={btnPrimary} disabled={busy || !validHex || !changed} onClick={save}>{busy && <Spinner />} Save &amp; publish</button>
           {msg && <span role={msg.ok ? "status" : "alert"} className={`text-[13px] ${msg.ok ? "text-emerald-700" : "text-sale"}`}>{msg.text}</span>}
         </div>
       </div>
@@ -811,6 +813,8 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
   const [showReject, setShowReject] = useState(false);
   const [trackBusy, setTrackBusy] = useState(false);
   const [trackMsg, setTrackMsg] = useState<string | null>(null);
+  /** What is in the tracking boxes now; null until one is touched. */
+  const [trackDraft, setTrackDraft] = useState<Record<string, unknown> | null>(null);
   const { confirm, dialog } = useConfirmDialog();
   const saveTracking = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -1008,7 +1012,7 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
                   {!o.tracking?.milestone && <button type="button" className={btnOutline} disabled={busy} onClick={() => setPayment(false)}>Undo payment</button>}
                 </div>
               )}
-              {!o.paymentLocked && <form onSubmit={saveTracking} className="grid grid-cols-2 gap-3">
+              {!o.paymentLocked && <form onSubmit={saveTracking} onChange={(e) => setTrackDraft(Object.fromEntries(new FormData(e.currentTarget)))} className="grid grid-cols-2 gap-3">
                 <label className={labelClass}>Carrier<input name="carrier" defaultValue={o.tracking?.carrier ?? ""} className={inputClass} /></label>
                 <label className={labelClass}>Tracking reference<input name="trackingRef" defaultValue={o.tracking?.ref ?? ""} className={inputClass} /></label>
                 <label className={labelClass}>Tracking URL<input name="trackingUrl" type="url" placeholder="https://" defaultValue={o.tracking?.url ?? ""} className={inputClass} /></label>
@@ -1022,7 +1026,7 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
                 <label className={labelClass}>Estimated delivery<input name="eta" type="date" defaultValue={o.tracking?.eta ?? ""} className={inputClass} /></label>
                 <label className={`${labelClass} col-span-2`}>Note<input name="note" defaultValue={o.tracking?.note ?? ""} className={inputClass} /></label>
                 <div className="col-span-2 flex items-center gap-3">
-                  <button type="submit" className={btnPrimary} disabled={trackBusy}>{trackBusy && <Spinner />} Save tracking</button>
+                  <button type="submit" className={btnPrimary} disabled={trackBusy || !trackDraft || !formChanged(trackDraft, { carrier: o.tracking?.carrier, trackingRef: o.tracking?.ref, trackingUrl: o.tracking?.url, milestone: o.tracking?.milestone, eta: o.tracking?.eta, note: o.tracking?.note })}>{trackBusy && <Spinner />} Save tracking</button>
                   {trackMsg && <span className="text-steel-700">{trackMsg}</span>}
                 </div>
               </form>}

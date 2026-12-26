@@ -8,6 +8,7 @@
 // supabase/functions/odoo-catalog-classify and update the two id lists below; nothing else in
 // this file needs to change.
 
+import { buildStableSlug, odooIdFromSlug } from "./slug.ts";
 import { searchWords } from "../search.ts";
 import { odooSearchRead, type OdooConfig } from "./client.ts";
 import { parseVideoUrl, type ProductVideo } from "./video.ts";
@@ -170,24 +171,7 @@ export const VARIANT_DETAIL_FIELDS = [
 // Stable identity — slug format `human-readable-name--ODOO_TEMPLATE_ID`.
 // ---------------------------------------------------------------------------------------------
 
-function slugifyName(value: string): string {
-  return value
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/(^-|-$)/g, "");
-}
-
-export function buildStableSlug(name: string, odooTemplateId: number): string {
-  return `${slugifyName(name)}--${odooTemplateId}`;
-}
-
-export function odooIdFromSlug(slug: string): number | null {
-  const match = /--(\d+)$/.exec(slug);
-  if (!match) return null;
-  const id = Number(match[1]);
-  return Number.isFinite(id) ? id : null;
-}
+export { buildStableSlug, odooIdFromSlug };
 
 // ---------------------------------------------------------------------------------------------
 // Media

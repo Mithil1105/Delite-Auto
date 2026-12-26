@@ -1,3 +1,4 @@
+import { formChanged } from "../../lib/formChanged";
 import { useEffect, useState, type FormEvent, useRef } from "react";
 import { dealerApi, type Address, type TeamUser } from "../lib/dealerApi";
 import { ApiError } from "../lib/transport";
@@ -23,6 +24,7 @@ export function Account() {
 
   // Fill the form only when the saved details differ, so a background refresh never wipes typing.
   const seeded = useRef("");
+  const [stored, setStored] = useState<unknown>(null);
   useEffect(() => {
     if (!data) return;
     const saved = JSON.stringify([data.dealer.contactName, data.dealer.contactPhone, data.dealer.shippingAddress]);
@@ -31,6 +33,7 @@ export function Account() {
       setContactName(data.dealer.contactName ?? "");
       setContactPhone(data.dealer.contactPhone ?? "");
       setAddr(data.dealer.shippingAddress);
+      setStored([data.dealer.contactName, data.dealer.contactPhone, data.dealer.shippingAddress]);
     }
   }, [data]);
 
@@ -45,6 +48,7 @@ export function Account() {
     setMsg(null);
     try {
       await dealerApi.updateAccount({ contactName: contactName.trim() || null, contactPhone: contactPhone.trim() || null, shippingAddress: addr });
+      setStored([contactName, contactPhone, addr]);
       setMsg({ ok: true, text: "Saved" });
       reloadMe();
     } catch (err) {
@@ -98,7 +102,7 @@ export function Account() {
           <div><label htmlFor="ap" className={labelClass}>PIN code</label><input id="ap" value={addr.pincode ?? ""} onChange={set("pincode")} className={inputClass} maxLength={6} inputMode="numeric" /></div>
         </fieldset>
         <div className="flex items-center gap-3">
-          <button type="submit" disabled={busy} className={btnPrimary}>{busy && <Spinner />} Save changes</button>
+          <button type="submit" disabled={busy || !formChanged([contactName, contactPhone, addr], stored)} className={btnPrimary}>{busy && <Spinner />} Save changes</button>
           {msg && <span role={msg.ok ? "status" : "alert"} className={`text-[13px] ${msg.ok ? "text-emerald-700" : "text-sale"}`}>{msg.text}</span>}
         </div>
       </form>
@@ -126,6 +130,7 @@ export function Account() {
 function MyName() {
   const { me, reloadMe } = useMe();
   const [name, setName] = useState(me.user.name ?? "");
+  const [stored, setStored] = useState(me.user.name ?? "");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const save = async (e: FormEvent) => {
@@ -134,6 +139,7 @@ function MyName() {
     setMsg(null);
     try {
       await dealerApi.setMyName(name.trim());
+      setStored(name);
       setMsg({ ok: true, text: "Saved" });
       reloadMe();
     } catch (err) {
@@ -147,7 +153,7 @@ function MyName() {
       <label htmlFor="my-name" className={labelClass}>Your name</label>
       <div className="flex flex-wrap items-center gap-3">
         <input id="my-name" autoComplete="name" required minLength={2} maxLength={120} placeholder="e.g. Ravi Shah" value={name} onChange={(e) => setName(e.target.value)} className={`${inputClass} max-w-sm`} />
-        <button type="submit" disabled={busy || name.trim().length < 2} className={btnPrimary}>{busy && <Spinner />} Save name</button>
+        <button type="submit" disabled={busy || name.trim().length < 2 || !formChanged(name, stored)} className={btnPrimary}>{busy && <Spinner />} Save name</button>
         {msg && <span role={msg.ok ? "status" : "alert"} className={`text-[13px] ${msg.ok ? "text-emerald-700" : "text-sale"}`}>{msg.text}</span>}
       </div>
       <p className="mt-1.5 text-[12.5px] text-steel-500">Shown at the top of the portal, and to your Delite contact.</p>

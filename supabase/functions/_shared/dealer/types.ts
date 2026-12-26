@@ -4,6 +4,7 @@
 // engine runs in the Edge Functions, in Vitest, and in the in-browser demo backend.
 // See Documentations MD/dealer-portal.md.
 
+import type { PortalSite } from "./portalAddress.ts";
 export type DealerStatus = "draft" | "invited" | "active" | "suspended" | "archived";
 export type DealerUserStatus = "invited" | "active" | "disabled";
 export type TaxBasis = "exclusive" | "inclusive";
@@ -39,8 +40,10 @@ export interface DealerRow {
   flat_shipping_paise: number;
   payment_terms: string | null;
   credit_limit_paise: number | null;
-  /** Own address: `<portal_slug>.<dealer base domain>`; null = only the shared dealer portal address. */
+  /** Own address: `<site>/dealer/<portal_slug>`; null = only the shared dealer portal address. */
   portal_slug: string | null;
+  /** The website that address is on. Unset = Delite. */
+  portal_site?: PortalSite;
   /** The Delite person this dealer contacts; unset = the general Delite contact. */
   support_name?: string | null;
   support_email?: string | null;

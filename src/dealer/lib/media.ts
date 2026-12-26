@@ -9,10 +9,14 @@ export function brandingImageUrl(path: string | null | undefined): string | null
 
 /** The dealer SPA is served at the root of dealers.deliteauto.com, but under /dealer when it shares
  * the storefront's dev server. */
+import { slugFromPath } from "../../../supabase/functions/_shared/dealer/portalAddress";
 import { onDealerDomain } from "./portalHost";
 
 export function dealerBasename(): string {
   const override = import.meta.env.VITE_DEALER_BASENAME;
   if (typeof override === "string") return override === "/" ? "" : override;
-  return onDealerDomain() ? "" : "/dealer";
+  if (onDealerDomain()) return "";
+  // On a dealer's own address every page stays under it: /dealer/<slug>/orders.
+  const slug = slugFromPath(location.pathname);
+  return slug ? `/dealer/${slug}` : "/dealer";
 }

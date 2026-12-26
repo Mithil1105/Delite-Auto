@@ -39,6 +39,7 @@ const FIELD_LABELS: Record<string, string> = {
   payment_terms: "Payment terms",
   credit_limit_paise: "Credit limit",
   portal_slug: "Portal address",
+  portal_site: "Portal website",
   linked_odoo_partner_id: "Odoo customer",
   support_name: "Support contact name",
   support_email: "Support email",

@@ -1,6 +1,7 @@
 // Per-dealer portal address (<slug>.dealers.deliteauto.com): branded public landing data, slug rules,
 // uniqueness, and "a dealer's own address only serves that dealer". Same engine + fakes as the other suites.
 
+import { PORTAL_PAGES } from "./portalAddress.ts";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createDealerEngine, type AdminActor, type DealerSession } from "./engine.ts";
 import { DealerError } from "./errors.ts";
@@ -91,6 +92,20 @@ describe("dealer portal address", () => {
     const a = await dealer("Apex", "a@apex.test", "apex");
     await admin("dealers.invite", { id: a.id });
     expect(auth.invites.at(-1)).toMatchObject({ portalSlug: "apex" });
+  });
+
+  it("keeps the chosen website, passes it to the links, and refuses an unknown one", async () => {
+    const a = await dealer("Apex", "a@apex.test", "apex");
+    expect((await admin("dealers.update", { id: a.id, portalSite: "4nmats" })).dealer).toMatchObject({ portal_slug: "apex", portal_site: "4nmats" });
+    await admin("dealers.invite", { id: a.id });
+    expect(auth.invites.at(-1)).toMatchObject({ portalSlug: "apex", portalSite: "4nmats" });
+    await expectCode(admin("dealers.update", { id: a.id, portalSite: "evil.example" }), "VALIDATION");
+    expect(await admin("dealers.portalSites")).toEqual({ connected: [] });
+  });
+
+  it("refuses a name that would hide one of the portal's own pages", async () => {
+    const a = await dealer("Apex", "a@apex.test");
+    for (const page of PORTAL_PAGES) await expectCode(admin("dealers.update", { id: a.id, portalSlug: page }), "VALIDATION");
   });
 });
 

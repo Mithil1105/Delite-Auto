@@ -292,7 +292,7 @@ export default function Promotions() {
               <ImagePositionControl imageUrl={form.mobileImageStoragePath ? mediaPublicUrl(form.mobileImageStoragePath) : undefined} value={form.mobileImagePosition ?? undefined} onChange={(pos) => update({ mobileImagePosition: pos })} />
             </div>
           </div>
-          <button type="button" onClick={onSave} disabled={saving || !form.internalName || !form.heading} className="btn-dark disabled:opacity-50">
+          <button type="button" onClick={onSave} disabled={saving || !dirty || !form.internalName || !form.heading} className="btn-dark disabled:opacity-50">
             {saving ? "Saving…" : "Save"}
           </button>
           </div>

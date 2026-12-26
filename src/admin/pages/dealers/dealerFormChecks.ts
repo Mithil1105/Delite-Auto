@@ -1,4 +1,5 @@
 import { EMAIL_RE, optGstin, optPhone } from "../../../../supabase/functions/_shared/dealer/payload";
+import { isReservedSlug, PORTAL_SLUG_RE } from "../../../../supabase/functions/_shared/dealer/portalAddress";
 import type { DealerFormValues } from "./DealerForm";
 
 /** Input id -> what is wrong with it. Keys are added in the order the fields appear on screen. */
@@ -29,7 +30,8 @@ export function checkDealerForm(v: DealerFormValues): FieldProblems {
   fromServerRule("df-gstin", () => optGstin({ gstin: v.gstin.trim() }, "gstin"));
   pin("billing-address-p", v.billingAddress.pincode);
   pin("shipping-address-p", v.shippingAddress.pincode);
-  if (v.portalSlug && !/^[a-z0-9](?:[a-z0-9-]{1,28}[a-z0-9])$/.test(v.portalSlug)) out["df-slug"] = "Use 3–30 letters, numbers or hyphens, not starting or ending with a hyphen";
+  if (v.portalSlug && !PORTAL_SLUG_RE.test(v.portalSlug)) out["df-slug"] = "Use 3–30 letters, numbers or hyphens, not starting or ending with a hyphen";
+  else if (isReservedSlug(v.portalSlug)) out["df-slug"] = "This name is used by the portal itself. Choose another";
   if (v.shippingPolicy === "flat" && !(Number(v.flatShippingRupees) > 0 && Number(v.flatShippingRupees) <= 100_000)) out["df-flat"] = "Enter an amount from 1 to 1,00,000";
   if (v.creditLimitRupees.trim() && !(Number(v.creditLimitRupees) > 0 && Number(v.creditLimitRupees) <= 1_000_000_000)) out["df-credit"] = "Enter an amount above 0, or leave it empty";
   email("df-semail", v.supportEmail);

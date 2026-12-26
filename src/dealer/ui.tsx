@@ -9,7 +9,8 @@ export const money = formatPaise;
 export const inputClass = "w-full h-10 px-3 border border-line bg-white text-[14px] rounded-md focus:outline-none focus:border-ink focus-visible:ring-2 focus-visible:ring-[var(--dealer-accent)]/30 transition-colors";
 export const labelClass = "block text-[12px] font-medium uppercase tracking-wide mb-1.5 text-steel-500";
 const btnBase = "inline-flex items-center justify-center gap-2 h-10 px-5 rounded-md text-[13.5px] font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--dealer-accent)]/40";
-export const btnPrimary = `${btnBase} text-white bg-[var(--dealer-accent)] hover:brightness-95 active:brightness-90`;
+/** Grey while it can't be pressed (nothing to save yet), the accent colour once it can. */
+export const btnPrimary = `${btnBase} text-white bg-[var(--dealer-accent)] hover:brightness-95 active:brightness-90 disabled:!bg-steel-100 disabled:text-steel-500 disabled:opacity-100 disabled:hover:brightness-100`;
 export const btnOutline = `${btnBase} border border-line bg-white text-ink hover:bg-steel-50`;
 export const btnDanger = `${btnBase} border border-sale/40 text-sale bg-white hover:bg-sale/5`;
 

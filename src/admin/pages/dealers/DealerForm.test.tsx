@@ -91,3 +91,43 @@ describe("each box takes only what its title says", () => {
     }
   });
 });
+
+describe("dealer portal address", () => {
+  it("shows both addresses with the dealer's name and saves the chosen website", async () => {
+    const f = render();
+    f.type("df-slug", "Gautam-Bhai");
+    const choices = [...document.querySelectorAll<HTMLButtonElement>("[role=radio]")];
+    expect(choices.map((b) => b.textContent)).toEqual([expect.stringContaining("deliteauto.com/dealer/gautam-bhai"), expect.stringContaining("4nmats.com/dealer/gautam-bhai")]);
+    expect(choices.map((b) => b.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+    act(() => choices[1].click());
+    await f.submit();
+    expect(f.saved[0]).toMatchObject({ portalSlug: "gautam-bhai", portalSite: "4nmats" });
+  });
+
+  it("points at a name the portal uses itself", async () => {
+    const f = render();
+    f.type("df-slug", "orders");
+    await f.submit();
+    expect(f.saved).toHaveLength(0);
+    expect(f.input("df-slug").getAttribute("aria-invalid")).toBe("true");
+  });
+});
+
+describe("the Save button", () => {
+  const save = () => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Save")!;
+
+  it("is off until something really changes, and off again when put back or saved", async () => {
+    const f = render();
+    expect(save().disabled).toBe(true);
+    f.click("Edit"); // only opens the support boxes
+    expect(save().disabled).toBe(true);
+    f.type("df-contact", "Ravi");
+    expect(save().disabled).toBe(false);
+    f.type("df-contact", "");
+    expect(save().disabled).toBe(true);
+    f.type("df-contact", "Ravi");
+    await f.submit();
+    expect(f.saved).toHaveLength(1);
+    expect(save().disabled).toBe(true);
+  });
+});

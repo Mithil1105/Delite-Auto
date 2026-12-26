@@ -223,6 +223,8 @@
 .admin-glass > div > header { background: rgba(255,255,255,.64); border-color: rgba(255,255,255,.7); backdrop-filter: blur(20px); }
 .admin-glass .btn-dark { border-radius: 12px; }
 .admin-glass .btn-outline { border-radius: 12px; }
+/* Save and Publish are plainly grey, and do not react to the mouse, until there is something to press them for. */
+.admin-shell .btn-dark:disabled, .admin-shell .btn-outline:disabled { background: #dbe3e7; border-color: #dbe3e7; color: #56707c; opacity: 1; cursor: not-allowed; }
 .admin-legacy .card-surface { box-shadow: 0 3px 16px rgba(19,27,51,.04); }
 .admin-sidebar-nav { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.28) transparent; }
 .admin-sidebar-nav::-webkit-scrollbar { width: 6px; }

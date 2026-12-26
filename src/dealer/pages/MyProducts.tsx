@@ -1,5 +1,5 @@
 import { useCallback, useState, type ChangeEvent, type FormEvent } from "react";
-import { Eye, ImagePlus, Pencil, Plus, RotateCw, Trash2, X } from "lucide-react";
+import { ArrowLeft, Eye, ImagePlus, Pencil, Plus, RotateCw, Trash2, X } from "lucide-react";
 import { rupeesToPaise } from "../../../supabase/functions/_shared/dealer/pricing";
 import { GST_RATES } from "../../../supabase/functions/_shared/dealer/types";
 import { SelectMenu } from "../../components/ui/SelectMenu";
@@ -8,6 +8,7 @@ import { ListingPreview } from "../components/ListingPreview";
 import { RemoveProduct } from "../components/RemoveProduct";
 import { dealerApi } from "../lib/dealerApi";
 import { goneFromOdoo, MAX_PHOTOS, PRODUCT_STATUS, type ProductRequest, type ProductVehicle } from "../lib/productRequests";
+import { liveProductUrl, onDealerDomain } from "../lib/portalHost";
 import { useProductSelectOptions } from "../lib/productSelectOptions";
 import { ApiError, isDealerPreview } from "../lib/transport";
 import { usePhotoUploads, type PhotoItem } from "../lib/usePhotoUploads";
@@ -53,6 +54,7 @@ export function MyProducts() {
 
   return (
     <div className="max-w-5xl space-y-5">
+      {form && <button type="button" onClick={() => setForm(null)} className={btnOutline}><ArrowLeft className="h-4 w-4" aria-hidden /> Back to My Products</button>}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold">My Products</h1>
@@ -79,7 +81,7 @@ export function MyProducts() {
       {loading && !data && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && data.requests.length === 0 && !form && <EmptyState title="No products yet">Add a product and Delite will review it.</EmptyState>}
-      {data && data.requests.length > 0 && (
+      {data && data.requests.length > 0 && !form && (
         <ul className="space-y-3">
           {data.requests.map((r) => (
             <li key={r.id} className="card-surface rounded-lg p-4 flex gap-4">
@@ -92,7 +94,10 @@ export function MyProducts() {
                 <p className="text-[12.5px] text-steel-500">{r.number} · Your price {money(r.dealerPricePaise)} · Quantity {r.quantity} · {formatDateTime(r.createdAt)}</p>
                 {r.note && <p className="border-l-[3px] border-sale bg-steel-50 rounded-r px-3 py-2 whitespace-pre-line"><strong>Delite:</strong> {r.note}</p>}
                 <div className="flex flex-wrap gap-2 pt-1">
-                  <button type="button" onClick={() => setShown(r)} className={btnOutline}><Eye className="h-4 w-4" aria-hidden /> Preview</button>
+                  {r.liveSlug
+                    // The admin's copy of the portal and a dealer domain keep their own tab open.
+                    ? <a href={liveProductUrl(r.liveSlug)} {...(preview || onDealerDomain() ? { target: "_blank", rel: "noreferrer" } : {})} className={btnOutline}><Eye className="h-4 w-4" aria-hidden /> Preview on Delite</a>
+                    : <button type="button" onClick={() => setShown(r)} className={btnOutline}><Eye className="h-4 w-4" aria-hidden /> Preview</button>}
                   {(r.status === "pending" || r.status === "changes_needed") && !preview && <button type="button" onClick={() => open(r)} className={btnOutline}><Pencil className="h-4 w-4" aria-hidden /> {r.status === "pending" ? "Edit" : "Edit and send again"}</button>}
                   {!preview && (["pending", "changes_needed", "rejected"].includes(r.status) || (r.status === "approved" && !r.removalReason && !goneFromOdoo(r))) && (
                     <button type="button" onClick={() => { setSent(null); setProblem(null); setRemoving(r); }} className={btnDanger}><Trash2 className="h-4 w-4" aria-hidden /> {r.status === "approved" ? "Ask to remove" : "Delete"}</button>

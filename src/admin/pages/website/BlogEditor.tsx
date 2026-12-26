@@ -214,8 +214,8 @@ export default function BlogEditor() {
           {!isNew && (
             <a href={`/blog/${form.slug}`} target="_blank" rel="noreferrer" className="btn-outline text-sm">Preview</a>
           )}
-          <button type="button" disabled={busy} onClick={() => save("draft")} className="btn-outline text-sm disabled:opacity-50">{isPublished ? "Move back to draft" : "Save draft"}</button>
-          <button type="button" disabled={busy} onClick={() => save("published")} className="btn-dark text-sm disabled:opacity-50">{isPublished ? "Update published post" : "Publish"}</button>
+          <button type="button" disabled={busy || (!isPublished && !dirty)} onClick={() => save("draft")} className="btn-outline text-sm disabled:opacity-50">{isPublished ? "Move back to draft" : "Save draft"}</button>
+          <button type="button" disabled={busy || (isPublished && !dirty)} onClick={() => save("published")} className="btn-dark text-sm disabled:opacity-50">{isPublished ? "Update published post" : "Publish"}</button>
         </div>
       </div>
 

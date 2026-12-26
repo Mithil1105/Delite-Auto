@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ChevronRight, Heart, Minus, Plus, Share2, Star, TriangleAlert } from "lucide-react";
 import { PaymentMethods } from "../components/product/PaymentMethods";
+import { useYourProduct, YourProductBanner } from "../components/product/YourProduct";
 import { ProductTrustStrip } from "../components/product/TrustStrip";
 import { categoryBySlug } from "../data/categories";
 import { catalogService } from "../services/catalog/catalogService";
@@ -66,6 +67,7 @@ function useProductDetail(slug: string) {
 export default function ProductDetail() {
   const { slug = "" } = useParams();
   const { product, state, retry } = useProductDetail(slug);
+  const yours = useYourProduct(slug);
   const [qty, setQty] = useState(1);
   const [openTabs, setOpenTabs] = useState<Set<Tab>>(() => new Set<Tab>(["description"]));
   const toggleTab = (id: Tab) =>
@@ -228,7 +230,8 @@ export default function ProductDetail() {
           <span className="text-ink">{product.name}</span>
         </nav>
 
-        <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 mb-12">
+        {yours && <YourProductBanner />}
+        <div className={clsx("grid lg:grid-cols-2 gap-8 lg:gap-12 mb-12", yours && "rounded-2xl outline outline-[3px] outline-offset-8 outline-emerald-500 sm:outline-offset-[14px]")}>
           {/* Gallery — thumbnail rail + scrolling image viewer + click-to-zoom (ported from the Hasto
               storefront); sticky on desktop so it stays beside the info column while you read. */}
           <div data-pdp-gallery className="min-w-0 lg:sticky lg:top-[calc(var(--header-height,110px)+16px)] lg:self-start">

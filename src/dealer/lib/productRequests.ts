@@ -34,6 +34,8 @@ export interface ProductRequest {
   removalReason: string | null;
   /** What Odoo says right now; null when it did not answer. */
   odooState: "live" | "hidden" | "archived" | "deleted" | null;
+  /** Its page on the website while it is live there. Only the dealer's list has it. */
+  liveSlug?: string | null;
   createdAt: string;
   updatedAt: string;
 }

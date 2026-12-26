@@ -1,3 +1,4 @@
+import { formChanged } from "../../../lib/formChanged";
 import { useEffect, useRef, useState } from "react";
 import { Pager } from "../../../components/ui/Pager";
 import { Link, useNavigate } from "react-router-dom";
@@ -228,6 +229,8 @@ function ManagersModal({ dealers, onClose }: { dealers: DealerListRow[]; onClose
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const choices = all.data?.rows ?? dealers;
+  const current = data?.managers.find((m) => m.userId === edit?.userId);
+  const changed = !!edit && formChanged([edit.allDealers, edit.allDealers ? null : edit.ids, edit.pricing], [current?.dealerIds === null, current?.dealerIds === null ? null : new Set(current?.dealerIds ?? []), current?.canManagePricing]);
 
   const save = async () => {
     if (!edit) return;
@@ -276,7 +279,7 @@ function ManagersModal({ dealers, onClose }: { dealers: DealerListRow[]; onClose
           )}
           <label className="flex items-start gap-2 text-[13px]"><input type="checkbox" className="mt-1" checked={edit.pricing} onChange={(e) => setEdit({ ...edit, pricing: e.target.checked })} /> <span>Allow changing dealer prices and product assignments<br /><span className="text-steel-500 text-[12px]">Off by default — pricing is a separate permission.</span></span></label>
           {msg && <p role="alert" className="text-[13px] text-sale">{msg}</p>}
-          <div className="flex justify-end gap-2"><button type="button" className={btnOutline} onClick={() => setEdit(null)}>Cancel</button><button type="button" className={btnPrimary} disabled={busy || (!edit.allDealers && edit.ids.size === 0)} onClick={save}>{busy && <Spinner />} Save access</button></div>
+          <div className="flex justify-end gap-2"><button type="button" className={btnOutline} onClick={() => setEdit(null)}>Cancel</button><button type="button" className={btnPrimary} disabled={busy || !changed || (!edit.allDealers && edit.ids.size === 0)} onClick={save}>{busy && <Spinner />} Save access</button></div>
         </div>
       )}
     </Modal>

@@ -58,7 +58,8 @@ describe("dealer product requests", () => {
     expect(odoo.created[0]).toMatchObject({ name: "Creta floor mats", sellingPricePaise: 149900, vehicle: "car", categoryIds: [25, 59], publish: true, photos: [JPEG] });
     expect(odoo.created[0].description).toContain("Fits: Creta 2024");
     const mine = (await dealer(apex, "products.list")).requests[0];
-    expect(mine).toMatchObject({ status: "approved", published: true });
+    expect(request.liveSlug).toBeNull();
+    expect(mine).toMatchObject({ status: "approved", published: true, liveSlug: "creta-floor-mats--901" });
     expect(mine).not.toHaveProperty("lastError");
     expect(notifier.products.map((x) => x.event)).toEqual(["submitted", "approved"]);
     // A second click never makes a second product, and an approved one can't be edited by the dealer.
@@ -266,6 +267,7 @@ describe("dealer product requests", () => {
     const emails = notifier.products.length;
     expect((await admin("products.setVisible", { id: request.id, visible: false })).request).toMatchObject({ published: false, odooState: "hidden", status: "approved" });
     expect(odoo.states.get(901)).toEqual({ active: true, published: false });
+    expect((await dealer(apex, "products.list")).requests[0].liveSlug).toBeNull(); // no page to open while hidden
     await admin("products.setVisible", { id: request.id, visible: true });
     expect(odoo.states.get(901)).toEqual({ active: true, published: true });
     expect(notifier.products).toHaveLength(emails);

@@ -1,3 +1,4 @@
+import { formChanged } from "../../lib/formChanged";
 import { useEffect, useState, type FormEvent } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../../lib/supabaseClient";
@@ -57,7 +58,7 @@ export default function AccountProfile() {
             <input id="account-email" type="email" disabled className={`${inputClass} bg-steel-50 text-steel-500`} value={user?.email ?? ""} />
           </div>
           <div className="sm:col-span-2 flex items-center gap-3">
-            <button type="submit" disabled={saving} className="btn-outline disabled:opacity-50">
+            <button type="submit" disabled={saving || !formChanged([fullName, phone], [profile?.full_name, profile?.phone])} className="btn-outline disabled:pointer-events-none disabled:opacity-50">
               {saving ? t("account.saving") : t("account.save")}
             </button>
             {saved && <span className="text-[12.5px] text-steel-500">{t("account.saved")}</span>}

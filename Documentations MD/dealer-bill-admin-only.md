@@ -8,7 +8,7 @@
 | File           | `Documentations MD/dealer-bill-admin-only.md` |
 | Branch         | `jay/features/dealer-admin-latest-updates` |
 | Owner          | Jay                                      |
-| Status         | Done; pushed, not merged to main     |
+| Status         | Done; merged to main 2026-12-26 |
 | Created        | 2026-12-23                               |
 | Last updated   | 2026-12-23                               |
 
