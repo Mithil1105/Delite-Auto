@@ -1,14 +1,16 @@
-import { createContext, Suspense, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { createContext, Suspense, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { Bell, ChevronDown, LogOut, Menu, Search, ShoppingCart, X } from "lucide-react";
+import { Bell, ChevronDown, LogOut, Menu, ShoppingCart, X } from "lucide-react";
 import { useDealerAuth } from "./DealerAuth";
+import { SearchSuggest } from "../components/ui/SearchSuggest";
+import { productPath } from "./lib/slug";
 import { dealerApi, MILESTONE_LABELS, type Me } from "./lib/dealerApi";
 import { NotificationBell } from "./NotificationBell";
 import { brandingImageUrl } from "./lib/media";
 import { DEALER_NAV } from "./lib/nav";
 import { ApiError, dataChanged, isDealerPreview } from "./lib/transport";
 import { useDealerOrderRealtime, useDealerPortalRealtime } from "./lib/realtime";
-import { ORDER_STATUS, btnOutline, btnPrimary, ErrorState, PageLoading, Spinner } from "./ui";
+import { ORDER_STATUS, btnOutline, btnPrimary, ErrorState, money, PageLoading, Spinner } from "./ui";
 import { SplashLoader } from "../components/ui/Loader";
 import { DealerToastProvider, useDealerToast, type OrderAlert } from "./components/DealerToastProvider";
 import { CartButton } from "../components/cart/CartButton";
@@ -47,6 +49,33 @@ export function OrderUpdateToast({ dealerId }: { dealerId: string }) {
   if (!reconnecting) return null;
   return <p role="status" className="fixed bottom-3 left-3 z-50 rounded-full border border-amber-300 bg-amber-50 px-3 py-1.5 text-[12px] print:hidden">Live updates paused — reconnecting…</p>;
 }
+
+async function suggestProducts(q: string) {
+  const res = await dealerApi.catalog({ q, page: 1, pageSize: 6 });
+  return {
+    total: res.total,
+    items: res.items.map((p) => {
+      const basis = p.variants.find((v) => v.pricePaise !== null)?.taxBasis ?? null;
+      return {
+        id: p.templateId,
+        to: productPath(p),
+        name: p.name,
+        imageUrl: p.imageUrl,
+        detail: p.sku ? `SKU ${p.sku}` : p.categories[0] ?? null,
+        price: p.fromPricePaise === null ? null : `${p.variants.length > 1 ? "From " : ""}${money(p.fromPricePaise)}`,
+        priceNote: p.fromPricePaise === null ? null : basis === "inclusive" ? "incl. tax" : "excl. tax",
+      };
+    }),
+  };
+}
+
+const SEARCH_LABELS = {
+  input: "Search products or SKU",
+  loading: "Searching",
+  none: (q: string) => `No products found for "${q}"`,
+  failed: "Search isn't working right now. Please try again.",
+  seeAll: (n: number) => `See all ${n} products`,
+};
 
 interface MeContextValue {
   me: Me;
@@ -208,12 +237,21 @@ export function DealerShell() {
   const myName = me.user.name || me.dealer.displayName;
   const initials = myName.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("");
 
-  const submitSearch = (e: FormEvent) => {
-    e.preventDefault();
+  const submitSearch = () => {
     const next = new URLSearchParams(onCatalog ? urlParams : undefined);
     if (search.trim()) next.set("q", search.trim()); else next.delete("q");
     next.delete("page");
     navigate(`/catalog?${next.toString()}`);
+  };
+
+  const searchProps = {
+    value: search,
+    onChange: setSearch,
+    onSubmit: submitSearch,
+    load: suggestProducts,
+    labels: SEARCH_LABELS,
+    placeholder: "Search products or SKU",
+    inputClassName: "w-full h-10 pl-9 pr-3 border border-line rounded-md text-[14px] bg-paper focus:bg-white focus:outline-none focus:border-ink",
   };
 
   const sidebar = (
@@ -252,11 +290,7 @@ export function DealerShell() {
               {logo ? <img src={logo} alt="" className="h-9 w-auto max-w-[120px] object-contain" /> : <span className="h-9 w-9 shrink-0 grid place-items-center rounded-md text-white font-display text-lg" style={{ background: accent }} aria-hidden>{me.dealer.displayName.charAt(0)}</span>}
               <span className="font-semibold truncate">{me.dealer.displayName}</span>
             </Link>
-            <form onSubmit={submitSearch} role="search" className="hidden md:flex w-52 lg:w-60 shrink-0 ml-4 relative">
-              <label htmlFor="shell-search" className="sr-only">Search products or SKU</label>
-              <Search className="w-4 h-4 absolute left-3 top-3 text-steel-500" aria-hidden />
-              <input id="shell-search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search products or SKU" className="w-full h-10 pl-9 pr-3 border border-line rounded-md text-[14px] bg-paper focus:bg-white focus:outline-none focus:border-ink" />
-            </form>
+            <SearchSuggest {...searchProps} className="hidden md:block w-52 lg:w-72 shrink-0 ml-4" panelClassName="left-0 w-[420px]" />
             <div className="ml-auto flex items-center gap-1">
               {deliteMark === "header" && <img data-testid="delite-header-branding" src="/images/brand/delite-logo.png" alt="Delite Auto" className="mr-2 h-7 w-auto" />}
               {preview ? (
@@ -292,6 +326,7 @@ export function DealerShell() {
               </div>
             </div>
           </div>
+          <SearchSuggest {...searchProps} className="md:hidden mx-4 mb-3" />
         </header>
 
         {drawer && (

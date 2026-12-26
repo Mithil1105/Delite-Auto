@@ -88,6 +88,7 @@ Template for new docs: [template.md](template.md)
 | [delite-writing-loader.md](delite-writing-loader.md) | Written Delite logo as the single loading animation | jay/feature/loader-animation | Done; merged to main | 2026-12-22 |
 | [dealer-request-speed.md](dealer-request-speed.md) | Database-only dealer requests run next to the database; admin price grid shows before Odoo answers | main | Server live; website not published | 2026-12-08 |
 | [server-side-search.md](server-side-search.md) | Case-insensitive, any-word-order search done by the server | main | Server live; website not published | 2026-12-08 |
+| [search-suggestions.md](search-suggestions.md) | Matching products listed under the search bar while typing, on the website and dealer portal | jay/features/search-suggestions-and-dealer-payment-lock | Not in main yet | 2026-12-26 |
 | [dealer-whatsapp-cta-setup.md](dealer-whatsapp-cta-setup.md) | Dealer invite/reset links shared as a WhatsApp draft | `jay/features/dealer-portal-and-security-order-tracking` | Server deployed; link needs the website published | 2026-12-08 |
 | [dealer-password-links.md](dealer-password-links.md) | No temporary passwords; users set their own through email or WhatsApp links | main | Server live; website not published | 2026-12-09 |
 | [admin-pagination.md](admin-pagination.md) | Previous / Next and go-to-page above and below every admin and dealer list | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Front end only; not committed | 2026-12-09 |
@@ -359,3 +360,4 @@ Template for new docs: [template.md](template.md)
 | 2026-12-23 | Claude | dealer-unarchive.md merged to main; server function not yet deployed. |
 | 2026-12-23 | Claude | dealer-unarchive.md: admin-dealers function deployed; nothing left to apply for this feature. |
 | 2026-12-23 | Claude | dealer-unarchive.md: one back arrow on a dealer's pages; server lock tests (local only). |
+| 2026-12-26 | Claude | Added search-suggestions.md: product dropdown under the search bar. |

@@ -6,6 +6,10 @@ import { track } from "../lib/analytics/client";
 import clsx from "clsx";
 import { LanguageSwitcher } from "./LanguageSwitcher";
 import { AnnouncementBar } from "./AnnouncementBar";
+import { SearchSuggest, type Suggestion } from "./ui/SearchSuggest";
+import { catalogService } from "../services/catalog/catalogService";
+import { productImages } from "../lib/productImages";
+import { formatINR } from "../lib/format";
 import { CartButton } from "./cart/CartButton";
 import { MobileNavDrawer } from "./MobileNavDrawer";
 import { useCart } from "../context/CartContext";
@@ -14,6 +18,21 @@ import { useLang } from "../i18n/LanguageContext";
 import { useSiteChromeCms } from "../hooks/useSiteChromeCms";
 import type { AnnouncementContentOverride } from "./AnnouncementBar";
 import { HERO_WIDTH_CAP_CSS } from "../lib/layout/heroWidthCap";
+
+async function suggestProducts(q: string) {
+  const res = await catalogService.getProductsPage({ page: 1, pageSize: 6, q });
+  return {
+    total: res.total,
+    items: res.items.map((p) => ({
+      id: p.odooId ?? p.id,
+      to: `/product/${p.slug}`,
+      name: p.name,
+      imageUrl: p.primaryImage ?? productImages[p.id] ?? null,
+      detail: p.brand?.name ?? p.categories?.[0]?.name ?? null,
+      price: formatINR(p.price),
+    })),
+  };
+}
 
 /** Stable analytics surface code for a header link — derived from the destination so it keeps
  * working when the links are edited in Delite Admin (Navigation). */
@@ -138,13 +157,30 @@ export function Header({
       : defaultNavItems
   ).filter((i) => dealsEnabled || i.to !== "/deals");
 
-  const submitSearch = (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitSearch = () => {
     // The search itself (query text, result count, clicks) is recorded by the Shop page once
     // results load; here we only note that the header search was used.
     track("navigation_click", { surface: "nav_search" });
     navigate(query.trim() ? `/shop?q=${encodeURIComponent(query.trim())}` : "/shop");
     setOpen(false);
+    setMobileSearchOpen(false);
+  };
+  const searchProps = {
+    value: query,
+    onChange: setQuery,
+    onSubmit: submitSearch,
+    load: suggestProducts,
+    onPick: (item: Suggestion, q: string) => {
+      if (typeof item.id === "number") track("search_result_click", { search_query: q.slice(0, 120), odoo_template_id: item.id });
+      setMobileSearchOpen(false);
+    },
+    labels: {
+      input: t("header.searchPlaceholder"),
+      loading: t("header.searchLoading"),
+      none: (q: string) => t("header.searchNone", { query: q }),
+      failed: t("header.searchFailed"),
+      seeAll: (count: number) => t("header.searchSeeAll", { count }),
+    },
   };
 
   return (
@@ -198,16 +234,13 @@ export function Header({
           </nav>
 
           <div className="flex items-center gap-1 ml-auto">
-            <form onSubmit={submitSearch} className="hidden lg:flex items-center w-36 xl:w-72 relative mr-1">
-              <Search className="w-4 h-4 absolute left-3 text-steel-500" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                type="search"
-                placeholder={t("header.searchPlaceholder")}
-                className="w-full h-10 pl-9 pr-3 rounded-full border border-line bg-steel-50 text-[13px] focus:outline-none focus:border-brand-600"
-              />
-            </form>
+            <SearchSuggest
+              {...searchProps}
+              placeholder={t("header.searchPlaceholder")}
+              className="hidden lg:block w-36 xl:w-72 mr-1"
+              inputClassName="w-full h-10 pl-9 pr-3 rounded-full border border-line bg-steel-50 text-[13px] focus:outline-none focus:border-brand-600"
+              panelClassName="right-0 w-[400px]"
+            />
             <button
               type="button"
               onClick={() => setMobileSearchOpen((v) => !v)}
@@ -261,17 +294,12 @@ export function Header({
 
       {mobileSearchOpen && (
         <div className="lg:hidden bg-white border-b border-line px-4 py-3">
-          <form onSubmit={submitSearch} className="relative">
-            <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-steel-500" />
-            <input
-              autoFocus
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              type="search"
-              placeholder={t("header.searchPlaceholderShort")}
-              className="w-full h-11 pl-9 pr-3 rounded-full border border-line bg-steel-50 text-[14px] focus:outline-none focus:border-brand-600"
-            />
-          </form>
+          <SearchSuggest
+            {...searchProps}
+            autoFocus
+            placeholder={t("header.searchPlaceholderShort")}
+            inputClassName="w-full h-11 pl-9 pr-3 rounded-full border border-line bg-steel-50 text-[14px] focus:outline-none focus:border-brand-600"
+          />
         </div>
       )}
 
