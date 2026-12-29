@@ -1,27 +1,13 @@
-// The search bar's product list: every product on the website with only what the search bar needs.
-// The browser loads it once and searches in it, so typing never waits for Odoo.
-// See Documentations MD/search-speed.md.
+// Every product on the website, with only what the search bar and a shop card need.
+// The browser loads it once, then searches and filters in it, so neither waits for Odoo.
+// See Documentations MD/search-speed.md and filter-speed.md.
 
 import { buildStableSlug, CATALOG_ELIGIBILITY_DOMAIN, classifyCategoryId, getCategoryNameMap, sanitizeMediaVersion } from "./catalog.ts";
 import { odooSearchRead, type OdooConfig } from "./client.ts";
+import type { SearchIndex, SearchIndexItem } from "./searchIndexTypes.ts";
+import { fetchTemplateIdsWithVideo, searchTemplates } from "./fetch.ts";
 
-export interface SearchIndexItem {
-  id: number;
-  slug: string;
-  name: string;
-  /** Product and variant SKUs. */
-  skus: string[];
-  /** Brand, or else the first category. */
-  detail: string | null;
-  price: number;
-  /** Photo version for catalog-media (the product's write_date). */
-  v: string;
-}
-
-export interface SearchIndex {
-  at: number;
-  items: SearchIndexItem[];
-}
+export type { SearchIndex, SearchIndexItem };
 
 interface TemplateRow {
   id: number;
@@ -30,6 +16,8 @@ interface TemplateRow {
   list_price: number;
   public_categ_ids: number[];
   write_date: string;
+  product_variant_count: number;
+  compare_list_price?: number | false;
 }
 interface VariantRow {
   id: number;
@@ -37,7 +25,7 @@ interface VariantRow {
   product_tmpl_id: [number, string] | false;
 }
 
-export function toSearchIndexItems(templates: TemplateRow[], variants: VariantRow[], categoryNames: Map<number, string>): SearchIndexItem[] {
+export function toSearchIndexItems(templates: TemplateRow[], variants: VariantRow[], categoryNames: Map<number, string>, withVideo: Set<number>): SearchIndexItem[] {
   const skus = new Map<number, Set<string>>();
   for (const t of templates) skus.set(t.id, new Set(t.default_code ? [t.default_code] : []));
   for (const v of variants) if (v.product_tmpl_id && v.default_code) skus.get(v.product_tmpl_id[0])?.add(v.default_code);
@@ -52,6 +40,10 @@ export function toSearchIndexItems(templates: TemplateRow[], variants: VariantRo
       detail: shown === undefined ? null : categoryNames.get(shown)!,
       price: t.list_price,
       v: sanitizeMediaVersion(t.write_date ?? ""),
+      c: t.public_categ_ids ?? [],
+      ...(t.compare_list_price && t.compare_list_price > t.list_price ? { m: t.compare_list_price } : {}),
+      ...(t.product_variant_count > 1 ? { n: t.product_variant_count } : {}),
+      ...(withVideo.has(t.id) ? { y: 1 as const } : {}),
     };
   });
 }
@@ -60,9 +52,10 @@ export function toSearchIndexItems(templates: TemplateRow[], variants: VariantRo
 export async function buildSearchIndex(config: OdooConfig): Promise<SearchIndex> {
   const at = Date.now();
   const names = await getCategoryNameMap(config);
-  const templates = await odooSearchRead<TemplateRow>(config, "product.template", CATALOG_ELIGIBILITY_DOMAIN, ["id", "name", "default_code", "list_price", "public_categ_ids", "write_date"], { order: "id asc" });
+  const templates = await searchTemplates<TemplateRow>(config, CATALOG_ELIGIBILITY_DOMAIN, ["id", "name", "default_code", "list_price", "public_categ_ids", "product_variant_count", "write_date"], { order: "id asc" });
   const variants = await odooSearchRead<VariantRow>(config, "product.product", [["product_tmpl_id", "in", templates.map((t) => t.id)], ["default_code", "!=", false]], ["id", "default_code", "product_tmpl_id"]);
-  return { at, items: toSearchIndexItems(templates, variants, names) };
+  const withVideo = await fetchTemplateIdsWithVideo(config, templates.map((t) => t.id));
+  return { at, names: Object.fromEntries(names), items: toSearchIndexItems(templates, variants, names, withVideo) };
 }
 
 const MINUTE = 60_000;

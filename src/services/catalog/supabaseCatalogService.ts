@@ -1,3 +1,7 @@
+import { fastPhoto } from "../../lib/photo";
+import { classifyCategoryId, VEHICLE_TYPE_CATEGORY_IDS } from "../../../supabase/functions/_shared/odoo/categories";
+import type { SearchIndex, SearchIndexItem } from "../../../supabase/functions/_shared/odoo/searchIndexTypes";
+import { pageFromList } from "./listPage";
 import type { CatalogService, PagedProductQuery, PagedProductResult, ProductListQuery, SearchProduct } from "./types";
 import type { Category, Product, ProductDetail, ProductMedia, ProductVariant, ProductVideo, Vehicle } from "../../data/types";
 import { videosFirst } from "../../lib/media/videosFirst";
@@ -181,14 +185,14 @@ function mapProduct(dto: CatalogProductDto): Product {
     vehicleTypes: dto.vehicleTypes,
     brand: dto.brand,
     categories: dto.categories,
-    primaryImage: dto.primaryImage,
+    primaryImage: fastPhoto(dto.primaryImage, "image_512"),
     hasVideo: dto.hasVideo === true,
   };
 }
 
 function mapProductDetail(dto: CatalogProductDto): ProductDetail {
   const media: ProductMedia[] = dto.media.map((m): ProductMedia =>
-    m.video ? { id: m.id, type: "video", src: m.url, alt: m.alt, thumbnail: m.url, video: m.video } : { id: m.id, type: "image", src: m.url, alt: m.alt }
+    m.video ? { id: m.id, type: "video", src: fastPhoto(m.url), alt: m.alt, thumbnail: fastPhoto(m.url), video: m.video } : { id: m.id, type: "image", src: fastPhoto(m.url), alt: m.alt }
   );
   // Product pages show a product's video first (see lib/media/videosFirst.ts).
   const orderedMedia = videosFirst(media);
@@ -202,7 +206,7 @@ function mapProductDetail(dto: CatalogProductDto): ProductDetail {
 }
 
 function mapCategory(dto: CatalogCategoryDto): Category {
-  return { slug: slugify(dto.name), name: dto.name, vehicle: "unknown", odooId: dto.id, role: dto.role, productCount: dto.productCount, imageUrl: dto.imageUrl };
+  return { slug: slugify(dto.name), name: dto.name, vehicle: "unknown", odooId: dto.id, role: dto.role, productCount: dto.productCount, imageUrl: fastPhoto(dto.imageUrl) };
 }
 
 // Session-lifetime cache + in-flight dedup: categories change rarely, and every caller
@@ -228,6 +232,39 @@ function loadCategories(): Promise<Category[]> {
   return categoriesPromise;
 }
 
+// v: browsers may still hold the older list, which had no categories.
+const loadList = () => callFunction<SearchIndex>("catalog-search", { v: 2 });
+/** When the list takes longer than this, the shop asks the server for just its page instead. */
+const LIST_WAIT_MS = 1500;
+
+/** A list row as the Product that catalog-products gives for it. */
+function productFromList(row: SearchIndexItem, names: Record<string, string>): Product {
+  const categories = row.c.map((id) => ({ id, name: names[id] ?? `Category ${id}` }));
+  const vehicleTypes = (["car", "bike"] as const).filter((v) => row.c.includes(VEHICLE_TYPE_CATEGORY_IDS[v]));
+  return {
+    id: String(row.id),
+    slug: row.slug,
+    name: row.name,
+    brandSlug: "",
+    categorySlug: "",
+    vehicle: deriveVehicle(vehicleTypes),
+    price: row.price,
+    mrp: row.m,
+    icon: "Package",
+    description: "",
+    specs: [],
+    purchasable: true, // published, and stock is not tracked (STORE_INVENTORY_TRACKED)
+    odooId: row.id,
+    sku: row.skus[0],
+    variantCount: row.n ?? 1,
+    vehicleTypes,
+    brand: categories.find((c) => classifyCategoryId(c.id) === "brand") ?? null,
+    categories,
+    primaryImage: fastPhoto(`${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/catalog-media?model=product.template&id=${row.id}&field=image_512${row.v ? `&v=${row.v}` : ""}`),
+    hasVideo: row.y === 1,
+  };
+}
+
 // The list is asked for on every letter; it is only rebuilt when a new one arrived.
 let searchSource: unknown = null;
 let searchProducts: SearchProduct[] = [];
@@ -239,6 +276,17 @@ export const supabaseCatalogService: CatalogService = {
   },
 
   async getProductsPage(query: PagedProductQuery): Promise<PagedProductResult> {
+    // Filters, sorting and pages come from the list in the browser. Chosen ids and fitment still ask the server.
+    if (!query.ids?.length && query.fitmentValueId === undefined) {
+      const list = await Promise.race([
+        loadList().catch(() => null),
+        new Promise<null>((resolve) => setTimeout(() => resolve(null), LIST_WAIT_MS)),
+      ]);
+      if (list?.names) {
+        const { rows, ...page } = pageFromList(list.items, query);
+        return { ...page, items: rows.map((row) => productFromList(row, list.names)) };
+      }
+    }
     const data = await callFunction<CatalogListResponseDto>("catalog-products", {
       page: query.page,
       pageSize: query.pageSize,
@@ -267,11 +315,11 @@ export const supabaseCatalogService: CatalogService = {
   },
 
   async getSearchProducts(): Promise<SearchProduct[]> {
-    const { items } = await callFunction<{ items: (Omit<SearchProduct, "imageUrl"> & { v: string })[] }>("catalog-search");
+    const { items } = await loadList();
     if (items !== searchSource) {
       searchSource = items;
       const media = `${SUPABASE_URL.replace(/\/$/, "")}/functions/v1/catalog-media?model=product.template`;
-      searchProducts = items.map(({ v, ...p }) => ({ ...p, imageUrl: `${media}&id=${p.id}&field=image_128${v ? `&v=${v}` : ""}` }));
+      searchProducts = items.map(({ v, ...p }) => ({ ...p, imageUrl: fastPhoto(`${media}&id=${p.id}&field=image_128${v ? `&v=${v}` : ""}`) }));
     }
     return searchProducts;
   },

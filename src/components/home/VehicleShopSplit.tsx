@@ -58,7 +58,7 @@ export function VehicleShopSplit({ content }: { content?: Record<string, unknown
           >
             <div className="absolute inset-x-6 bottom-[33%] h-4 rounded-[50%] bg-black/35 blur-md" aria-hidden />
             <img
-              src={image("carImage", "/images/hero/car.png")}
+              src={image("carImage", "/images/hero/car.webp")}
               alt=""
               className="relative w-full h-auto max-h-[98px] sm:max-h-[148px] lg:max-h-[255px] object-contain object-bottom"
             />
@@ -83,7 +83,7 @@ export function VehicleShopSplit({ content }: { content?: Record<string, unknown
           >
             <div className="absolute inset-x-3 bottom-[33%] h-3 rounded-[50%] bg-black/25 blur-md" aria-hidden />
             <img
-              src={image("bikeImage", "/images/hero/bike.png")}
+              src={image("bikeImage", "/images/hero/bike.webp")}
               alt=""
               className="relative w-full h-auto max-h-[85px] sm:max-h-[130px] lg:max-h-[235px] object-contain object-bottom"
             />

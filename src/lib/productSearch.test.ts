@@ -24,6 +24,6 @@ describe("searchProducts", () => {
 });
 
 it("asks for the small photo", () => {
-  expect(smallPhoto("https://x/catalog-media?model=product.template&id=1&field=image_1024&v=2")).toBe("https://x/catalog-media?model=product.template&id=1&field=image_128&v=2");
+  expect(smallPhoto("https://x/functions/v1/catalog-media?model=product.template&id=1&field=image_1024&v=2")).toBe("https://x/storage/v1/object/public/product-media/product.template/1/image_128/2");
   expect(smallPhoto(null)).toBeNull();
 });

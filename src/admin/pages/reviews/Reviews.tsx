@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
+import { STALE_LIST, useLatest, useListLoad } from "../../hooks/useListLoad";
+import { useDebounced } from "../../../hooks/useDebounced";
 import { Pager } from "../../../components/ui/Pager";
+import { blockFor, usePaging } from "../../../components/ui/usePaging";
 import { Check, X, BadgeCheck, FlaskConical } from "lucide-react";
 import clsx from "clsx";
 import { supabase } from "../../../lib/supabaseClient";
@@ -48,6 +51,8 @@ interface Counts {
 }
 
 const PAGE_SIZE = 50;
+/** Rows asked for at once. */
+const BLOCK_SIZE = 200;
 const RATING_OPTIONS = ["5", "4.5", "4", "3.5", "3", "2.5", "2", "1.5", "1"];
 const fmt = (n: number) => n.toLocaleString("en-IN");
 const selectClass = "h-10 rounded-lg border border-line bg-white px-3 text-[13px] focus:border-ink focus:outline-none";
@@ -91,7 +96,9 @@ export default function AdminReviews() {
   const [counts, setCounts] = useState<Counts | null>(null);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
-  const [search, setSearch] = useState("");
+  const [typed, setSearch] = useState("");
+  const search = useDebounced(typed);
+  const { busy, begin } = useListLoad();
   const [rating, setRating] = useState("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -102,17 +109,19 @@ export default function AdminReviews() {
 
   const sort = sortChoice === "auto" ? (tab === "pending" ? "oldest" : "newest") : sortChoice;
 
+  const { block, rowsOnPage } = blockFor(page + 1, PAGE_SIZE, BLOCK_SIZE);
   const load = async (fresh = false) => {
     if (!supabase) return;
-    const cacheKey = `admin:reviews:${JSON.stringify([tab, source, rating, dateFrom, dateTo, search.trim(), sort, page])}`;
+    const cacheKey = `admin:reviews:${JSON.stringify([tab, source, rating, dateFrom, dateTo, search.trim(), sort, block])}`;
     const hit = fresh ? undefined : readPrivate<{ rows: ReviewRow[]; total: number; counts?: Counts }>(cacheKey);
     if (hit) {
       setRows(hit.rows);
       setTotal(hit.total);
       if (hit.counts) setCounts(hit.counts);
-    } else setRows(null);
+    }
+    const isLatest = begin(!!hit);
     setLoadError(false);
-    const { data, error } = await supabase.functions.invoke<{ rows: ReviewRow[]; total: number; counts?: Counts }>("admin-reviews-list", {
+    const { data, error } = await supabase.functions.invoke<{ rows: ReviewRow[]; total: number; counts?: Counts }>("admin-reviews-list?forceFunctionRegion=ap-northeast-1", { // next to the database, which it asks several times
       body: {
         status: tab,
         source,
@@ -122,10 +131,11 @@ export default function AdminReviews() {
         dateTo: dateTo ? new Date(`${dateTo}T23:59:59`).toISOString() : undefined,
         search: search.trim() || undefined,
         sort,
-        page,
-        pageSize: PAGE_SIZE,
+        page: block - 1, // the server counts from 0
+        pageSize: BLOCK_SIZE,
       },
     });
+    if (!isLatest()) return;
     if (error || !data) {
       setRows([]);
       setTotal(0);
@@ -138,10 +148,11 @@ export default function AdminReviews() {
     writePrivate(cacheKey, data);
   };
 
+  const latestLoad = useLatest(load);
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, source, page, search, rating, dateFrom, dateTo, sort]);
+  }, [tab, source, block, search, rating, dateFrom, dateTo, sort]);
 
   useEffect(() => setPage(0), [tab, source, search, rating, dateFrom, dateTo, sortChoice]);
 
@@ -159,7 +170,7 @@ export default function AdminReviews() {
     if (status === "approved" && !row.is_seed && row.user_id) supabase.functions.invoke("review-notify", { body: { reviewId: row.id } }).catch(() => {});
     showToast(status === "approved" ? "Review approved" : "Review rejected");
     setSelected(null);
-    await load(true);
+    await latestLoad.current(true);
   };
 
   const filtersActive = rating !== "all" || search.trim() !== "" || dateFrom !== "" || dateTo !== "" || sortChoice !== "auto";
@@ -172,6 +183,8 @@ export default function AdminReviews() {
   };
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  // The last review of the last page was approved or rejected: show the page before it.
+  usePaging({ page: page + 1, totalPages: total > 0 && !busy ? totalPages : null, setPage: (n) => setPage(n - 1) });
   const rangeFrom = total === 0 ? 0 : page * PAGE_SIZE + 1;
   const rangeTo = Math.min(total, (page + 1) * PAGE_SIZE);
   const tabCount = (v: StatusTab) => (counts ? counts[v] : undefined);
@@ -255,7 +268,7 @@ export default function AdminReviews() {
 
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search text, name or email" aria-label="Search reviews" className={`${selectClass} min-w-[230px] flex-1 sm:flex-none`} />
+        <input value={typed} onChange={(e) => setSearch(e.target.value)} placeholder="Search text, name or email" aria-label="Search reviews" className={`${selectClass} min-w-[230px] flex-1 sm:flex-none`} />
         <select value={rating} onChange={(e) => setRating(e.target.value)} aria-label="Rating" className={selectClass}>
           <option value="all">Any rating</option>
           {RATING_OPTIONS.map((n) => (
@@ -277,9 +290,9 @@ export default function AdminReviews() {
         )}
       </div>
 
-      {rows === null && <Loader label="Loading reviews…" />}
+      {(rows === null || (busy && rows.length === 0)) && <Loader label="Loading reviews…" />}
       {rows !== null && loadError && <p className="text-[13.5px] text-sale" role="alert">Couldn't load reviews. Check your connection and permissions, then try again.</p>}
-      {rows !== null && !loadError && rows.length === 0 && (
+      {rows !== null && !busy && !loadError && rows.length === 0 && (
         <div className="rounded-2xl border border-dashed border-line py-14 text-center text-[13.5px] text-steel-500">
           {tab === "pending" && source === "real" && !filtersActive ? "Nothing waiting for review. 🎉" : "No reviews match these filters."}
         </div>
@@ -287,8 +300,8 @@ export default function AdminReviews() {
 
       {rows !== null && rows.length > 0 && <Pager page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${fmt(rangeFrom)}–${fmt(rangeTo)} of ${fmt(total)}`} />}
       {rows !== null && rows.length > 0 && (
-        <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
-          {rows.map((r) => (
+        <div className={`divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white transition-opacity duration-150 ${busy ? STALE_LIST : ""}`} aria-busy={busy}>
+          {rowsOnPage(rows).map((r) => (
             <div key={r.id} onClick={() => setSelected(r)} className="flex cursor-pointer flex-col gap-3 px-4 py-4 transition-colors hover:bg-steel-50/60 sm:flex-row sm:items-start sm:justify-between">
               <div className="min-w-0">
                 <div className="mb-1 flex flex-wrap items-center gap-2">

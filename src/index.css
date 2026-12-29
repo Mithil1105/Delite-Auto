@@ -220,7 +220,8 @@
   backdrop-filter: blur(20px);
 }
 .admin-glass > aside { background: rgba(26,30,61,.89); backdrop-filter: blur(24px); }
-.admin-glass > div > header { background: rgba(255,255,255,.64); border-color: rgba(255,255,255,.7); backdrop-filter: blur(20px); }
+/* Solid: the page scrolls underneath it and must not show through. */
+.admin-glass > div > header { background: #fbfbfe; border-color: #e6e8f1; }
 .admin-glass .btn-dark { border-radius: 12px; }
 .admin-glass .btn-outline { border-radius: 12px; }
 /* Save and Publish are plainly grey, and do not react to the mouse, until there is something to press them for. */

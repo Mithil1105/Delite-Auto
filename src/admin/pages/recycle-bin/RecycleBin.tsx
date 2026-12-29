@@ -1,78 +1,164 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Pager } from "../../../components/ui/Pager";
+import { blockFor, pagesFor, usePaging } from "../../../components/ui/usePaging";
 import { ApiError } from "../../../dealer/lib/transport";
-import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDate, inputClass, labelClass, PageLoading, ProductThumb, Spinner, useApi } from "../../../dealer/ui";
+import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDate, inputClass, labelClass, PageLoading, ProductThumb, Spinner, staleList, useApi } from "../../../dealer/ui";
+import { formatINR } from "../../../lib/format";
 import { showFieldProblem } from "../../../lib/fieldProblem";
+import { BIN_BLOCK_SIZE, listBin, restoreFromBin, type BinKind } from "../../services/recycleBin";
 import { adminDealers } from "../dealers/adminDealerApi";
 import { ADMIN_ACCENT_STYLE } from "../dealers/dealerAdminUi";
 import { Fact, valueOf } from "../dealers/ProductHistory";
 
-/** What was deleted from the History of Product requests. Restore puts it back; after the saved number of days the server removes it. */
+/** One loader for the count and the list, so both use the same remembered answer. */
+const productBin = (block: number) => () => adminDealers.productBin({ page: block, pageSize: BIN_BLOCK_SIZE });
+
+type Section = "product" | BinKind;
+const SECTIONS: { id: Section; label: string; from: string; back: string; to: string }[] = [
+  { id: "product", label: "Products", from: "the History of Product requests", back: "History", to: "/admin/dealer-products?view=history" },
+  { id: "order", label: "Orders", from: "Orders", back: "Orders", to: "/admin/orders" },
+  { id: "payment", label: "Payments", from: "Payments", back: "Payments", to: "/admin/payments" },
+  { id: "dealer_order", label: "Dealer orders", from: "Dealer orders", back: "Dealer orders", to: "/admin/dealer-orders" },
+];
+
+/**
+ * What was deleted in the admin panel, one section per kind. Restore puts it back. After the saved number of days it
+ * leaves this page too; orders and payments themselves always stay in the database.
+ */
 export default function RecycleBin() {
-  const [page, setPage] = useState(1);
-  const { data, error, loading, reload } = useApi(() => adminDealers.productBin({ page }), [page]);
+  const [params, setParams] = useSearchParams();
+  const section = SECTIONS.find((s) => s.id === params.get("section")) ?? SECTIONS[0];
+  const products = useApi(productBin(1), []);
+  const others = useApi(() => listBin("order", 1), []);
+  const [version, setVersion] = useState(0);
   const [notice, setNotice] = useState<{ text: string; restored?: boolean } | null>(null);
-  const [restoring, setRestoring] = useState<string | null>(null);
-  const [problem, setProblem] = useState<string | null>(null);
-  const restore = async (id: string, name: string) => {
-    setRestoring(id);
-    setProblem(null);
-    setNotice(null);
-    try {
-      await adminDealers.restoreProductHistory(id);
-      if (data?.rows.length === 1 && page > 1) setPage(page - 1);
-      setNotice({ text: `${name} is back in History.`, restored: true });
-    } catch (err) {
-      setProblem(err instanceof ApiError ? err.message : "Couldn't restore this. Please try again");
-    } finally {
-      setRestoring(null);
-      reload();
-    }
+  const days = others.data?.days ?? products.data?.days;
+  const count = (id: Section) => (id === "product" ? products.data?.total : others.data && (others.data.counts[id] ?? 0));
+  const recount = () => {
+    products.reload();
+    others.reload();
   };
-  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const restored = (name: string) => {
+    setNotice({ text: `${name} is back in ${section.back}`, restored: true });
+    recount();
+  };
   return (
     <div className="p-6 lg:p-10 max-w-5xl" style={ADMIN_ACCENT_STYLE}>
       <h2 className="font-display uppercase text-[15px] mb-1">Recycle bin</h2>
-      <p className="text-[12.5px] text-steel-500 mb-5">What you delete from the History of Product requests stays here until its last day.</p>
+      <p className="text-[12.5px] text-steel-500 mb-5">What you delete stays here until its last day.</p>
+      {days !== undefined && <KeepDays key={days} days={days} onSaved={(saved) => { setNotice({ text: `Saved. Items are removed ${saved === 1 ? "1 day" : `${saved} days`} after you delete them` }); setVersion((v) => v + 1); recount(); }} />}
+      <div role="tablist" aria-label="Sections" className="mb-4 flex flex-wrap gap-2">
+        {SECTIONS.map((s) => (
+          <button key={s.id} type="button" role="tab" aria-selected={s.id === section.id} onClick={() => { setNotice(null); setParams({ section: s.id }, { replace: true }); }}
+            className={`inline-flex h-10 items-center gap-2 rounded-lg border px-4 text-[13.5px] font-medium transition-colors ${s.id === section.id ? "border-ink bg-ink text-white" : "border-line bg-white hover:bg-steel-50"}`}>
+            {s.label}
+            {!!count(s.id) && <span className={`grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold ${s.id === section.id ? "bg-white text-ink" : "bg-steel-100"}`}>{count(s.id)}</span>}
+          </button>
+        ))}
+      </div>
       {notice && (
         <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800">
           <span className="min-w-0 flex-1 basis-[220px]">{notice.text}</span>
-          {notice.restored && <Link to="/admin/dealer-products?view=history" className={btnOutline}>View history</Link>}
+          {notice.restored && <Link to={section.to} className={btnOutline}>Open {section.back}</Link>}
         </div>
       )}
-      {error && <ErrorState error={error} onRetry={reload} />}
-      {!data && !error && <PageLoading />}
-      {data && !error && <>
-      <KeepDays key={data.days} days={data.days} onSaved={(saved) => { setNotice({ text: `Saved. Items are removed ${saved === 1 ? "1 day" : `${saved} days`} after you delete them.` }); setPage(1); reload(); }} />
-      {problem && <p role="alert" className="mb-3 text-[13px] text-sale">{problem}</p>}
-      {data.rows.length === 0 ? <EmptyState title="The recycle bin is empty">What you delete from History comes here.</EmptyState> : (
-        <ul className="divide-y divide-line rounded-lg border border-line bg-white text-[13px]" aria-busy={loading}>
-          {data.rows.map((r) => {
-            const name = valueOf(r).name ?? "Product";
-            const left = Math.max(1, Math.ceil((Date.parse(r.goneAt) - Date.now()) / 86_400_000));
-            return (
-              <li key={r.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-4">
-                <div className="flex min-w-0 flex-1 basis-[280px] items-center gap-3">
-                  <ProductThumb url={r.product?.photos[0]?.url ?? null} name={name} className="w-14 h-14 shrink-0" />
-                  <div className="min-w-0 space-y-1">
-                    <p className="font-semibold text-[14px] break-words">{name}</p>
-                    <p className="text-[12px] text-steel-500">{r.product?.number ?? valueOf(r).number} · {r.dealerName}</p>
-                    <span className="inline-block rounded-full bg-sale/10 px-2 py-0.5 text-[11.5px] font-semibold text-sale">Deleted</span>
-                  </div>
-                </div>
-                <Fact label="Deleted on" value={formatDate(r.deletedAt)} sub={r.deletedBy ? `by ${r.deletedBy}` : undefined} />
-                <Fact label="Removed for good on" value={formatDate(r.goneAt)} sub={<span className="font-semibold text-amber-800">{left === 1 ? "1 day left" : `${left} days left`}</span>} />
-                <button type="button" className={btnOutline} disabled={restoring !== null} onClick={() => restore(r.entityId ?? "", name)}>{restoring === r.entityId ? <Spinner /> : <RotateCcw className="h-4 w-4" aria-hidden />} Restore</button>
-              </li>
-            );
-          })}
-        </ul>
-      )}
-      {data.total > data.pageSize && <Pager className="mt-4" page={page} totalPages={pages} onPage={setPage} summary={`Page ${page} of ${pages}`} />}
-      </>}
+      {section.id === "product" ? <ProductSection key={version} onRestored={restored} /> : <ItemSection key={`${section.id}${version}`} kind={section.id} from={section.from} onRestored={restored} />}
     </div>
+  );
+}
+
+function ProductSection({ onRestored }: { onRestored: (name: string) => void }) {
+  const [page, setPage] = useState(1);
+  const { block, rowsOnPage } = blockFor(page, undefined, BIN_BLOCK_SIZE);
+  const list = useApi(productBin(block), [block]);
+  const rows = list.data && rowsOnPage(list.data.rows).map((r) => {
+    const name = valueOf(r).name ?? "Product";
+    return {
+      id: r.entityId ?? "", key: String(r.id), name, deletedAt: r.deletedAt, deletedBy: r.deletedBy, goneAt: r.goneAt,
+      picture: <ProductThumb url={r.product?.photos[0]?.url ?? null} name={name} className="w-14 h-14 shrink-0" />,
+      detail: `${r.product?.number ?? valueOf(r).number} · ${r.dealerName}`,
+    };
+  });
+  return <Items list={list} rows={rows} total={list.data?.total ?? 0} page={page} setPage={setPage} from="the History of Product requests"
+    restore={(id) => adminDealers.restoreProductHistory(id)} onRestored={onRestored} />;
+}
+
+function ItemSection({ kind, from, onRestored }: { kind: BinKind; from: string; onRestored: (name: string) => void }) {
+  const [page, setPage] = useState(1);
+  const { block, rowsOnPage } = blockFor(page, undefined, BIN_BLOCK_SIZE);
+  const list = useApi(() => listBin(kind, block), [kind, block]);
+  const rows = list.data && rowsOnPage(list.data.rows).map((r) => ({
+    id: r.id, key: r.id, name: kind === "payment" ? `Payment of ${formatINR(r.amount)}` : r.title, deletedAt: r.deletedAt, deletedBy: r.deletedBy, goneAt: r.goneAt,
+    detail: [kind === "payment" ? r.title : formatINR(r.amount), r.customer, r.method && (r.method === "cod" ? "COD" : "Online"), r.status.replace(/_/g, " "), formatDate(r.createdAt)].filter(Boolean).join(" · "),
+  }));
+  return <Items list={list} rows={rows} total={list.data?.total ?? 0} page={page} setPage={setPage} from={from} restore={(id) => restoreFromBin(kind, id)} onRestored={onRestored} />;
+}
+
+interface Row { id: string; key: string; name: string; detail: string; picture?: ReactNode; deletedAt: string; deletedBy: string | null; goneAt: string }
+
+function Items({ list, rows, total, page, setPage, from, restore, onRestored }: {
+  list: { error: ApiError | null; loading: boolean; reload: () => void };
+  rows: Row[] | null;
+  total: number;
+  page: number;
+  setPage: (page: number) => void;
+  from: string;
+  restore: (id: string) => Promise<unknown>;
+  onRestored: (name: string) => void;
+}) {
+  const [restoring, setRestoring] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const pages = pagesFor(total);
+  const { go, listTop } = usePaging({ page, totalPages: rows && !list.loading && !list.error ? pages : null, setPage });
+  const putBack = async (row: Row) => {
+    setRestoring(row.id);
+    setProblem(null);
+    try {
+      await restore(row.id);
+      onRestored(row.name);
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : "Couldn't restore this. Please try again");
+    } finally {
+      setRestoring(null);
+      list.reload();
+    }
+  };
+  const pager = (className: string) => <Pager className={className} page={page} totalPages={pages} onPage={go} summary={`${total} items · page ${page} of ${pages}`} />;
+  if (list.error) return <ErrorState error={list.error} onRetry={list.reload} />;
+  if (!rows || (list.loading && rows.length === 0)) return <PageLoading />;
+  return (
+    <>
+      {problem && <p role="alert" className="mb-3 text-[13px] text-sale">{problem}</p>}
+      {rows.length === 0 ? <EmptyState title="Nothing here">What you delete from {from} comes here.</EmptyState> : (
+        <>
+          {listTop}
+          {pager("mb-3")}
+          <ul className={`divide-y divide-line rounded-lg border border-line bg-white text-[13px] ${staleList(list.loading)}`} aria-busy={list.loading}>
+            {rows.map((r) => {
+              const left = Math.max(1, Math.ceil((Date.parse(r.goneAt) - Date.now()) / 86_400_000));
+              return (
+                <li key={r.key} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-4">
+                  <div className="flex min-w-0 flex-1 basis-[280px] items-center gap-3">
+                    {r.picture}
+                    <div className="min-w-0 space-y-1">
+                      <p className="font-semibold text-[14px] break-words">{r.name}</p>
+                      <p className="text-[12px] text-steel-500 break-words">{r.detail}</p>
+                      <span className="inline-block rounded-full bg-sale/10 px-2 py-0.5 text-[11.5px] font-semibold text-sale">Deleted</span>
+                    </div>
+                  </div>
+                  <Fact label="Deleted on" value={formatDate(r.deletedAt)} sub={r.deletedBy ? `by ${r.deletedBy}` : undefined} />
+                  <Fact label="Removed on" value={formatDate(r.goneAt)} sub={<span className="font-semibold text-amber-800">{left === 1 ? "1 day left" : `${left} days left`}</span>} />
+                  <button type="button" className={btnOutline} disabled={restoring !== null} onClick={() => putBack(r)}>{restoring === r.id ? <Spinner /> : <RotateCcw className="h-4 w-4" aria-hidden />} Restore</button>
+                </li>
+              );
+            })}
+          </ul>
+          {pager("mt-4")}
+        </>
+      )}
+    </>
   );
 }
 

@@ -1,3 +1,4 @@
+import { fastPhoto } from "../lib/photo";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, ImageOff, X } from "lucide-react";
@@ -33,7 +34,7 @@ export function OrderItemImages({ name, imageUrl, media = [], children }: { name
     <button ref={trigger} type="button" disabled={!photos.length} onClick={() => { setBroken(false); setIndex(0); setOpen(true); }} className="group flex min-w-0 items-center gap-3 text-left disabled:cursor-default">
       <span className="sr-only">{photos.length ? "Preview product images: " : "No product image: "}{children ? "" : name}</span>
       <span className="grid h-14 w-14 shrink-0 place-items-center overflow-hidden rounded-md border border-line bg-white group-enabled:group-hover:border-ink">
-        {imageUrl && !broken ? <img src={imageUrl} alt="" loading="lazy" onError={() => setBroken(true)} className="h-full w-full object-contain" /> : <ImageOff className="h-5 w-5 text-steel-400" aria-hidden />}
+        {imageUrl && !broken ? <img src={fastPhoto(imageUrl)} alt="" loading="lazy" onError={() => setBroken(true)} className="h-full w-full object-contain" /> : <ImageOff className="h-5 w-5 text-steel-400" aria-hidden />}
       </span>
       {children && <span className="min-w-0 group-enabled:group-hover:underline">{children}</span>}
     </button>

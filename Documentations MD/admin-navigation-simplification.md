@@ -8,7 +8,7 @@
 | File           | `Documentations MD/admin-navigation-simplification.md` |
 | Branch         | main                                     |
 | Owner          | Claude                                   |
-| Status         | Done — unit-tested and checked in a browser with simulated sessions; not exercised with a real admin login; Playwright specs updated but not run |
+| Status         | Done; merged to main 2026-12-29 |
 | Created        | 2026-10-22                               |
 | Last updated   | 2026-12-29 |
 
@@ -93,3 +93,5 @@ None.
 |------------|--------|------------------------------------------|
 | 2026-10-22 | Claude | Initial version                          |
 | 2026-12-29 | Claude | Added "Recycle bin" (`/admin/recycle-bin`, owner and admin) as the last entry, set apart by a line instead of a heading. |
+| 2026-12-29 | Claude | The side menu stays still while the page scrolls (it was as tall as the page and moved with it), scrolls by itself on a short window, and the top bar is solid so nothing shows through. `AdminSidebar.tsx`, `index.css`. |
+| 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |

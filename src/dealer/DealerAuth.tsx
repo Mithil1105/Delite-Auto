@@ -8,6 +8,8 @@ interface DealerAuthValue {
   /** False until the stored session has been restored — distinct from "signed out". */
   ready: boolean;
   signedIn: boolean;
+  /** Null in the admin's preview. */
+  userId: string | null;
   /** True for an admin-created temporary login: the dealer must choose their own password before anything else. */
   mustChangePassword: boolean;
   email: string | null;
@@ -112,6 +114,7 @@ export function DealerAuthProvider({ children }: { children: ReactNode }) {
   const value: DealerAuthValue = {
     ready,
     signedIn: !!session,
+    userId: session?.user.id ?? null,
     mustChangePassword: session?.user.user_metadata?.must_change_password === true || !!session?.user.app_metadata?.temp_password_issued_at,
     // A mobile-only login has a placeholder email; show the number instead.
     email: (session?.user.user_metadata?.mobile as string | undefined) ?? session?.user.email ?? null,
@@ -128,6 +131,7 @@ export function DealerPreviewAuth({ email, children }: { email: string; children
   const value: DealerAuthValue = {
     ready: true,
     signedIn: true,
+    userId: null,
     mustChangePassword: false,
     email,
     signIn: async () => ({ error: "This is a preview." }),

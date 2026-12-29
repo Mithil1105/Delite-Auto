@@ -1,4 +1,4 @@
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Outlet } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { AdminSidebar } from "../components/AdminSidebar";
@@ -6,6 +6,16 @@ import { AdminTopBar } from "../components/AdminTopBar";
 import { AdminTabs } from "../components/AdminTabs";
 import { AdminAppearanceProvider, useAdminAppearance } from "../appearance/AdminAppearance";
 import { PageLoader } from "../../components/ui/Loader";
+import { prefetchIdle } from "../../lib/progress";
+
+// Downloaded quietly once the first screen shows, so moving between them never waits. The charts stay out: they are heavy.
+const COMMON_PAGES = [
+  () => import("../pages/dealers/DealersList"), () => import("../pages/dealers/DealerDetail"), () => import("../pages/dealers/DealerTabs"),
+  () => import("../pages/orders/Orders"), () => import("../pages/payments/Payments"), () => import("../pages/dealers/ProductRequests"),
+  () => import("../pages/products/ProductBrowser"), () => import("../pages/dealers/DealerCatalog"), () => import("../pages/dealers/SupportRequests"),
+  () => import("../pages/recycle-bin/RecycleBin"), () => import("../pages/website/Homepage"), () => import("../pages/reviews/Reviews"),
+];
+let prefetched = false;
 
 /**
  * Shell for every /admin/* route: sidebar + topbar + <Outlet/>. Matches the storefront's own
@@ -17,6 +27,12 @@ function AdminLayoutContent() {
   const { appearance } = useAdminAppearance();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    if (!adminRole || prefetched) return;
+    prefetched = true;
+    prefetchIdle(COMMON_PAGES);
+  }, [adminRole]);
 
   if (!adminRole) return <Outlet />; // RequireAdminRole already renders the denial state above this
 

@@ -1,0 +1,72 @@
+# Recycle bin for orders, payments and dealer orders
+
+## Metadata
+
+| Field          | Value                                   |
+|----------------|------------------------------------------|
+| Feature name   | Delete and Recycle bin sections          |
+| File           | `Documentations MD/recycle-bin.md`      |
+| Branch         | jay/features/dealer-admin-latest-updates |
+| Owner          | Jay                                      |
+| Status         | Done; merged to main 2026-12-29 |
+| Created        | 2026-12-29                              |
+| Last updated   | 2026-12-29 |
+
+## Summary
+
+Orders, Payments and Dealer orders have a Delete button. A deleted row leaves the admin's list and goes to its own
+section of the Recycle bin, where it can be restored until its last day.
+
+## Why
+
+Jay wants clean admin lists without losing data: "delete feature is only for ui removal … data is there in database".
+
+## Scope
+
+Included: Delete on the three lists (and a dealer's own Orders tab), four bin sections (Products, Orders, Payments,
+Dealer orders), Restore, day-wise removal with the same number of days for every section.
+
+Not included: deleting anything in the order or payment tables or in Odoo. Customers and dealers still see their
+orders. Analytics still counts them. The Payments number cards and the Overview order count leave deleted rows out.
+
+## Implementation notes
+
+- `supabase/migrations/20261229150000_admin_recycle_bin.sql` — a separate table of marks, so no trigger, email or Odoo
+  sync on the real tables can fire. Rollback: `supabase/rollbacks/20261229_admin_recycle_bin_down.sql`.
+- The hourly job `purge-product-history-bin` also sets `gone_at` here. The row then leaves the bin page and stays hidden.
+- `admin_payments_list` and `admin_payments_kpis` were rebuilt from the LIVE definitions of 2026-12-29 (newer than the
+  older migrations in this repo) plus the filter. The list also uses the order's name when a guest has no profile.
+- `src/admin/services/recycleBin.ts`, `src/admin/components/BinDelete.tsx` — the calls, the button and the red message.
+- `src/admin/pages/recycle-bin/RecycleBin.tsx` — sections; `?section=order|payment|dealer_order` opens one.
+- `supabase/functions/_shared/dealer/*` — `listOrders({ forAdminList: true })` reads the `admin_dealer_orders` view.
+
+## Interfaces / data
+
+- Table `admin_recycle_bin(kind, item_id, deleted_at, deleted_by, gone_at)`: read by owner, admin and support; written
+  only through the functions below.
+- Views `admin_orders`, `admin_dealer_orders`. They use `o.*`: recreate them after adding a column to the base table.
+- `admin_bin_delete`, `admin_bin_restore`, `admin_bin_list`: owner and admin only; delete and restore are written to
+  the activity log.
+- Refused: a dealer order still waiting for accept or reject, and a paid payment that is not in Odoo yet.
+
+## Dependencies
+
+`20261229090000` (days setting) and `20261229120000` (hourly job).
+
+## Testing / verification
+
+- The whole migration was run live inside a transaction that was not saved: hide, count, delete twice, restore, last
+  day, and a non-admin being refused.
+- Tests in `ProductBrowser.test.tsx` and `engine.completion.test.ts` (the dealer still sees a deleted order).
+- Pages viewed with sample data at 1280, 1580 and phone width. Not tried signed in on the real admin.
+
+## Known issues / follow-ups
+
+To bring back a row after its last day, remove its line from `admin_recycle_bin` in the database.
+
+## Revision log
+
+| Date       | Author | Change                                  |
+|------------|--------|------------------------------------------|
+| 2026-12-29 | Claude | Initial version. Migration applied, `admin-dealers` deployed, pages local only. |
+| 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |

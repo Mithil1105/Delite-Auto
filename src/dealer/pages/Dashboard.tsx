@@ -1,8 +1,8 @@
+import { loadInsights } from "../lib/pageLoads";
 import { Link } from "react-router-dom";
 import { ArrowRight, ClipboardList, Gift, Package, ShoppingCart } from "lucide-react";
 import { useDefaultSupportContact } from "../lib/supportContact";
 import { brandingImageUrl } from "../lib/media";
-import { dealerApi } from "../lib/dealerApi";
 import { productPath } from "../lib/slug";
 import { useMe } from "../DealerShell";
 import { useWebsiteHero, WebsiteCover } from "../WebsiteCover";
@@ -13,7 +13,7 @@ export default function Dashboard() {
   const general = useDefaultSupportContact();
   const cover = brandingImageUrl(me.branding?.coverPath);
   const accent = me.branding?.accentColor ?? "#10148F";
-  const insights = useApi(() => dealerApi.insights(90), []);
+  const insights = useApi(loadInsights, []);
   const websiteHero = useWebsiteHero();
 
   return (

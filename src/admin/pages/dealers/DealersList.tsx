@@ -1,15 +1,20 @@
 import { formChanged } from "../../../lib/formChanged";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Pager } from "../../../components/ui/Pager";
+import { blockFor, pagesFor, usePaging } from "../../../components/ui/usePaging";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowDown, ArrowUp, MoreVertical, Plus, Search, ShieldAlert } from "lucide-react";
 import { useAuth } from "../../../context/AuthContext";
 import { ApiError } from "../../../dealer/lib/transport";
 import { brandingImageUrl } from "../../../dealer/lib/media";
-import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, PageLoading, Spinner, useApi } from "../../../dealer/ui";
+import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, PageLoading, Spinner, staleList, useWarm, useApi } from "../../../dealer/ui";
 import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { adminDealers, type DealerListRow, type DealerStatus, type SortKey } from "./adminDealerApi";
 import { adminInput, ADMIN_ACCENT_STYLE, DealerStatusBadge, Modal, useAdminBase } from "./dealerAdminUi";
+
+/** Rows asked for at once. */
+const BLOCK_SIZE = 100;
 
 type Confirm = { dealer: DealerListRow; to: DealerStatus } | { bulk: true } | null;
 
@@ -40,8 +45,11 @@ export default function DealersList() {
     setNotice(null); // a notice from an earlier action must not look like it belongs to these results
   }, [debounced, status, awaitingOrder, sortBy, sortDir]);
 
-  const { data, error, loading, reload } = useApi(() => adminDealers.list({ search: debounced || undefined, status: status || undefined, awaitingOrder: awaitingOrder || undefined, page, pageSize: 25, sortBy, sortDir }), [debounced, status, awaitingOrder, page, sortBy, sortDir]);
+  const { block, rowsOnPage } = blockFor(page, undefined, BLOCK_SIZE);
+  const load = (wanted: string) => () => adminDealers.list({ search: debounced || undefined, status: wanted || undefined, awaitingOrder: awaitingOrder || undefined, page: block, pageSize: BLOCK_SIZE, sortBy, sortDir });
+  const { data, error, loading, reload } = useApi(load(status), [debounced, status, awaitingOrder, block, sortBy, sortDir]);
   useAdminPendingOrdersRealtime(true, reload);
+  useWarm(!!data, ["active", "invited", "draft", "suspended", "archived"].map(load));
   const security = useApi(() => adminDealers.securitySummary(), []);
 
   const toggle = (id: string) => setSelected((s) => {
@@ -74,7 +82,8 @@ export default function DealersList() {
     }
   };
 
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const totalPages = data ? pagesFor(data.total) : 1;
+  const { go, listTop } = usePaging({ page, totalPages: data && !loading && !error ? totalPages : null, setPage });
   const Th = ({ k, children, className = "" }: { k: SortKey; children: string; className?: string }) => (
     <th className={`p-3 font-medium ${className}`} aria-sort={sortBy === k ? (sortDir === "asc" ? "ascending" : "descending") : "none"}>
       <button type="button" onClick={() => sort(k)} className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-ink">
@@ -122,13 +131,14 @@ export default function DealersList() {
       </div>
       {notice && <p role="status" className="mb-3 text-[13px] bg-steel-50 border border-line rounded px-3 py-2">{notice}</p>}
 
-      {loading && <PageLoading />}
+      {loading && !data?.rows.length && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {!loading && data && data.rows.length === 0 && <EmptyState title={debounced || status ? "No dealers match" : "No dealers yet"} action={!debounced && !status ? <Link to={`${base}/dealers/new`} className={btnPrimary}>Add your first dealer</Link> : undefined}>{debounced || status ? "Try a different search or filter." : "Create a dealer, assign products and prices, then send an invite."}</EmptyState>}
-      {!loading && data && data.rows.length > 0 && (
-        <>
-          <Pager className="mb-3" page={page} totalPages={totalPages} onPage={setPage} summary={`${data.total} dealers · page ${page} of ${totalPages}`} />
-          <div className="bg-white border border-line rounded-lg overflow-x-auto">
+      {!error && data && data.rows.length > 0 && (
+        <div className={staleList(loading)} aria-busy={loading}>
+          {listTop}
+          <Pager className="mb-3" page={page} totalPages={totalPages} onPage={go} summary={`${data.total} dealers · page ${page} of ${totalPages}`} />
+          <div className="relative bg-white border border-line rounded-lg overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead className="text-left text-[11.5px] text-steel-500 border-b border-line">
                 <tr>
@@ -139,7 +149,7 @@ export default function DealersList() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {data.rows.map((d) => {
+                {rowsOnPage(data.rows).map((d) => {
                   const logo = brandingImageUrl(d.logoPath);
                   return (
                     <tr key={d.id} className="hover:bg-steel-50/50 cursor-pointer" onClick={() => navigate(`${base}/dealers/${d.id}/overview`)}>
@@ -170,8 +180,8 @@ export default function DealersList() {
               </tbody>
             </table>
           </div>
-          <Pager className="mt-4" page={page} totalPages={totalPages} onPage={setPage} summary={`${data.total} dealers · page ${page} of ${totalPages}`} />
-        </>
+          <Pager className="mt-4" page={page} totalPages={totalPages} onPage={go} summary={`${data.total} dealers · page ${page} of ${totalPages}`} />
+        </div>
       )}
 
       {confirm && (
@@ -196,29 +206,61 @@ export default function DealersList() {
 
 function RowMenu({ dealer, base, onAction }: { dealer: DealerListRow; base: string; onAction: (to: DealerStatus) => void }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  // Drawn over the page, not inside the table: the table scrolls sideways, so a menu in it would make it scroll down too.
+  // Opens upwards when there is no room below.
+  useLayoutEffect(() => {
+    if (!open || !button.current || !menu.current) return;
+    const b = button.current.getBoundingClientRect();
+    const height = menu.current.offsetHeight;
+    const fitsBelow = b.bottom + 4 + height <= window.innerHeight - 8;
+    menu.current.style.top = `${fitsBelow ? b.bottom + 4 : Math.max(8, b.top - 4 - height)}px`;
+    menu.current.style.right = `${document.documentElement.clientWidth - b.right}px`;
+    menu.current.querySelector<HTMLElement>('[role="menuitem"]')?.focus({ preventScroll: true });
+  }, [open]);
   useEffect(() => {
     if (!open) return;
-    const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
+    const close = () => setOpen(false);
+    const outside = (e: MouseEvent) => !button.current?.contains(e.target as Node) && !menu.current?.contains(e.target as Node) && close();
+    document.addEventListener("mousedown", outside);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+    };
   }, [open]);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Tab") return setOpen(false);
+    if (e.key === "Escape") {
+      setOpen(false);
+      button.current?.focus();
+    }
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const items = [...(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    items[(at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+  };
   const canSuspend = dealer.status === "invited" || dealer.status === "active";
-  const item = "block w-full text-left px-3 py-2 text-[13px] hover:bg-steel-50";
+  const item = "block w-full text-left px-3 py-2 text-[13px] hover:bg-steel-50 focus:outline-none focus-visible:bg-steel-50";
   return (
-    <div className="relative inline-block" ref={ref} onKeyDown={(e) => e.key === "Escape" && setOpen(false)}>
-      <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${dealer.displayName}`} onClick={() => setOpen((o) => !o)} className="p-1.5 rounded hover:bg-steel-100"><MoreVertical className="w-4 h-4" /></button>
-      {open && (
-        <div role="menu" className="absolute right-0 mt-1 w-44 bg-white border border-line rounded-lg shadow-lift py-1 z-20 text-left">
+    <>
+      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${dealer.displayName}`} onClick={() => setOpen((o) => !o)} className={`p-1.5 rounded hover:bg-steel-100 ${open ? "bg-steel-100" : ""}`}><MoreVertical className="w-4 h-4" /></button>
+      {open && createPortal(
+        <div ref={menu} role="menu" aria-label={`Actions for ${dealer.displayName}`} onKeyDown={onKeyDown} className="fixed w-44 bg-white border border-line rounded-lg shadow-lift py-1 z-50 text-left text-ink">
           <Link role="menuitem" to={`${base}/dealers/${dealer.id}/overview`} className={item}>Open</Link>
           <Link role="menuitem" to={`${base}/dealers/${dealer.id}/catalog`} className={item}>Catalogue &amp; pricing</Link>
           <Link role="menuitem" to={`${base}/dealers/${dealer.id}/orders`} className={item}>Orders</Link>
-          {canSuspend && <button role="menuitem" type="button" className={`${item} text-sale`} onClick={() => { setOpen(false); onAction("suspended"); }}>Suspend…</button>}
+          {canSuspend && <button role="menuitem" type="button" className={`${item} text-sale`} onClick={() => { setOpen(false); onAction("suspended"); }}>Suspend</button>}
           {dealer.status === "suspended" && <button role="menuitem" type="button" className={item} onClick={async () => { setOpen(false); try { await adminDealers.setStatus(dealer.id, "active"); location.reload(); } catch { /* shown on next load */ } }}>Reactivate</button>}
-          {dealer.status !== "archived" && <button role="menuitem" type="button" className={`${item} text-sale`} onClick={() => { setOpen(false); onAction("archived"); }}>Archive…</button>}
-        </div>
+          {dealer.status !== "archived" && <button role="menuitem" type="button" className={`${item} text-sale`} onClick={() => { setOpen(false); onAction("archived"); }}>Archive</button>}
+        </div>,
+        document.body
       )}
-    </div>
+    </>
   );
 }
 

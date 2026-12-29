@@ -14,6 +14,7 @@ import { adminClient, buildDeps, corsHeaders, errorResponse, jsonResponse, rateL
 import { DealerError } from "../_shared/dealer/errors.ts";
 import { createDealerEngine } from "../_shared/dealer/engine.ts";
 import { withRateLimit } from "../_shared/limit/index.ts";
+import { claimedUserId } from "../_shared/auth/jwt.ts";
 import { clientIp } from "../_shared/limit/core.ts";
 import { isMobileLoginEmail, mobileLoginEmail, normalizeMobile } from "../_shared/dealer/mobile.ts";
 
@@ -72,7 +73,7 @@ async function mobileSignIn(req: Request, db: SupabaseClient, emailForMobile: (p
   return { accessToken: data.session.access_token, refreshToken: data.session.refresh_token };
 }
 
-Deno.serve(withRateLimit({ name: "dealer-portal", limit: 300, windowSeconds: 60 }, async (req: Request) => {
+Deno.serve(withRateLimit({ name: "dealer-portal", limit: 300, windowSeconds: 60, alongside: true }, async (req: Request, allowed) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders(req) });
   const requestId = crypto.randomUUID();
   if (req.method !== "POST") return jsonResponse(req, { error: { code: "VALIDATION", message: "Method not allowed" } }, 405, requestId);
@@ -81,6 +82,9 @@ Deno.serve(withRateLimit({ name: "dealer-portal", limit: 300, windowSeconds: 60 
     const { action, payload } = await readJsonBody(req);
     const db = adminClient();
     const engine = createDealerEngine(buildDeps(db));
+
+    const overLimit = () => new Response(null, { status: 429 }); // withRateLimit writes the real answer
+    if (action.startsWith("public.") && !(await allowed)) return overLimit();
 
     // The one unauthenticated action: the branded landing/login page of a dealer's own address
     // (<slug>.dealers...). It returns display name, logo, accent colour and welcome text only - never
@@ -99,13 +103,16 @@ Deno.serve(withRateLimit({ name: "dealer-portal", limit: 300, windowSeconds: 60 
 
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) throw new DealerError("UNAUTHENTICATED", "Please sign in");
-    const { data, error } = await db.auth.getUser(authHeader.replace(/^Bearer\s+/i, ""));
+    const jwt = authHeader.replace(/^Bearer\s+/i, "");
+    // The account is read while the token is checked, and only used once it is found valid.
+    const claimed = claimedUserId(jwt);
+    const [{ data, error }, account, underLimit] = await Promise.all([db.auth.getUser(jwt), claimed ? engine.findAccount(claimed).catch(() => undefined) : undefined, allowed]);
+    if (!underLimit) return overLimit();
     if (error || !data.user) throw new DealerError("UNAUTHENTICATED", "Your session has expired — please sign in again");
     rateLimit(`dealer:${data.user.id}`, 180);
     if (action === "products.uploadPhoto") rateLimit(`dealer-photo:${data.user.id}`, 60, 600_000);
 
     // An admin-issued temporary password opens nothing until the dealer has replaced it.
-    const jwt = authHeader.replace(/^Bearer\s+/i, "");
     const temp = tempPasswordState(data.user.app_metadata, Date.now());
     if (action === "account.setInitialPassword") {
       // Still enforces dealer membership, suspension and revocation before touching the password.
@@ -116,7 +123,7 @@ Deno.serve(withRateLimit({ name: "dealer-portal", limit: 300, windowSeconds: 60 
     if (temp === "expired") throw new DealerError("FORBIDDEN", isMobileLoginEmail(data.user.email ?? "") ? "Your temporary password has expired. Please ask Delite for a new one." : "Your temporary password has expired. Use “Forgot your password?” to set a new one.");
     if (temp === "must_change") throw new DealerError("FORBIDDEN", "Choose your own password before continuing.");
 
-    const session = await engine.resolveSession(data.user.id, requestId, tokenIssuedAt(authHeader));
+    const session = await engine.resolveSession(data.user.id, requestId, tokenIssuedAt(authHeader), account);
     const result = await engine.callDealer(session, action, payload);
     return jsonResponse(req, result, 200, requestId);
   } catch (err) {

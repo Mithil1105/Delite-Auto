@@ -1,3 +1,4 @@
+import { fastPhoto } from "./photo";
 import { matchesSearch, searchWords } from "../../supabase/functions/_shared/search";
 
 export interface Searchable {
@@ -24,4 +25,4 @@ export function searchProducts<T extends Searchable>(list: T[], query: string, l
 }
 
 /** The small version of a catalog-media photo, for the 44 px picture in the search list. */
-export const smallPhoto = (url: string | null): string | null => url?.replace("field=image_1024", "field=image_128") ?? null;
+export const smallPhoto = (url: string | null): string | null => fastPhoto(url, "image_128");

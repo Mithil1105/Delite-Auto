@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
+import { STALE_LIST, useLatest, useListLoad } from "../../hooks/useListLoad";
 import { supabase } from "../../../lib/supabaseClient";
 import { useActivityLog } from "../../hooks/useActivityLog";
 import { Loader } from "../../../components/ui/Loader";
@@ -29,6 +30,7 @@ export default function AdminContact() {
   const { logActivity } = useActivityLog();
   const [rows, setRows] = useState<Enquiry[] | null>(null);
   const [filter, setFilter] = useState<Status | "all">("new");
+  const { busy, begin } = useListLoad();
   const [selected, setSelected] = useState<Enquiry | null>(null);
 
   const load = async (fresh = false) => {
@@ -36,13 +38,16 @@ export default function AdminContact() {
     const cacheKey = `admin:contact:${filter}`;
     const hit = fresh ? undefined : readPrivate<Enquiry[]>(cacheKey);
     if (hit) setRows(hit);
+    const isLatest = begin(!!hit);
     let query = supabase.from("contact_enquiries").select("*").order("created_at", { ascending: false }).limit(200);
     if (filter !== "all") query = query.eq("status", filter);
     const { data } = await query;
+    if (!isLatest()) return;
     setRows((data as Enquiry[] | null) ?? []);
     writePrivate(cacheKey, (data as Enquiry[] | null) ?? []);
   };
 
+  const latestLoad = useLatest(load);
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -53,7 +58,7 @@ export default function AdminContact() {
     await supabase.from("contact_enquiries").update({ status, updated_at: new Date().toISOString() }).eq("id", row.id);
     await logActivity("contact.status_changed", "contact_enquiry", row.id, { status });
     setSelected(null);
-    await load(true);
+    await latestLoad.current(true);
   };
 
   return (
@@ -74,7 +79,7 @@ export default function AdminContact() {
         </div>
       </div>
 
-      <div className="border border-line overflow-x-auto">
+      <div className={`border border-line overflow-x-auto transition-opacity duration-150 ${busy ? STALE_LIST : ""}`} aria-busy={busy}>
         <table className="w-full text-[13px]">
           <thead>
             <tr className="border-b border-line bg-steel-50 text-left text-[11px] uppercase tracking-wide text-steel-500">
@@ -86,10 +91,10 @@ export default function AdminContact() {
             </tr>
           </thead>
           <tbody>
-            {rows === null && (
+            {(rows === null || (busy && rows.length === 0)) && (
               <tr><td colSpan={5} className="p-6 text-center text-steel-500"><Loader /></td></tr>
             )}
-            {rows?.length === 0 && (
+            {!busy && rows?.length === 0 && (
               <tr><td colSpan={5} className="p-6 text-center text-steel-500">No enquiries.</td></tr>
             )}
             {rows?.map((row) => (

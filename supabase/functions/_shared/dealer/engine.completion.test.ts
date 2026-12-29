@@ -338,6 +338,15 @@ describe("automatic retry and reconciliation (spec §11)", () => {
     expect(odoo.quotations).toHaveLength(1); // nothing left to retry, no duplicate quotation
   });
 
+  it("an order the admin deleted leaves the admin's list only: the dealer still sees it", async () => {
+    const { d, s } = await pendingOrder();
+    const id = repo.state.orders[0].id;
+    repo.deletedOrders.add(id);
+    expect((await admin("orders.list", { dealerId: d.id })).total).toBe(0);
+    expect((await call(s, "orders.list")).total).toBe(1);
+    expect((await call(s, "orders.get", { id })).order.orderNumber).toBeTruthy();
+  });
+
   it("the admin orders list also drives the retry, scoped to the actor's dealers", async () => {
     const { d } = await pendingOrder();
     tick(61_000);

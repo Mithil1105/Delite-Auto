@@ -98,11 +98,19 @@ describe("listing products for the admin", () => {
     const { items, total } = await port().websiteProducts({ state: "archived", text: "creta mats", offset: 20, limit: 20 });
     expect(total).toBe(1);
     expect(items[0]).toMatchObject({ templateId: 738, sku: null, pricePaise: 1500000, vehicle: "car", brand: "4N", state: "archived" });
-    const domain = JSON.stringify(calls[0].args);
+    const domain = JSON.stringify(calls.find((c) => c.method === "search_count")!.args);
     expect(domain).toContain('["active","=",false]');
     expect(domain.match(/"ilike","creta"|"ilike","mats"/g)).toHaveLength(6);
     calls = [];
     await port().websiteProducts({ state: "hidden", offset: 0, limit: 20 });
     expect(JSON.stringify(calls[0].args)).toContain('["active","=",true],["is_published","=",false]');
+  });
+
+  it("reads the whole list at once, archived ones and the SKUs of variants too", async () => {
+    answer = (c) => (c.model === "product.template" ? [row] : c.model === "product.product" ? [{ product_tmpl_id: [738, "Mats"], default_code: "M-RED" }, { product_tmpl_id: [738, "Mats"], default_code: "M-BLUE" }] : [{ id: 25, name: "4N" }]);
+    expect(await port().allWebsiteProducts()).toMatchObject([{ templateId: 738, state: "archived", variantSkus: "M-RED M-BLUE" }]);
+    expect(JSON.stringify(calls.find((c) => c.model === "product.template")!.args)).toContain('["active","in",[true,false]]');
+    answer = (c) => (c.model === "product.template" ? Array.from({ length: 5001 }, () => row) : []);
+    expect(await port().allWebsiteProducts()).toBeNull();
   });
 });

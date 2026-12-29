@@ -16,13 +16,13 @@ type T = ReturnType<typeof useLang>["t"];
  * with real Odoo public categories.
  */
 const items = [
-  { image: "/images/categories/car-seat-covers.png", label: (t: T) => t("home.categoryStrip.carSeatCovers"), href: "/shop?category=seat-covers&vehicle=car" },
-  { image: "/images/categories/bike-seat-covers.png", label: (t: T) => t("home.categoryStrip.bikeSeatCovers"), href: "/shop?category=seat-covers&vehicle=bike" },
-  { image: "/images/categories/car-mats.png", label: (t: T) => t("home.categoryStrip.carMats"), href: "/shop?category=floor-mats" },
-  { image: "/images/categories/handle-grips.png", label: (t: T) => t("home.categoryStrip.handleGrips"), href: "/shop?category=bike-guards" },
-  { image: "/images/categories/audio-system.png", label: (t: T) => t("home.categoryStrip.audioSystem"), href: "/shop?category=audio-dashcams" },
-  { image: "/images/categories/monitors.png", label: (t: T) => t("home.categoryStrip.monitors"), href: "/shop?category=audio-dashcams" },
-  { image: "/images/categories/steel-guard.png", label: (t: T) => t("home.categoryStrip.steelGuard"), href: "/shop?category=bike-guards" },
+  { image: "/images/categories/car-seat-covers.webp", label: (t: T) => t("home.categoryStrip.carSeatCovers"), href: "/shop?category=seat-covers&vehicle=car" },
+  { image: "/images/categories/bike-seat-covers.webp", label: (t: T) => t("home.categoryStrip.bikeSeatCovers"), href: "/shop?category=seat-covers&vehicle=bike" },
+  { image: "/images/categories/car-mats.webp", label: (t: T) => t("home.categoryStrip.carMats"), href: "/shop?category=floor-mats" },
+  { image: "/images/categories/handle-grips.webp", label: (t: T) => t("home.categoryStrip.handleGrips"), href: "/shop?category=bike-guards" },
+  { image: "/images/categories/audio-system.webp", label: (t: T) => t("home.categoryStrip.audioSystem"), href: "/shop?category=audio-dashcams" },
+  { image: "/images/categories/monitors.webp", label: (t: T) => t("home.categoryStrip.monitors"), href: "/shop?category=audio-dashcams" },
+  { image: "/images/categories/steel-guard.webp", label: (t: T) => t("home.categoryStrip.steelGuard"), href: "/shop?category=bike-guards" },
 ];
 
 /** A real, CMS-curated Odoo public category (Homepage Categories merchandising) — see

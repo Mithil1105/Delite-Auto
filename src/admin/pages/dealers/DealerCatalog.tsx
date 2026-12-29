@@ -1,9 +1,10 @@
 import { Fragment, useEffect, useMemo, useState, type MouseEvent } from "react";
 import { Pager } from "../../../components/ui/Pager";
+import { blockFor, pagesFor, usePaging } from "../../../components/ui/usePaging";
 import { Copy, Eye, FileDown, FileUp, History, Pencil, Plus, Tags, Trash2, UploadCloud, X } from "lucide-react";
 import { rupeesToPaise } from "../../../../supabase/functions/_shared/dealer/pricing";
 import { ApiError } from "../../../dealer/lib/transport";
-import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, inputClass, labelClass, money, PageLoading, Spinner, useApi } from "../../../dealer/ui";
+import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, inputClass, labelClass, money, PageLoading, Spinner, staleList, useApi } from "../../../dealer/ui";
 import { adminDealers, type GridRow, type GridState, type ImportEdit, type ImportRow, type TaxBasis } from "./adminDealerApi";
 import { draftOf, ImportRowEditor } from "./ImportRowEditor";
 import { useDealerDetail } from "./DealerDetail";
@@ -19,6 +20,7 @@ import { BulkEditDialog, BulkEditModal, type BulkEditResult, type BulkValues } f
 import type { BulkPlan } from "./bulkEdit";
 import { MoqField } from "./MoqField";
 import { buildPriceSheet, readPriceSheet } from "./priceSheet";
+import { allAssigned } from "./masterCatalogue";
 import { DealerChoiceList, productCount } from "./DealerChoiceList";
 
 interface Edit {
@@ -44,6 +46,10 @@ function baseline(row: GridRow): Edit {
 function sameEdit(a: Edit, b: Edit): boolean {
   return Number(a.price || 0) === Number(b.price || 0) && a.basis === b.basis && a.from === b.from && a.to === b.to;
 }
+
+const GRID_PAGE_SIZE = 50;
+/** Rows asked for at once; also the most the server sends. */
+const GRID_BLOCK = 100;
 
 export default function DealerCatalog() {
   const { detail, reload: reloadDetail } = useDealerDetail();
@@ -79,16 +85,31 @@ export default function DealerCatalog() {
   };
 
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedQ(q), 250);
+    if (q === debouncedQ) return;
+    const t = setTimeout(() => {
+      setDebouncedQ(q);
+      setPage(1);
+    }, 250);
     return () => clearTimeout(t);
-  }, [q]);
-  useEffect(() => setPage(1), [filter, debouncedQ]);
+  }, [q, debouncedQ]);
 
-  const query = { dealerId, filter, q: debouncedQ || undefined, page, pageSize: 50 };
-  const deps = [dealerId, filter, debouncedQ, page, tick];
+  const { block, rowsOnPage } = blockFor(page, GRID_PAGE_SIZE, GRID_BLOCK);
+  const query = { dealerId, filter, q: debouncedQ || undefined, page: block, pageSize: GRID_BLOCK };
+  const deps = [dealerId, filter, debouncedQ, block, tick];
   // The table comes straight from our database; Odoo's public price and availability fill in afterwards.
   const { data, error, loading, reload } = useApi(() => adminDealers.catalog({ ...query, live: false }), deps);
   const live = useApi(() => adminDealers.catalog(query), deps);
+  const totalPages = data ? pagesFor(data.total, GRID_PAGE_SIZE) : 1;
+  usePaging({ page, totalPages: data && !loading && !error ? totalPages : null, setPage });
+  // Faded only while another filter, search or block of pages loads, not when a saved row is read again.
+  const asked = JSON.stringify([filter, debouncedQ, block]);
+  const [shownFor, setShownFor] = useState(asked);
+  useEffect(() => {
+    setShownFor(asked);
+    // Only when an answer arrives: it always belongs to the filter chosen last.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data]);
+  const changing = loading && shownFor !== asked;
   const refresh = () => {
     setTick((t) => t + 1);
     reloadDetail();
@@ -108,7 +129,7 @@ export default function DealerCatalog() {
   };
 
   const liveById = new Map((live.data?.rows ?? []).map((r) => [r.variantId, r]));
-  const rows = (data?.rows ?? []).map((r) => {
+  const rows = rowsOnPage(data?.rows ?? []).map((r) => {
     const odoo = liveById.get(r.variantId);
     return odoo ? { ...r, publicPricePaise: odoo.publicPricePaise, availableInOdoo: odoo.availableInOdoo } : r;
   });
@@ -232,13 +253,8 @@ export default function DealerCatalog() {
   const selectAllMatching = async () => {
     setSelectingAll(true);
     try {
-      const ids: number[] = [];
-      for (let p = 1, pages = 1; p <= pages; p++) {
-        const res = await adminDealers.catalog({ dealerId, filter, q: debouncedQ || undefined, page: p, pageSize: 200, live: false });
-        ids.push(...res.rows.map((r) => r.variantId));
-        pages = res.totalPages;
-      }
-      setSelected(new Set(ids));
+      const all = await allAssigned(dealerId, { filter, q: debouncedQ || undefined });
+      setSelected(new Set(all.map((r) => r.variantId)));
     } catch (err) {
       fail(err);
     } finally {
@@ -265,7 +281,7 @@ export default function DealerCatalog() {
         <label className="sr-only" htmlFor="cg-q">Search assigned products</label>
         <input id="cg-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products or SKU" className={`${adminInput} w-52`} />
         <label className="sr-only" htmlFor="cg-f">Filter</label>
-        <select id="cg-f" value={filter} onChange={(e) => setFilter(e.target.value)} className={adminInput}>
+        <select id="cg-f" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }} className={adminInput}>
           <option value="all">All assigned</option>
           <option value="missing_price">Missing price</option>
           <option value="expiring">Expiring deals</option>
@@ -316,8 +332,8 @@ export default function DealerCatalog() {
             <li className="flex items-center gap-1.5"><History className="w-3.5 h-3.5 shrink-0" aria-hidden /><span><strong className="text-ink">Price history</strong> — every earlier price, and restore any of them.</span></li>
           </ul>
           <label className="min-[1480px]:hidden flex items-center gap-2 mb-2 text-[12.5px]"><input type="checkbox" checked={allSelected} onChange={toggleAll} /> Select all</label>
-          <Pager className="mb-2" page={page} totalPages={data.totalPages} onPage={setPage} summary={`${data.total} products · page ${page} of ${data.totalPages}`} />
-          <div className="bg-white border border-line rounded-lg">
+          <Pager className="mb-2" page={page} totalPages={totalPages} onPage={setPage} summary={`${data.total} products · page ${page} of ${totalPages}`} />
+          <div className={`bg-white border border-line rounded-lg ${staleList(changing)}`} aria-busy={changing}>
             <table className="w-full text-[12.5px] max-[1479px]:block">
               <thead className="max-[1479px]:hidden text-left text-[11px] uppercase tracking-wide text-steel-500 border-b border-line">
                 <tr>
@@ -334,7 +350,7 @@ export default function DealerCatalog() {
               </tbody>
             </table>
           </div>
-          <Pager className="mt-4" page={page} totalPages={data.totalPages} onPage={setPage} summary={`${data.total} products · page ${page} of ${data.totalPages}`} />
+          <Pager className="mt-4" page={page} totalPages={totalPages} onPage={setPage} summary={`${data.total} products · page ${page} of ${totalPages}`} />
         </>
       )}
 

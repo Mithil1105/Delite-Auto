@@ -37,6 +37,11 @@ export interface DealerStats {
   pendingOrder: { id: string; orderNumber: string; status: OrderStatus } | null;
 }
 
+export interface DealerAccount {
+  user: DealerUserRow | null;
+  dealer: DealerRow | null;
+}
+
 export type NewDealer = Omit<DealerRow, "id" | "created_at" | "updated_at">;
 export type NewRule = Omit<PriceRuleRow, "id" | "created_at" | "updated_at" | "version">;
 export type NewAccess = Omit<AccessRow, "id" | "updated_at">;
@@ -51,15 +56,19 @@ export type NewProductRequest = ProductRequestFields & Pick<ProductRequestRow, "
 export interface DealerRepo {
   listDealers(f: { search?: string; status?: DealerStatus; offset: number; limit: number; sortBy?: "name" | "status" | "code" | "created" | "updated"; sortDir?: "asc" | "desc"; onlyIds?: string[] }): Promise<{ rows: DealerRow[]; total: number }>;
   getDealer(id: string): Promise<DealerRow | null>;
+  getDealers(ids: string[]): Promise<DealerRow[]>;
   getDealerBySlug(slug: string): Promise<DealerRow | null>;
   insertDealer(row: NewDealer): Promise<DealerRow>;
   updateDealer(id: string, patch: Partial<DealerRow>): Promise<DealerRow>;
   dealerStats(ids: string[]): Promise<Map<string, DealerStats>>;
   getBranding(dealerId: string): Promise<BrandingRow | null>;
+  getBrandings(dealerIds: string[]): Promise<BrandingRow[]>;
   upsertBranding(dealerId: string, patch: Partial<Omit<BrandingRow, "dealer_id" | "updated_at">>): Promise<BrandingRow>;
 
   listDealerUsers(dealerId: string): Promise<DealerUserRow[]>;
   getDealerUserByAuthId(authUserId: string): Promise<DealerUserRow | null>;
+  /** The user and their dealer in one question. */
+  getDealerAccount(authUserId: string): Promise<DealerAccount>;
   getDealerUserByPhone(phone: string): Promise<DealerUserRow | null>;
   getDealerUserByEmail(email: string): Promise<DealerUserRow | null>;
   insertDealerUser(row: Omit<DealerUserRow, "id">): Promise<DealerUserRow>;
@@ -98,7 +107,8 @@ export interface DealerRepo {
   insertOrder(order: NewOrder, items: NewOrderItem[]): Promise<{ order: OrderRow; created: boolean }>;
   getOrder(id: string): Promise<OrderRow | null>;
   getOrderByKey(dealerId: string, key: string): Promise<OrderRow | null>;
-  listOrders(f: { dealerId?: string; dealerIds?: string[]; status?: OrderStatus; offset: number; limit: number }): Promise<{ rows: OrderRow[]; total: number }>;
+  /** `forAdminList` leaves out orders the admin deleted; the dealer always sees all of theirs. */
+  listOrders(f: { forAdminList?: boolean; dealerId?: string; dealerIds?: string[]; status?: OrderStatus; offset: number; limit: number }): Promise<{ rows: OrderRow[]; total: number }>;
   /** Orders stored in Delite but not yet created in Odoo, oldest first. */
   listPendingSync(limit: number, dealerIds?: string[]): Promise<OrderRow[]>;
   /** Sum of totals of orders that are still open (pending_sync / quotation / confirmed) — drives the credit limit. */
@@ -217,6 +227,7 @@ export interface OdooPort {
   productStates(templateIds: number[]): Promise<Map<number, { active: boolean; published: boolean }>>;
   /** What can be sold, also hidden and archived products. Without `state`: live and hidden ones. */
   websiteProducts(q: { text?: string; state?: WebsiteProductState; templateId?: number; offset: number; limit: number }): Promise<{ items: WebsiteProduct[]; total: number }>;
+  allWebsiteProducts(): Promise<WebsiteProduct[] | null>;
   /** Archives or brings back a product, never deletes one: old orders and bills need it. */
   setProductState(templateId: number, state: { active: boolean; published: boolean }): Promise<void>;
   /** Orders and quotations with this product that are not fully delivered or cancelled. */

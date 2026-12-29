@@ -6,7 +6,7 @@ import { AlertTriangle, Ban, CheckCircle2, Lock, LockOpen, Mail, MessageCircle, 
 import { buildBillHtml, canMakeBill } from "./orderBill";
 import { ApiError } from "../../../dealer/lib/transport";
 import { brandingImageUrl } from "../../../dealer/lib/media";
-import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageLoading, Spinner, useApi } from "../../../dealer/ui";
+import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageLoading, Spinner, staleList, useApi } from "../../../dealer/ui";
 import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { AdminMediaField } from "../../components/AdminMediaPicker";
 import { useWebsiteHero, WebsiteCover } from "../../../dealer/WebsiteCover";
@@ -14,6 +14,7 @@ import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { OrderTimeline } from "../../../dealer/OrderTimeline";
 import { OrderStages } from "../../../dealer/OrderStages";
 import { OrderItemImages } from "../../../dealer/OrderItemImages";
+import { useBinDelete } from "../../components/BinDelete";
 import { useOrderDetail } from "../../../dealer/lib/useOrderDetail";
 import { describeActivity, type ActivityLine } from "./activityText";
 import { useProductImages } from "./GridProduct";
@@ -22,6 +23,7 @@ import { adminDealers, MANUAL_TRACKING_MILESTONES, MILESTONE_LABELS, type AdminO
 import { useDealerDetail } from "./DealerDetail";
 import { DealerForm, termsPayload, valuesFromDealer } from "./DealerForm";
 import { Pager } from "../../../components/ui/Pager";
+import { blockFor, pagesFor, usePaging } from "../../../components/ui/usePaging";
 import { adminInput, btnWhatsApp, btnWhatsAppSmall, Modal, useAdminBase } from "./dealerAdminUi";
 
 // -------------------------------------------------------------------------------------------------
@@ -708,13 +710,18 @@ export function DealerBranding() {
 // Orders (per dealer and global)
 // -------------------------------------------------------------------------------------------------
 
+/** Orders asked for at once. */
+const ORDERS_BLOCK = 100;
+
 export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showDealer: boolean }) {
   const [status, setStatus] = useState("");
   const [dealerFilter, setDealerFilter] = useState("");
   const [page, setPage] = useState(1);
   const [openRow, setOpenRow] = useState<AdminOrderRow | null>(null);
   const effectiveDealerId = dealerId ?? (dealerFilter || undefined);
-  const { data, error, loading, reload } = useApi(() => adminDealers.orders({ dealerId: effectiveDealerId, status: status || undefined, page, pageSize: 25 }), [effectiveDealerId, status, page]);
+  const { block, rowsOnPage } = blockFor(page, undefined, ORDERS_BLOCK);
+  const { data, error, loading, reload } = useApi(() => adminDealers.orders({ dealerId: effectiveDealerId, status: status || undefined, page: block, pageSize: ORDERS_BLOCK }), [effectiveDealerId, status, block]);
+  // Never loaded ahead (useWarm): reading this list also re-sends waiting orders to Odoo.
   // Only the "All dealer orders" view needs a dealer picker — a single dealer's own Orders tab
   // already has `dealerId` fixed and showDealer=false, so skip the extra list call there.
   const { data: dealerOpts } = useApi(
@@ -722,7 +729,13 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
     [showDealer]
   );
   useAdminPendingOrdersRealtime(true, reload);
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  // The only row of its page: show the page before it.
+  const bin = useBinDelete("dealer_order", () => {
+    if (data && rowsOnPage(data.rows).length === 1 && page > 1) setPage(page - 1);
+    reload();
+  });
+  const totalPages = data ? pagesFor(data.total) : 1;
+  const { go, listTop } = usePaging({ page, totalPages: data && !loading && !error ? totalPages : null, setPage });
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
@@ -748,19 +761,21 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
         </div>
         {data && <span className="text-[13px] text-steel-500 whitespace-nowrap" role="status" aria-live="polite">{data.total} order{data.total === 1 ? "" : "s"}</span>}
       </div>
-      {loading && <PageLoading />}
+      {bin.notice}
+      {loading && !data?.rows.length && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {!loading && data && data.rows.length === 0 && <EmptyState title="No dealer orders">Orders placed from the dealer portal appear here.</EmptyState>}
-      {!loading && data && data.rows.length > 0 && (
-        <>
-          <Pager className="mb-3" page={page} totalPages={totalPages} onPage={setPage} />
+      {!error && data && data.rows.length > 0 && (
+        <div className={staleList(loading)} aria-busy={loading}>
+          {listTop}
+          <Pager className="mb-3" page={page} totalPages={totalPages} onPage={go} />
           <div className="bg-white border border-line rounded-lg overflow-x-auto">
             <table className="w-full text-[13px]">
               <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line">
-                <tr><th className="p-3 font-medium">Order</th>{showDealer && <th className="p-3 font-medium">Dealer</th>}<th className="p-3 font-medium">Placed</th><th className="p-3 font-medium">Status</th><th className="p-3 font-medium">Odoo</th><th className="p-3 font-medium text-right">Total</th></tr>
+                <tr><th className="p-3 font-medium">Order</th>{showDealer && <th className="p-3 font-medium">Dealer</th>}<th className="p-3 font-medium">Placed</th><th className="p-3 font-medium">Status</th><th className="p-3 font-medium">Odoo</th><th className="p-3 font-medium text-right">Total</th>{bin.allowed && <th className="p-3 font-medium text-right">Action</th>}</tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {data.rows.map((o) => (
+                {rowsOnPage(data.rows).map((o) => (
                   <tr key={o.id} className="hover:bg-steel-50/50 cursor-pointer" onClick={() => setOpenRow(o)}>
                     <td className="p-3 font-semibold">{o.orderNumber}{o.poReference && <div className="font-normal text-[11.5px] text-steel-500">PO {o.poReference}</div>}</td>
                     {showDealer && (
@@ -773,13 +788,14 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
                     <td className="p-3"><OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} /></td>
                     <td className="p-3">{o.odooOrderName ?? (o.syncPending ? <span className="text-amber-700 font-medium">Sync pending</span> : "—")}</td>
                     <td className="p-3 text-right price font-semibold">{money(o.totalPaise)}</td>
+                    {bin.allowed && <td className="p-3 text-right">{bin.button(o.id, o.orderNumber)}</td>}
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <Pager className="mt-4" page={page} totalPages={totalPages} onPage={setPage} />
-        </>
+          <Pager className="mt-4" page={page} totalPages={totalPages} onPage={go} />
+        </div>
       )}
       {openRow && <OrderModal row={openRow} onClose={() => setOpenRow(null)} onChanged={reload} />}
     </div>
@@ -1196,6 +1212,10 @@ const ACTIVITY_CATEGORIES = [
   { value: "security", label: "Security" },
 ];
 
+const EVENTS_PAGE_SIZE = 50;
+/** Events asked for at once. */
+const EVENTS_BLOCK = 200;
+
 export function DealerActivity() {
   const { detail } = useDealerDetail();
   const [page, setPage] = useState(1);
@@ -1211,12 +1231,13 @@ export function DealerActivity() {
   }, [search]);
   useEffect(() => setPage(1), [category, debouncedSearch, from, to]);
 
+  const { block, rowsOnPage } = blockFor(page, EVENTS_PAGE_SIZE, EVENTS_BLOCK);
   const { data, error, loading, reload } = useApi(
-    () => adminDealers.audit(detail.dealer.id, { page, category: category || undefined, search: debouncedSearch || undefined, from: from || undefined, to: to || undefined }),
-    [detail.dealer.id, page, category, debouncedSearch, from, to]
+    () => adminDealers.audit(detail.dealer.id, { page: block, pageSize: EVENTS_BLOCK, category: category || undefined, search: debouncedSearch || undefined, from: from || undefined, to: to || undefined }),
+    [detail.dealer.id, block, category, debouncedSearch, from, to]
   );
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
-  const events = (data?.rows ?? []).map((r: AuditEntry) => ({ r, what: describeActivity(r, data?.lookups) }));
+  const totalPages = data ? pagesFor(data.total, EVENTS_PAGE_SIZE) : 1;
+  const events = rowsOnPage(data?.rows ?? []).map((r: AuditEntry) => ({ r, what: describeActivity(r, data?.lookups) }));
   const images = useProductImages(events.flatMap((e) => e.what.details.flatMap((d) => (typeof d !== "string" && d.templateId ? [d.templateId] : []))));
   const hasFilters = !!(category || search || from || to);
   const resetFilters = () => {
@@ -1248,11 +1269,11 @@ export function DealerActivity() {
         </div>
         {hasFilters && <button type="button" className={btnOutline} onClick={resetFilters}>Reset</button>}
       </div>
-      {loading && <PageLoading />}
+      {loading && !data?.rows.length && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {!loading && data && data.rows.length === 0 && <EmptyState title={hasFilters ? "No events match these filters" : "No activity yet"} />}
-      {!loading && data && data.rows.length > 0 && (
-        <>
+      {!error && data && data.rows.length > 0 && (
+        <div className={staleList(loading)} aria-busy={loading}>
           <Pager className="mb-3" page={page} totalPages={totalPages} onPage={setPage} summary={`${data.total} events · page ${page} of ${totalPages}`} />
           <div className="bg-white border border-line rounded-lg">
             <table className="w-full text-[12.5px]">
@@ -1279,7 +1300,7 @@ export function DealerActivity() {
             </table>
           </div>
           <Pager className="mt-4" page={page} totalPages={totalPages} onPage={setPage} summary={`${data.total} events · page ${page} of ${totalPages}`} />
-        </>
+        </div>
       )}
     </div>
   );

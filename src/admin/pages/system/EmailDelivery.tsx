@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
+import { STALE_LIST, useLatest, useListLoad } from "../../hooks/useListLoad";
+import { useDebounced } from "../../../hooks/useDebounced";
 import { Pager } from "../../../components/ui/Pager";
+import { blockFor } from "../../../components/ui/usePaging";
 import { Download } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
 import { useAdminToast } from "../../components/AdminToastProvider";
@@ -24,6 +27,8 @@ interface EmailRow {
 }
 
 const PAGE_SIZE = 50;
+/** Rows asked for at once. */
+const BLOCK_SIZE = 200;
 const RETRYABLE_TYPES = new Set(["order_confirmation", "order_processing_delay", "review_approved"]);
 
 function orderName(r: EmailRow): string {
@@ -47,7 +52,9 @@ export default function EmailDelivery() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [status, setStatus] = useState<StatusFilter>("all");
-  const [search, setSearch] = useState("");
+  const [typed, setSearch] = useState("");
+  const search = useDebounced(typed);
+  const { busy, begin } = useListLoad();
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [retryingId, setRetryingId] = useState<string | null>(null);
@@ -63,30 +70,34 @@ export default function EmailDelivery() {
     return q;
   };
 
+  const { block, rowsOnPage } = blockFor(page + 1, PAGE_SIZE, BLOCK_SIZE);
   const load = async (fresh = false) => {
     if (!supabase) return;
-    const cacheKey = `admin:email:${JSON.stringify([page, status, dateFrom, dateTo, search.trim()])}`;
+    const cacheKey = `admin:email:${JSON.stringify([block, status, dateFrom, dateTo, search.trim()])}`;
     const hit = fresh ? undefined : readPrivate<{ rows: EmailRow[]; total: number }>(cacheKey);
     if (hit) {
       setRows(hit.rows);
       setTotal(hit.total);
-    } else setRows(null);
+    }
+    const isLatest = begin(!!hit);
     let query = supabase
       .from("email_log")
       .select("id, email_type, status, order_id, provider_message_id, safe_failure_reason, retry_of, attempt_number, created_at, sent_at, order:orders(odoo_order_name)", { count: "exact" })
       .order("created_at", { ascending: false })
-      .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+      .range((block - 1) * BLOCK_SIZE, block * BLOCK_SIZE - 1);
     query = applyFilters(query);
     const { data, count } = await query;
+    if (!isLatest()) return;
     setRows((data as unknown as EmailRow[] | null) ?? []);
     setTotal(count ?? 0);
     writePrivate(cacheKey, { rows: (data as unknown as EmailRow[] | null) ?? [], total: count ?? 0 });
   };
 
+  const latestLoad = useLatest(load);
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, status, dateFrom, dateTo, search]);
+  }, [block, status, dateFrom, dateTo, search]);
 
   useEffect(() => setPage(0), [status, dateFrom, dateTo, search]);
 
@@ -97,7 +108,7 @@ export default function EmailDelivery() {
     setRetryingId(null);
     if (error || data?.error) showToast(data?.error ?? "Retry failed", "error");
     else showToast("Email sent");
-    await load(true);
+    await latestLoad.current(true);
   };
 
   const exportCsv = async () => {
@@ -153,12 +164,12 @@ export default function EmailDelivery() {
         </div>
         <div>
           <label className="block text-[10.5px] uppercase tracking-wide text-steel-500 mb-1">Type</label>
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. order_confirmation" className="h-9 px-2.5 border border-line text-[12.5px]" />
+          <input value={typed} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. order_confirmation" className="h-9 px-2.5 border border-line text-[12.5px]" />
         </div>
       </div>
 
       <Pager className="mb-3" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${total} entries · page ${page + 1} of ${totalPages}`} />
-      <div className="border border-line overflow-x-auto">
+      <div className={`border border-line overflow-x-auto transition-opacity duration-150 ${busy ? STALE_LIST : ""}`} aria-busy={busy}>
         <table className="w-full text-[13px]">
           <thead>
             <tr className="border-b border-line bg-steel-50 text-left text-[11px] uppercase tracking-wide text-steel-500">
@@ -173,13 +184,13 @@ export default function EmailDelivery() {
             </tr>
           </thead>
           <tbody>
-            {rows === null && (
+            {(rows === null || (busy && rows.length === 0)) && (
               <tr><td colSpan={8} className="p-6 text-center text-steel-500"><Loader /></td></tr>
             )}
-            {rows?.length === 0 && (
+            {!busy && rows?.length === 0 && (
               <tr><td colSpan={8} className="p-6 text-center text-steel-500">No matching emails.</td></tr>
             )}
-            {rows?.map((row) => (
+            {rowsOnPage(rows ?? []).map((row) => (
               <tr key={row.id} className="border-b border-line last:border-b-0">
                 <td className="p-3 font-medium">{row.email_type}</td>
                 <td className="p-3 text-steel-500">{orderName(row)}</td>

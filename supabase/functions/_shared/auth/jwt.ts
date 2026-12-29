@@ -13,6 +13,16 @@
 // locally from the request's own Authorization header costs no extra network round trip, and is
 // exactly what `supabase.auth.mfa.getAuthenticatorAssuranceLevel()` does internally on the client.
 
+/** The user id a token claims. NOT verified: only for fetching something early that is used once the token checks out. */
+export function claimedUserId(jwt: string): string | null {
+  try {
+    const decoded = JSON.parse(atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))) as { sub?: unknown };
+    return typeof decoded.sub === "string" && /^[0-9a-f-]{36}$/i.test(decoded.sub) ? decoded.sub : null;
+  } catch {
+    return null;
+  }
+}
+
 export function decodeJwtAal(jwt: string): "aal1" | "aal2" | null {
   try {
     const payload = jwt.split(".")[1];

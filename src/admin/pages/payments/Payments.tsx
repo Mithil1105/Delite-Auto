@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
+import { STALE_LIST, useLatest, useListLoad } from "../../hooks/useListLoad";
+import { useDebounced } from "../../../hooks/useDebounced";
 import { Pager } from "../../../components/ui/Pager";
+import { blockFor, LIST_PAGE_SIZE as PAGE_SIZE, pagesFor, usePaging } from "../../../components/ui/usePaging";
 import { supabase } from "../../../lib/supabaseClient";
 import { formatINR } from "../../../lib/format";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { Panel, Badge, Drawer, KeyValue } from "../../analytics/ui";
+import { useBinDelete } from "../../components/BinDelete";
 import { Loader } from "../../../components/ui/Loader";
 
 type PaymentStatus = "created" | "pending" | "authorized" | "paid" | "failed" | "expired" | "refunded";
@@ -46,7 +50,6 @@ interface Kpis {
   paid_awaiting_sync: number;
 }
 
-const PAGE_SIZE = 50;
 
 function maskId(id: string | null): string {
   if (!id) return "—";
@@ -91,6 +94,9 @@ function KpiCard({ label, value, tone }: { label: string; value: number; tone?: 
   );
 }
 
+/** Rows asked for at once. */
+const BLOCK_SIZE = 100;
+
 /**
  * Real Admin visibility into payment_attempts — previously nowhere in the UI. Server-side
  * filter/sort/search/pagination via public.admin_payments_list / admin_payments_kpis (see
@@ -108,7 +114,9 @@ export default function Payments() {
   const [status, setStatus] = useState<"all" | PaymentStatus>("all");
   const [method, setMethod] = useState<"all" | "online" | "cod">("all");
   const [syncState, setSyncState] = useState<"all" | SyncState>("all");
-  const [search, setSearch] = useState("");
+  const [typed, setSearch] = useState("");
+  const search = useDebounced(typed);
+  const { busy, begin } = useListLoad();
   const [sort, setSort] = useState<SortMode>("newest");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -129,14 +137,16 @@ export default function Payments() {
     if (data) writePrivate(cacheKey, data);
   };
 
+  const { block, rowsOnPage } = blockFor(page + 1, PAGE_SIZE, BLOCK_SIZE);
   const loadRows = async (fresh = false) => {
     if (!supabase) return;
-    const cacheKey = `admin:payments:rows:${JSON.stringify([page, status, method, syncState, search, sort, dateFrom, dateTo])}`;
+    const cacheKey = `admin:payments:rows:${JSON.stringify([block, status, method, syncState, search, sort, dateFrom, dateTo])}`;
     const hit = fresh ? undefined : readPrivate<{ rows: PaymentRow[]; total: number }>(cacheKey);
     if (hit) {
       setRows(hit.rows);
       setTotal(hit.total);
-    } else setRows(null);
+    }
+    const isLatest = begin(!!hit);
     const { data, error } = await supabase.rpc("admin_payments_list", {
       p_status: status === "all" ? null : [status],
       p_method: method === "all" ? null : method,
@@ -145,9 +155,10 @@ export default function Payments() {
       p_end: dateTo ? periodEnd : null,
       p_search: search.trim() || null,
       p_sort: sort,
-      p_limit: PAGE_SIZE,
-      p_offset: page * PAGE_SIZE,
+      p_limit: BLOCK_SIZE,
+      p_offset: (block - 1) * BLOCK_SIZE,
     });
+    if (!isLatest()) return;
     if (error) {
       setRows([]);
       setTotal(0);
@@ -163,10 +174,20 @@ export default function Payments() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dateFrom, dateTo]);
 
+  const latestLoadRows = useLatest(loadRows);
   useEffect(() => {
     loadRows();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, status, method, syncState, search, sort, dateFrom, dateTo]);
+  }, [block, status, method, syncState, search, sort, dateFrom, dateTo]);
+
+  const shown = rowsOnPage(rows ?? []);
+  const latestLoadKpis = useLatest(loadKpis);
+  // The only row of its page: show the page before it.
+  const bin = useBinDelete("payment", () => {
+    if (shown.length === 1 && page > 0) setPage(page - 1);
+    void Promise.all([latestLoadRows.current(true), latestLoadKpis.current(true)]);
+  });
+  const { go, listTop } = usePaging({ page: page + 1, totalPages: total > 0 ? pagesFor(total) : null, setPage: (n) => setPage(n - 1) });
 
   useEffect(() => setPage(0), [status, method, syncState, search, sort, dateFrom, dateTo]);
 
@@ -177,7 +198,7 @@ export default function Payments() {
     setRetrying(false);
     if (error || data?.error) showToast(data?.error ?? "Retry failed — still pending", "error");
     else showToast("Odoo sync succeeded");
-    await Promise.all([loadRows(true), loadKpis(true)]);
+    await Promise.all([latestLoadRows.current(true), loadKpis(true)]);
     if (selected?.id === row.id) {
       const refreshed = (rows ?? []).find((r) => r.id === row.id);
       if (refreshed) setSelected(refreshed);
@@ -203,7 +224,7 @@ export default function Payments() {
       </div>
 
       <div className="flex flex-wrap gap-3 mb-4">
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, order, provider ID" className="h-9 px-2.5 border border-line text-[12.5px] min-w-[240px]" />
+        <input value={typed} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, order, provider ID" className="h-9 px-2.5 border border-line text-[12.5px] min-w-[240px]" />
         <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-9 px-2.5 border border-line text-[12.5px]">
           <option value="all">All statuses</option>
           <option value="created">Created</option>
@@ -237,8 +258,10 @@ export default function Payments() {
         </select>
       </div>
 
-      <Pager className="mb-3" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${rangeFrom}–${rangeTo} of ${total}`} />
-      <div className="border border-line overflow-x-auto">
+      {bin.notice}
+      {listTop}
+      <Pager className="mb-3" page={page + 1} totalPages={totalPages} onPage={go} summary={`${rangeFrom}–${rangeTo} of ${total}`} />
+      <div className={`border border-line overflow-x-auto transition-opacity duration-150 ${busy ? STALE_LIST : ""}`} aria-busy={busy}>
         <table className="w-full text-[13px]">
           <thead>
             <tr className="border-b border-line bg-steel-50 text-left text-[11px] uppercase tracking-wide text-steel-500">
@@ -254,13 +277,13 @@ export default function Payments() {
             </tr>
           </thead>
           <tbody>
-            {rows === null && (
+            {(rows === null || (busy && rows.length === 0)) && (
               <tr><td colSpan={9} className="p-6 text-center text-steel-500"><Loader /></td></tr>
             )}
-            {rows?.length === 0 && (
+            {!busy && rows?.length === 0 && (
               <tr><td colSpan={9} className="p-6 text-center text-steel-500">No payment attempts yet.</td></tr>
             )}
-            {rows?.map((row) => (
+            {shown.map((row) => (
               <tr key={row.id} onClick={() => setSelected(row)} className="border-b border-line last:border-b-0 cursor-pointer hover:bg-steel-50/50">
                 <td className="p-3 text-steel-500 whitespace-nowrap">{new Date(row.created_at).toLocaleString()}</td>
                 <td className="p-3">{row.customer_name || row.customer_email || "—"}</td>
@@ -269,7 +292,7 @@ export default function Payments() {
                 <td className="p-3"><StatusBadge row={row} /></td>
                 <td className="p-3">
                   <Badge tone={row.odoo_sync_status === "failed" ? "bad" : row.odoo_sync_status === "syncing" ? "warn" : row.odoo_sync_status === "synced" ? "good" : "neutral"}>
-                    {row.odoo_sync_status}
+                    {row.odoo_sync_status === "not_applicable" ? "Not needed" : row.odoo_sync_status}
                   </Badge>
                 </td>
                 <td className="p-3 text-steel-500">{row.odoo_order_name ?? "—"}</td>
@@ -277,13 +300,14 @@ export default function Payments() {
                   <CopyableId id={row.razorpay_payment_id ?? row.razorpay_order_id} label="Provider ID" />
                 </td>
                 <td className="p-3" onClick={(e) => e.stopPropagation()}>
-                  {row.odoo_sync_pending ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                  {row.odoo_sync_pending && (
                     <button type="button" disabled={retrying} onClick={() => retry(row)} className="btn-outline !px-3 !py-1.5 text-[12px] disabled:opacity-50">
                       {retrying ? "Retrying…" : "Retry"}
                     </button>
-                  ) : (
-                    <span className="text-steel-300">—</span>
                   )}
+                  {bin.button(row.id, `Payment of ${formatINR(row.amount)}`)}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -292,7 +316,7 @@ export default function Payments() {
       </div>
 
       {total > 0 && (totalPages > 1
-        ? <Pager className="mt-4" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${rangeFrom}–${rangeTo} of ${total}`} />
+        ? <Pager className="mt-4" page={page + 1} totalPages={totalPages} onPage={go} summary={`${rangeFrom}–${rangeTo} of ${total}`} />
         : <p className="mt-4 text-[13px] text-steel-500">{rangeFrom}–{rangeTo} of {total}</p>)}
 
       <Drawer open={!!selected} onClose={() => setSelected(null)} title={selected ? formatINR(selected.amount) : ""} subtitle={selected ? new Date(selected.created_at).toLocaleString() : ""}>

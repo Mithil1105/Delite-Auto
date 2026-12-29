@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from "react";
+import { Suspense } from "react";
 import { lazyPage, prefetchIdle } from "./lib/progress";
 import { PageLoader } from "./components/ui/Loader";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
@@ -123,19 +123,7 @@ const AnalyticsRecommendations = lazyPage(() => import("./admin/analytics/pages/
 const AnalyticsGeography = lazyPage(() => import("./admin/analytics/pages/Geography"));
 const AnalyticsAcquisition = lazyPage(() => import("./admin/analytics/pages/Acquisition"));
 
-// Fetch the code for the most-visited next pages once the first page is idle, so the click is instant.
-function preloadLikelyPages() {
-  void import("./pages/Shop");
-  void import("./pages/ProductDetail");
-  void import("./pages/Cart");
-}
-
 export default function App() {
-  useEffect(() => {
-    const timer = window.setTimeout(preloadLikelyPages, 2500);
-    return () => window.clearTimeout(timer);
-  }, []);
-
   return (
     <LanguageProvider>
       <AuthProvider>

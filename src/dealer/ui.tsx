@@ -1,3 +1,4 @@
+import { fastPhoto } from "../lib/photo";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { PageLoader } from "../components/ui/Loader";
 import { AlertTriangle, Inbox } from "lucide-react";
@@ -27,6 +28,7 @@ export function useApi<T>(loader: () => Promise<T>, deps: unknown[]): { data: T 
   const quiet = useRef(false);
   const shown = useRef(false);
   shown.current = data !== null;
+  const awaited = useRef(false); // the screen shows a loader or faded rows for an answer that has not come
 
   useEffect(
     () =>
@@ -42,12 +44,14 @@ export function useApi<T>(loader: () => Promise<T>, deps: unknown[]): { data: T 
     const silent = quiet.current;
     quiet.current = false;
     if (!silent) setError(null);
-    const { promise, key: cacheKey } = captureReads(loaderRef.current);
+    const { promise, key: cacheKey } = captureReads(loaderRef.current, tick > 0 ? "fresh" : undefined);
     if (cacheKey !== null && readCache.has(cacheKey)) {
       setData(readCache.get(cacheKey) as T);
       setLoading(false);
+      awaited.current = false;
     } else if (!silent) {
       setLoading(true);
+      awaited.current = true;
     }
     promise.then(
       (res) => {
@@ -56,18 +60,20 @@ export function useApi<T>(loader: () => Promise<T>, deps: unknown[]): { data: T 
         setError(null);
         setData(res);
         setLoading(false);
+        awaited.current = false;
       },
       (err) => {
         if (cancelled) return;
         const failure = err instanceof ApiError ? err : new ApiError("NETWORK", "Something went wrong — please try again.");
         // A background refresh that couldn't reach the server leaves the screen as it was. Any other
         // answer (the product was removed, say) replaces it.
-        if (silent && shown.current) {
+        if (silent && shown.current && !awaited.current) {
           if (failure.code === "NETWORK") return;
           setData(null);
         }
         setError(failure);
         setLoading(false);
+        awaited.current = false;
       }
     );
     return () => {
@@ -79,6 +85,45 @@ export function useApi<T>(loader: () => Promise<T>, deps: unknown[]): { data: T 
   const reload = useCallback(() => setTick((t) => t + 1), []);
   return { data, error, loading, reload };
 }
+
+/** Asks ahead of time and remembers the answer, so the screen that needs it opens with it. */
+export async function readAhead(load: () => Promise<unknown>): Promise<void> {
+  const { promise, key } = captureReads(load, "ahead");
+  const answer = await promise;
+  if (key !== null) readCache.set(key, answer);
+}
+
+/**
+ * Gets the answers for the other choices of a filter ready, one at a time, once the page itself is showing. Build the
+ * loaders with the same function as the page's own useApi loader, so both use the same remembered answer.
+ * Only for actions that change nothing: order lists also re-send waiting orders to Odoo, so never load those ahead.
+ */
+export function useWarm(ready: boolean, loaders: (() => Promise<unknown>)[]): void {
+  const waiting = useRef(loaders);
+  waiting.current = loaders;
+  useEffect(() => {
+    if (!ready) return;
+    let stopped = false;
+    const run = async () => {
+      for (const load of waiting.current) {
+        if (stopped) return;
+        try {
+          await readAhead(load);
+        } catch {
+          return; // the click itself will ask again and show the problem
+        }
+      }
+    };
+    const t = setTimeout(run, 300);
+    return () => {
+      stopped = true;
+      clearTimeout(t);
+    };
+  }, [ready]);
+}
+
+/** A list whose filter just changed: still readable, but nothing in it can be pressed by mistake. */
+export const staleList = (loading: boolean) => `transition-opacity duration-150 ${loading ? "pointer-events-none opacity-50" : ""}`;
 
 /** First load of a page or tab: the brand animation, with no placeholder boxes. */
 export function PageLoading() {
@@ -143,7 +188,7 @@ export function formatDateTime(iso: string): string {
 export function ProductThumb({ url, name, className = "w-16 h-16" }: { url: string | null; name: string; className?: string }) {
   const [failed, setFailed] = useState(false);
   if (url && !failed) {
-    return <img src={url} alt={name} loading="lazy" onError={() => setFailed(true)} className={`${className} object-contain bg-white rounded-md border border-line`} />;
+    return <img src={fastPhoto(url)} alt={name} loading="lazy" onError={() => setFailed(true)} className={`${className} object-contain bg-white rounded-md border border-line`} />;
   }
   return (
     <div className={`${className} grid place-items-center rounded-md border border-line bg-gradient-to-br from-steel-50 to-steel-100 text-steel-500 font-display text-lg`} aria-hidden>

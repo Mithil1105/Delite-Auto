@@ -28,6 +28,8 @@ export function AdminProductPicker({
   const [searching, setSearching] = useState(false);
   const [selectedProducts, setSelectedProducts] = useState<Map<number, Product>>(new Map());
   const [resolving, setResolving] = useState(true);
+  // Products already looked up or picked here; moving or removing one asks for nothing again.
+  const known = useRef(new Set<number>());
 
   useEffect(() => {
     let cancelled = false;
@@ -52,17 +54,20 @@ export function AdminProductPicker({
   // the id list changes — keyed on the serialized list so identical selections don't re-fetch.
   const key = selectedIds.join(",");
   useEffect(() => {
-    if (selectedIds.length === 0) {
-      setSelectedProducts(new Map());
+    const missing = selectedIds.filter((id) => !known.current.has(id));
+    if (missing.length === 0) {
       setResolving(false);
       return;
     }
     let cancelled = false;
     setResolving(true);
-    catalogService.getProductsPage({ page: 1, pageSize: selectedIds.length, ids: selectedIds }).then((r) => {
+    catalogService.getProductsPage({ page: 1, pageSize: missing.length, ids: missing }).then((r) => {
       if (cancelled) return;
-      setSelectedProducts(new Map(r.items.map((p) => [p.odooId!, p])));
+      missing.forEach((id) => known.current.add(id));
+      setSelectedProducts((old) => new Map([...old, ...r.items.map((p) => [p.odooId!, p] as const)]));
       setResolving(false);
+    }).catch(() => {
+      if (!cancelled) setResolving(false);
     });
     return () => {
       cancelled = true;
@@ -74,6 +79,8 @@ export function AdminProductPicker({
   const add = (product: Product) => {
     if (!product.odooId || selectedIds.includes(product.odooId)) return;
     if (selectedIds.length >= maxItems) return;
+    known.current.add(product.odooId);
+    setSelectedProducts((old) => new Map(old).set(product.odooId!, product));
     onChange([...selectedIds, product.odooId]);
   };
 
@@ -135,11 +142,10 @@ export function AdminProductPicker({
             className="w-full h-10 pl-9 pr-3 border border-line text-[13.5px] focus:outline-none focus:border-ink"
           />
         </div>
-        <div className="border border-line divide-y divide-line max-h-[420px] overflow-y-auto">
-          {searching && <div className="p-4 text-[12.5px] text-steel-500">Searching…</div>}
+        <div className={`border border-line divide-y divide-line max-h-[420px] overflow-y-auto transition-opacity duration-150 ${searching && results.length > 0 ? "opacity-60" : ""}`} aria-busy={searching}>
+          {searching && results.length === 0 && <div className="p-4 text-[12.5px] text-steel-500">Searching…</div>}
           {!searching && results.length === 0 && <div className="p-4 text-[12.5px] text-steel-500">No products found.</div>}
-          {!searching &&
-            results.map((p) => {
+          {results.map((p) => {
               const already = p.odooId ? selectedIds.includes(p.odooId) : true;
               return (
                 <div key={p.id} className="flex items-center gap-2.5 p-2.5">

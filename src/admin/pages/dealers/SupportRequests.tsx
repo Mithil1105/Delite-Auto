@@ -1,22 +1,30 @@
 import { useState } from "react";
 import { Pager } from "../../../components/ui/Pager";
+import { blockFor, pagesFor, usePaging } from "../../../components/ui/usePaging";
 import { Link } from "react-router-dom";
 import { SUPPORT_STATUSES } from "../../../../supabase/functions/_shared/dealer/types";
 import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { SUPPORT_CATEGORY_LABELS, SUPPORT_PRIORITY, SUPPORT_STATUS, type SupportStatus } from "../../../dealer/lib/support";
 import { ApiError } from "../../../dealer/lib/transport";
-import { btnPrimary, EmptyState, ErrorState, formatDateTime, inputClass, labelClass, PageLoading, Spinner, useApi } from "../../../dealer/ui";
+import { btnPrimary, EmptyState, ErrorState, formatDateTime, inputClass, labelClass, PageLoading, Spinner, staleList, useWarm, useApi } from "../../../dealer/ui";
 import { adminDealers, type AdminSupportRequest } from "./adminDealerApi";
 import { adminInput, ADMIN_ACCENT_STYLE } from "./dealerAdminUi";
 
+/** Rows asked for at once. */
+const BLOCK_SIZE = 100;
 const pill = "inline-block text-[11.5px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap";
 
 /** Every dealer's support requests, most urgent first. */
 export function SupportRequests() {
   const [status, setStatus] = useState("unresolved");
   const [page, setPage] = useState(1);
-  const { data, error, loading, reload } = useApi(() => adminDealers.supportRequests({ status: status || undefined, page }), [status, page]);
+  const { block, rowsOnPage } = blockFor(page, undefined, BLOCK_SIZE);
+  const load = (wanted: string) => () => adminDealers.supportRequests({ status: wanted || undefined, page: block, pageSize: BLOCK_SIZE });
+  const { data, error, loading, reload } = useApi(load(status), [status, block]);
+  useWarm(!!data, [...SUPPORT_STATUSES, ""].map(load));
   useAdminPendingOrdersRealtime(true, reload);
+  const totalPages = data ? pagesFor(data.total) : 1;
+  const { go, listTop } = usePaging({ page, totalPages: data && !loading && !error ? totalPages : null, setPage });
 
   return (
     <div className="p-6 lg:p-10 max-w-5xl" style={ADMIN_ACCENT_STYLE}>
@@ -28,14 +36,15 @@ export function SupportRequests() {
         {SUPPORT_STATUSES.map((s) => <option key={s} value={s}>{SUPPORT_STATUS[s].label}</option>)}
         <option value="">All requests</option>
       </select>
-      {loading && !data && <PageLoading />}
+      {loading && !data?.rows.length && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {data && data.rows.length === 0 && <EmptyState title="No requests">Nothing to show for this filter.</EmptyState>}
-      {data && <Pager page={page} totalPages={Math.max(1, Math.ceil(data.total / data.pageSize))} onPage={setPage} summary={`${data.total} requests · page ${page}`} />}
-      <ul className="space-y-3">
-        {data?.rows.map((r) => <Card key={r.id} request={r} onSaved={reload} />)}
+      {data && !error && !loading && data.rows.length === 0 && <EmptyState title="No requests">Nothing to show for this filter.</EmptyState>}
+      {listTop}
+      {data && <Pager className="mb-3" page={page} totalPages={totalPages} onPage={go} summary={`${data.total} requests · page ${page} of ${totalPages}`} />}
+      <ul className={`space-y-3 ${staleList(loading)}`} aria-busy={loading}>
+        {!error && data && rowsOnPage(data.rows).map((r) => <Card key={r.id} request={r} onSaved={reload} />)}
       </ul>
-      {data && <Pager className="mt-4" page={page} totalPages={Math.max(1, Math.ceil(data.total / data.pageSize))} onPage={setPage} summary={`${data.total} requests · page ${page}`} />}
+      {data && <Pager className="mt-4" page={page} totalPages={totalPages} onPage={go} summary={`${data.total} requests · page ${page} of ${totalPages}`} />}
     </div>
   );
 }

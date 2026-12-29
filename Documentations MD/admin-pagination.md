@@ -8,9 +8,9 @@
 | File           | `Documentations MD/admin-pagination.md` |
 | Branch         | `jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support` |
 | Owner          | Jay |
-| Status         | Done (front end only); not yet tried while signed in; not committed |
+| Status         | Done; merged to main 2026-12-29 |
 | Created        | 2026-12-09 |
-| Last updated   | 2026-12-09 |
+| Last updated   | 2026-12-29 |
 
 ## Summary
 
@@ -51,9 +51,22 @@ name can still be set from Access → Edit), and each entry shows its first deta
   line when there is only one page.
 - Dealer portal Orders keeps the page in the address (`?page=`) through a small `goPage`.
 
+- `src/components/ui/usePaging.tsx` (2026-12-29): `LIST_PAGE_SIZE` (10), and `usePaging`, which brings the top of the
+  list back into view on a page change and opens the last page when a filter or removal leaves fewer pages. Used by
+  Dealers, Support requests, Product requests and its History, and the portal's Orders, Catalogue, My Products and
+  Support. All ask for 10 except the Catalogue grid (12, full rows). My Products and Support arrive whole from the
+  server (newest 100 and 50) and are split in the browser.
+
+- **Instant page changes** (2026-12-29): `blockFor(page, pageSize, blockSize)` in `usePaging.tsx`. A list asks for a
+  block of rows once and turns its pages in the browser; the server is asked again only when a page falls outside the
+  block. Blocks: Dealers, Support requests, dealer Orders (admin and portal), Orders, Payments, price grid 100; Product
+  requests, History, Recycle bin 50; portal Catalogue 48; Reviews, Activity, Activity log, Email delivery 200. Never ask
+  for more than the server's own maximum. Order lists are never loaded ahead (reading them re-sends waiting orders to
+  Odoo). "Deleted the only row" looks at the rows on the page, not the block. Lists that showed 50 a page still do.
+
 ## Interfaces / data
 
-None. No server or database change.
+`dealers.list` reads its numbers with one database function, `dealer_list_stats` (see `site-wide-speed.md`).
 
 ## Dependencies
 
@@ -77,3 +90,7 @@ The public shop's pager was left as it is; say if you want the go-to-page box th
 |------------|--------|--------|
 | 2026-12-09 | Claude | Added the shared pager and put it above and below every admin and dealer-portal list; removed "Add name" from the activity log and collapsed entry details behind View more / View less. Front end only. |
 | 2026-12-09 | Claude | Removed the Go button: type a page and press Enter (or leave the box) to jump. |
+| 2026-12-29 | Claude | Dealer lists show 10 per page with the bar above and below; a page change shows the top of the list; too high a page opens the last one. New `usePaging`. Local only. |
+| 2026-12-29 | Claude | Page changes no longer wait for the server: lists load a block and turn pages in the browser. The Recycle bin's Products section now shows 10 a page like the others. |
+| 2026-12-29 | Claude | Dealers list: the ⋮ menu is drawn over the page (`RowMenu`, a portal), so opening it no longer makes the table scroll or leaves an empty strip; it opens upwards near the bottom of the screen. No trailing dots on Suspend and Archive. Local only. |
+| 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |

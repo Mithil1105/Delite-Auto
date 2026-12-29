@@ -63,7 +63,7 @@ export default function Overview() {
     Promise.all([
       getPageSections("homepage"),
       getLastPublication("homepage"),
-      supabase.from("orders").select("id", { count: "exact", head: true }),
+      supabase.from("admin_orders").select("id", { count: "exact", head: true }),
       supabase.from("product_reviews").select("id", { count: "exact", head: true }).eq("status", "pending"),
       supabase.from("admin_activity_log").select("action, created_at").order("created_at", { ascending: false }).limit(5),
       supabase.from("payment_attempts").select("id", { count: "exact", head: true }).eq("odoo_sync_pending", true),

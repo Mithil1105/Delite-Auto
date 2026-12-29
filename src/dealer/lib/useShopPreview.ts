@@ -131,6 +131,11 @@ export function useShopPreview(mine: MyListing) {
 
   const pages = Math.max(1, Math.ceil(total / PER_PAGE));
   const items = list.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  // Never "nothing found" while the answer is still coming: the last cards stay, faded.
+  const waiting = loading && (!current || need === Infinity || items.length < PER_PAGE);
+  const last = useRef<{ items: ShopItem[]; total: number; pages: number; minePage: number | null } | null>(null);
+  if (!waiting) last.current = { items, total, pages, minePage };
+  const shown = waiting && last.current ? last.current : { items, total, pages, minePage };
   return {
     filters,
     change: (part: Partial<ShopFilters>) => {
@@ -139,13 +144,10 @@ export function useShopPreview(mine: MyListing) {
     },
     page,
     setPage,
-    pages,
-    items,
-    total,
-    minePage,
+    ...shown,
     categories,
-    // Never "nothing found" while the answer is still coming.
-    loading: loading && (!current || need === Infinity || items.length < PER_PAGE),
+    loading: waiting && !last.current,
+    changing: waiting && !!last.current,
     failed,
     retry: () => setAttempt((n) => n + 1),
   };

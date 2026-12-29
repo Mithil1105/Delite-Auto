@@ -40,6 +40,11 @@ export function HomeCategoryProductSection({
   topSlot?: ReactNode;
 }) {
   const railRef = useRef<RailHandle>(null);
+  // While another tab loads, the last products stay in place (faded) so the page does not jump.
+  const [last, setLast] = useState<Product[]>([]);
+  if (products.length > 0 && products !== last && products.map((p) => p.id).join() !== last.map((p) => p.id).join()) setLast(products);
+  const waiting = loading && products.length === 0 && last.length > 0;
+  const shown = waiting ? last : products;
   const [bounds, setBounds] = useState({ canScrollPrev: false, canScrollNext: false });
 
   return (
@@ -76,8 +81,10 @@ export function HomeCategoryProductSection({
       <div className="mb-5">
         <PillTabs value={activeTab} onChange={onTabChange} options={tabs} variant="segmented" />
       </div>
-      {products.length > 0 ? (
-        <ProductCarousel ref={railRef} products={products} variant="home-category" hideArrows onBoundsChange={setBounds} />
+      {shown.length > 0 ? (
+        <div className={`transition-opacity duration-150 ${waiting ? "pointer-events-none opacity-50" : ""}`} aria-busy={waiting}>
+          <ProductCarousel ref={railRef} products={shown} variant="home-category" hideArrows onBoundsChange={setBounds} />
+        </div>
       ) : (
         <div className="grid min-h-[12rem] place-items-center rounded-2xl border border-dashed border-line bg-white/60 px-4 text-center text-[14px] text-steel-500" aria-live="polite">
           {loading ? "…" : emptyLabel ?? ""}

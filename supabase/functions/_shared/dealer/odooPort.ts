@@ -19,6 +19,11 @@ import type { OdooProductTemplateRecord } from "../odoo/types.ts";
 import type { NewOdooProduct, OdooPort } from "./ports.ts";
 import type { DealerRow, DeliveryInfo, OdooProductSummary, OdooVariantInfo, TaxRecordLite, WebsiteProduct, WebsiteProductState } from "./types.ts";
 
+/** Above this the admin's product list is filtered by Odoo, page by page, instead of in the browser. */
+const ALL_PRODUCTS_LIMIT = 5000;
+const WEBSITE_PRODUCT_FIELDS = ["id", "name", "default_code", "list_price", "active", "is_published", "public_categ_ids", "product_variant_count", "write_date"];
+interface WebsiteProductRecord { id: number; name: string; default_code: string | false; list_price: number; active: boolean; is_published: boolean; public_categ_ids: number[]; product_variant_count: number; write_date: string }
+
 /** Priority order when a sale order has more than one picking — the furthest-along one wins
  * (same list customer-order-detail/index.ts uses for the storefront's own delivery display). */
 const PICKING_STATE_PRIORITY = ["done", "assigned", "confirmed", "waiting", "draft", "cancel"];
@@ -341,28 +346,47 @@ export class OdooDealerPort implements OdooPort {
   }
 
   // Never from the display cache either: a product must show its new state right after a click.
+  /** The whole list in one go, so the admin can filter it in the browser. Null when there are more than that can hold. */
+  async allWebsiteProducts() {
+    const everything = [["sale_ok", "=", true], ["active", "in", [true, false]]];
+    const [rows, names, variants] = await Promise.all([
+      withRetry(() => odooSearchRead<WebsiteProductRecord>(this.config, "product.template", everything, WEBSITE_PRODUCT_FIELDS, { limit: ALL_PRODUCTS_LIMIT + 1, order: "id asc" })),
+      withRetry(() => getCategoryNameMap(this.config)),
+      withRetry(() => odooSearchRead<{ product_tmpl_id: [number, string]; default_code: string }>(this.config, "product.product", [["product_tmpl_id.sale_ok", "=", true], ["active", "in", [true, false]], ["default_code", "!=", false]], ["product_tmpl_id", "default_code"], { limit: 4 * ALL_PRODUCTS_LIMIT })),
+    ]);
+    if (rows.length > ALL_PRODUCTS_LIMIT) return null;
+    const skus = new Map<number, string[]>();
+    for (const v of variants) skus.set(v.product_tmpl_id[0], [...(skus.get(v.product_tmpl_id[0]) ?? []), v.default_code]);
+    return rows.map((r) => {
+      const others = (skus.get(r.id) ?? []).filter((sku) => sku !== r.default_code);
+      return { ...this.toWebsiteProduct(r, names), ...(others.length > 0 ? { variantSkus: others.join(" ") } : {}) };
+    });
+  }
+
+  private toWebsiteProduct(r: WebsiteProductRecord, names: Map<number, string>): WebsiteProduct {
+    return {
+      templateId: r.id,
+      name: r.name,
+      sku: r.default_code || null,
+      pricePaise: Math.round(r.list_price * 100),
+      imageUrl: buildMediaUrl(this.supabaseUrl, "product.template", r.id, "image_512", r.write_date),
+      vehicle: (["car", "bike"] as const).filter((v) => r.public_categ_ids.includes(VEHICLE_TYPE_CATEGORY_IDS[v])).join(", ") || null,
+      brand: r.public_categ_ids.filter((id) => classifyCategoryId(id) === "brand").map((id) => names.get(id)).filter(Boolean).join(", ") || null,
+      variants: r.product_variant_count,
+      state: !r.active ? "archived" : r.is_published ? "live" : "hidden",
+    };
+  }
+
   async websiteProducts(q: { text?: string; state?: WebsiteProductState; templateId?: number; offset: number; limit: number }) {
     const domain: unknown[] = q.templateId ? [["id", "=", q.templateId], ["active", "in", [true, false]]] : [["sale_ok", "=", true], ["active", "=", q.state !== "archived"]];
     if (!q.templateId && (q.state === "live" || q.state === "hidden")) domain.push(["is_published", "=", q.state === "live"]);
     for (const word of searchWords(q.text)) domain.push("|", "|", ["name", "ilike", word], ["default_code", "ilike", word], ["product_variant_ids.default_code", "ilike", word]);
-    return withRetry(async () => {
-      const total = await odooSearchCount(this.config, "product.template", domain);
-      const rows = await odooSearchRead<{ id: number; name: string; default_code: string | false; list_price: number; active: boolean; is_published: boolean; public_categ_ids: number[]; product_variant_count: number; write_date: string }>(
-        this.config, "product.template", domain, ["id", "name", "default_code", "list_price", "active", "is_published", "public_categ_ids", "product_variant_count", "write_date"], { offset: q.offset, limit: q.limit, order: "id asc" });
-      const names = await getCategoryNameMap(this.config);
-      const items = rows.map((r): WebsiteProduct => ({
-        templateId: r.id,
-        name: r.name,
-        sku: r.default_code || null,
-        pricePaise: Math.round(r.list_price * 100),
-        imageUrl: buildMediaUrl(this.supabaseUrl, "product.template", r.id, "image_512", r.write_date),
-        vehicle: (["car", "bike"] as const).filter((v) => r.public_categ_ids.includes(VEHICLE_TYPE_CATEGORY_IDS[v])).join(", ") || null,
-        brand: r.public_categ_ids.filter((id) => classifyCategoryId(id) === "brand").map((id) => names.get(id)).filter(Boolean).join(", ") || null,
-        variants: r.product_variant_count,
-        state: !r.active ? "archived" : r.is_published ? "live" : "hidden",
-      }));
-      return { items, total };
-    });
+    const [total, rows, names] = await Promise.all([
+      withRetry(() => odooSearchCount(this.config, "product.template", domain)),
+      withRetry(() => odooSearchRead<WebsiteProductRecord>(this.config, "product.template", domain, WEBSITE_PRODUCT_FIELDS, { offset: q.offset, limit: q.limit, order: "id asc" })),
+      withRetry(() => getCategoryNameMap(this.config)),
+    ]);
+    return { items: rows.map((r) => this.toWebsiteProduct(r, names)), total };
   }
 
   /** Odoo archives and brings back the product's variants together with it. */

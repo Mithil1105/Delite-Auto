@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "../lib/supabaseClient";
 
 export interface ReviewRow {
@@ -31,7 +31,9 @@ export function useProductReviews(odooTemplateId: number | undefined) {
   const [reviews, setReviews] = useState<ReviewRow[]>([]);
   const [loading, setLoading] = useState(!!odooTemplateId);
 
+  const turn = useRef(0); // an answer for the previous product is dropped
   const refresh = useCallback(async () => {
+    const mine = ++turn.current;
     if (!supabase || !odooTemplateId) {
       setLoading(false);
       return;
@@ -43,6 +45,7 @@ export function useProductReviews(odooTemplateId: number | undefined) {
       .eq("odoo_template_id", odooTemplateId)
       .eq("status", "approved")
       .order("created_at", { ascending: false });
+    if (mine !== turn.current) return;
     setReviews((data as ReviewRow[] | null) ?? []);
     setLoading(false);
   }, [odooTemplateId]);

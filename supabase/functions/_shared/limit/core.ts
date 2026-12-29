@@ -5,6 +5,9 @@ export interface LimitRule {
   name: string;
   limit: number;
   windowSeconds: number;
+  /** Starts the handler while the counter is still being asked. The handler must await `allowed` before it does
+   * anything but look up who is calling. */
+  alongside?: boolean;
 }
 
 /** Returns 0 when allowed, otherwise the seconds to wait. */
@@ -23,17 +26,24 @@ export function clientIp(req: Request): string {
 export function limitedHandler(
   count: HitCounter,
   rule: LimitRule,
-  handler: (req: Request) => Response | Promise<Response>,
+  handler: (req: Request, allowed: Promise<boolean>) => Response | Promise<Response>,
   cors: (req: Request) => Record<string, string> = DEFAULT_CORS,
 ): (req: Request) => Promise<Response> {
   return async (req) => {
-    if (req.method !== "OPTIONS") {
-      let wait = 0;
+    if (req.method === "OPTIONS") return handler(req, Promise.resolve(true));
+    const counted = (async () => {
       try {
-        wait = await count(`${rule.name}:${clientIp(req)}`, rule.limit, rule.windowSeconds);
+        return await count(`${rule.name}:${clientIp(req)}`, rule.limit, rule.windowSeconds);
       } catch (err) {
         console.error("[rate-limit] counter unavailable:", err instanceof Error ? err.message : err);
+        return 0;
       }
+    })();
+    const allowed = counted.then((wait) => wait <= 0);
+    const early = rule.alongside ? Promise.resolve(handler(req, allowed)) : null;
+    early?.catch(() => {}); // reported by the await below, unless the caller is over the limit
+    {
+      const wait = await counted;
       if (wait > 0) {
         const message = `Too many requests — please try again in ${wait} seconds`;
         // `error` is an object for the dealer client and carries the same text for the others.
@@ -43,6 +53,6 @@ export function limitedHandler(
         });
       }
     }
-    return handler(req);
+    return early ?? handler(req, allowed);
   };
 }

@@ -91,6 +91,10 @@ export class SupabaseDealerRepo implements DealerRepo {
   async getDealer(id: string) {
     return check(await this.db.from("dealers").select("*").eq("id", id).maybeSingle(), "getDealer") as DealerRow | null;
   }
+  async getDealers(ids: string[]) {
+    if (ids.length === 0) return [];
+    return check(await this.db.from("dealers").select("*").in("id", ids), "getDealers") as DealerRow[];
+  }
   async getDealerBySlug(slug: string) {
     return check(await this.db.from("dealers").select("*").eq("portal_slug", slug).maybeSingle(), "getDealerBySlug") as DealerRow | null;
   }
@@ -114,29 +118,24 @@ export class SupabaseDealerRepo implements DealerRepo {
   async dealerStats(ids: string[]) {
     const out = new Map<string, DealerStats>();
     if (ids.length === 0) return out;
-    const users = check(await this.db.from("dealer_users").select("dealer_id,email,role,last_login_at").in("dealer_id", ids), "dealerStats.users") as { dealer_id: string; email: string; role: string; last_login_at: string | null }[];
-    await Promise.all(
-      ids.map(async (id) => {
-        const [count, last, pending] = await Promise.all([
-          this.db.from("dealer_product_access").select("id", { count: "exact", head: true }).eq("dealer_id", id),
-          this.db.from("dealer_orders").select("created_at").eq("dealer_id", id).order("created_at", { ascending: false }).limit(1),
-          this.db.from("dealer_orders").select("id,order_number,status").eq("dealer_id", id).eq("status", "quotation").order("created_at", { ascending: false }).limit(1),
-        ]);
-        const mine = users.filter((u) => u.dealer_id === id);
-        const pendingRow = pending.data?.[0] as { id: string; order_number: string; status: OrderStatus } | undefined;
-        out.set(id, {
-          assignedCount: count.count ?? 0,
-          lastOrderAt: (last.data?.[0] as { created_at: string } | undefined)?.created_at ?? null,
-          lastLoginAt: mine.map((u) => u.last_login_at).filter((x): x is string => !!x).sort().pop() ?? null,
-          ownerEmail: mine.find((u) => u.role === "owner")?.email ?? null,
-          pendingOrder: pendingRow ? { id: pendingRow.id, orderNumber: pendingRow.order_number, status: pendingRow.status } : null,
-        });
-      })
-    );
+    const rows = check(await this.db.rpc("dealer_list_stats", { p_ids: ids }), "dealerStats") as { dealer_id: string; assigned_count: number; last_order_at: string | null; last_login_at: string | null; owner_email: string | null; pending_id: string | null; pending_number: string | null }[];
+    for (const r of rows) {
+      out.set(r.dealer_id, {
+        assignedCount: Number(r.assigned_count),
+        lastOrderAt: r.last_order_at,
+        lastLoginAt: r.last_login_at,
+        ownerEmail: r.owner_email,
+        pendingOrder: r.pending_id ? { id: r.pending_id, orderNumber: r.pending_number ?? "", status: "quotation" } : null,
+      });
+    }
     return out;
   }
   async getBranding(dealerId: string) {
     return check(await this.db.from("dealer_branding").select("*").eq("dealer_id", dealerId).maybeSingle(), "getBranding") as BrandingRow | null;
+  }
+  async getBrandings(dealerIds: string[]) {
+    if (dealerIds.length === 0) return [];
+    return check(await this.db.from("dealer_branding").select("*").in("dealer_id", dealerIds), "getBrandings") as BrandingRow[];
   }
   async upsertBranding(dealerId: string, patch: Partial<Omit<BrandingRow, "dealer_id" | "updated_at">>) {
     return check(await this.db.from("dealer_branding").upsert({ dealer_id: dealerId, ...patch, updated_at: new Date().toISOString() }, { onConflict: "dealer_id" }).select("*").single(), "upsertBranding") as BrandingRow;
@@ -144,6 +143,12 @@ export class SupabaseDealerRepo implements DealerRepo {
 
   async listDealerUsers(dealerId: string) {
     return check(await this.db.from("dealer_users").select("*").eq("dealer_id", dealerId), "listDealerUsers") as DealerUserRow[];
+  }
+  async getDealerAccount(authUserId: string) {
+    const row = check(await this.db.from("dealer_users").select("*, dealer:dealers(*)").eq("auth_user_id", authUserId).maybeSingle(), "getDealerAccount") as (DealerUserRow & { dealer: DealerRow | null }) | null;
+    if (!row) return { user: null, dealer: null };
+    const { dealer, ...user } = row;
+    return { user: user as DealerUserRow, dealer };
   }
   async getDealerUserByAuthId(authUserId: string) {
     return check(await this.db.from("dealer_users").select("*").eq("auth_user_id", authUserId).maybeSingle(), "getDealerUserByAuthId") as DealerUserRow | null;
@@ -245,8 +250,8 @@ export class SupabaseDealerRepo implements DealerRepo {
   async getOrderByKey(dealerId: string, key: string) {
     return check(await this.db.from("dealer_orders").select("*").eq("dealer_id", dealerId).eq("idempotency_key", key).maybeSingle(), "getOrderByKey") as OrderRow | null;
   }
-  async listOrders(f: { dealerId?: string; dealerIds?: string[]; status?: OrderStatus; offset: number; limit: number }) {
-    let q = this.db.from("dealer_orders").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(f.offset, f.offset + f.limit - 1);
+  async listOrders(f: { forAdminList?: boolean; dealerId?: string; dealerIds?: string[]; status?: OrderStatus; offset: number; limit: number }) {
+    let q = this.db.from(f.forAdminList ? "admin_dealer_orders" : "dealer_orders").select("*", { count: "exact" }).order("created_at", { ascending: false }).range(f.offset, f.offset + f.limit - 1);
     if (f.dealerId) q = q.eq("dealer_id", f.dealerId);
     if (f.dealerIds) q = q.in("dealer_id", f.dealerIds.length ? f.dealerIds : ["00000000-0000-0000-0000-000000000000"]);
     if (f.status) q = q.eq("status", f.status);
@@ -440,7 +445,11 @@ export class SupabaseDealerRepo implements DealerRepo {
   }
   async productRequestsByTemplate(templateIds: number[]) {
     if (templateIds.length === 0) return [];
-    return (check(await this.db.from("dealer_product_requests").select("*").in("odoo_template_id", templateIds), "productRequestsByTemplate") ?? []) as ProductRequestRow[];
+    // The ids travel in the address, which has a length limit.
+    const parts: number[][] = [];
+    for (let i = 0; i < templateIds.length; i += 500) parts.push(templateIds.slice(i, i + 500));
+    const found = await Promise.all(parts.map(async (ids) => (check(await this.db.from("dealer_product_requests").select("*").in("odoo_template_id", ids), "productRequestsByTemplate") ?? []) as ProductRequestRow[]));
+    return found.flat();
   }
   async listProductRequests(f: { dealerId?: string; onlyIds?: string[]; status?: ProductRequestStatus; askedRemoval?: boolean; offset: number; limit: number }) {
     if (f.onlyIds && f.onlyIds.length === 0) return { rows: [], total: 0 };

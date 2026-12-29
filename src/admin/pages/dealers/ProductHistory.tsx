@@ -1,11 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import { Pager } from "../../../components/ui/Pager";
+import { blockFor, pagesFor, usePaging } from "../../../components/ui/usePaging";
 import { SelectMenu, type SelectOption } from "../../../components/ui/SelectMenu";
 import { ApiError } from "../../../dealer/lib/transport";
-import { btnDanger, btnOutline, EmptyState, ErrorState, formatDate, inputClass, labelClass, PageLoading, ProductThumb, Spinner, useApi } from "../../../dealer/ui";
+import { btnDanger, btnOutline, EmptyState, ErrorState, formatDate, inputClass, labelClass, PageLoading, ProductThumb, Spinner, staleList, useWarm, useApi } from "../../../dealer/ui";
 import { adminDealers, type DealerListRow, type ProductHistoryEntry } from "./adminDealerApi";
 
+/** Rows asked for at once. Each needs its product and photo links, so not more. */
+const BLOCK_SIZE = 50;
 const DECISIONS: SelectOption[] = [
   { value: "decisions", label: "All decisions" },
   { value: "product.approved", label: "Approved" },
@@ -77,11 +80,16 @@ export function ProductHistory({ version, dealer, onView, onDeleted }: { version
   };
 
   const dealers = useApi(() => (dealer ? Promise.resolve({ rows: [] as DealerListRow[] }) : adminDealers.list({ pageSize: 100, sortBy: "name", sortDir: "asc" })), [dealer]);
+  const { block, rowsOnPage } = blockFor(page, undefined, BLOCK_SIZE);
+  const load = (wanted: string) => () => adminDealers.productHistory({ show: wanted, perProduct: true, dealerId: dealerId || undefined, search: words || undefined, from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined, to: to ? new Date(`${to}T23:59:59.999`).toISOString() : undefined, page: block, pageSize: BLOCK_SIZE });
   // Whole days in the admin's own time zone, both ends included.
   const { data, error, loading, reload } = useApi(
-    () => adminDealers.productHistory({ show, perProduct: true, dealerId: dealerId || undefined, search: words || undefined, from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined, to: to ? new Date(`${to}T23:59:59.999`).toISOString() : undefined, page }),
-    [show, dealerId, words, from, to, page, version]
+    load(show),
+    [show, dealerId, words, from, to, block, version]
   );
+  useWarm(!!data, DECISIONS.map((d) => load(d.value)));
+  const totalPages = data ? pagesFor(data.total) : 1;
+  const { go, listTop } = usePaging({ page, totalPages: data && !loading && !error ? totalPages : null, setPage });
   const filtered = show !== DECISIONS[0].value || !!(chosenDealer || from || to || search);
   const reset = () => {
     setShow(DECISIONS[0].value);
@@ -100,7 +108,7 @@ export function ProductHistory({ version, dealer, onView, onDeleted }: { version
     setProblem(null);
     try {
       await adminDealers.deleteProductHistory(r.entityId ?? "");
-      if (data?.rows.length === 1 && page > 1) setPage(page - 1);
+      if (data && rowsOnPage(data.rows).length === 1 && page > 1) setPage(page - 1);
       onDeleted(valueOf(r).name ?? "Product");
     } catch (err) {
       setProblem(err instanceof ApiError ? err.message : "Couldn't delete this. Please try again");
@@ -124,14 +132,16 @@ export function ProductHistory({ version, dealer, onView, onDeleted }: { version
         </div>
       </div>
       {problem && <p role="alert" className="mb-3 text-[13px] text-sale">{problem}</p>}
-      {loading && !data && <PageLoading />}
+      {loading && !data?.rows.length && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {data && !error && data.rows.length === 0 && <EmptyState title={filtered ? "Nothing matches these filters" : "No decisions yet"}>{filtered ? "Try another filter or press Reset." : "Products you approve, reject or archive will be listed here."}</EmptyState>}
+      {data && !error && !loading && data.rows.length === 0 && <EmptyState title={filtered ? "Nothing matches these filters" : "No decisions yet"}>{filtered ? "Try another filter or press Reset." : "Products you approve, reject or archive will be listed here."}</EmptyState>}
       {data && !error && data.rows.length > 0 && (
         <>
-          <p className="mb-2 text-[12.5px] text-steel-500">{data.total} {data.total === 1 ? "product" : "products"}</p>
-          <ul className="divide-y divide-line rounded-lg border border-line bg-white text-[13px]" aria-busy={loading}>
-            {data.rows.map((r) => (
+          {listTop}
+          {totalPages === 1 && <p className="mb-2 text-[12.5px] text-steel-500">{data.total} {data.total === 1 ? "product" : "products"}</p>}
+          <Pager className="mb-3" page={page} totalPages={totalPages} onPage={go} summary={`${data.total} products · page ${page} of ${totalPages}`} />
+          <ul className={`divide-y divide-line rounded-lg border border-line bg-white text-[13px] ${staleList(loading)}`} aria-busy={loading}>
+            {rowsOnPage(data.rows).map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-4">
                 <div className="flex min-w-0 flex-1 basis-[280px] items-center gap-3">
                   <ProductThumb url={r.product?.photos[0]?.url ?? null} name={valueOf(r).name ?? "Product"} className="w-14 h-14 shrink-0" />
@@ -150,7 +160,7 @@ export function ProductHistory({ version, dealer, onView, onDeleted }: { version
               </li>
             ))}
           </ul>
-          {data.total > data.pageSize && <Pager className="mt-4" page={page} totalPages={Math.ceil(data.total / data.pageSize)} onPage={setPage} summary={`Page ${page} of ${Math.ceil(data.total / data.pageSize)}`} />}
+          <Pager className="mt-4" page={page} totalPages={totalPages} onPage={go} summary={`${data.total} products · page ${page} of ${totalPages}`} />
         </>
       )}
     </div>

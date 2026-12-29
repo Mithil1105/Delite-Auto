@@ -278,7 +278,8 @@ export const dealerApi = {
   createSupportRequest: (p: { category: SupportCategory; priority: SupportPriority; subject: string; description: string; orderNumber?: string }) => callApi<{ request: SupportRequest }>("dealer-portal", "support.create", p),
   me: () => callApi<Me>("dealer-portal", "me"),
   meEssential: () => callApi<MeEssential>("dealer-portal", "me.essential"),
-  meExtra: () => callApi<MeExtra>("dealer-portal", "me.extra"),
+  /** "numbers" comes from the database, "featured" from Odoo: asked apart so the numbers never wait. */
+  meExtra: (part: "numbers" | "featured") => callApi<Partial<MeExtra>>("dealer-portal", "me.extra", { part }),
   catalog: (p: { q?: string; page?: number; pageSize?: number; categoryId?: number; companyId?: number }) => callApi<CatalogPage>("dealer-portal", "catalog.list", p),
   searchIndex: () => callApi<{ items: SearchIndexProduct[] }>("dealer-portal", "catalog.index"),
   categories: (companyId?: number) => callApi<{ categories: { id: number; name: string; count: number; company?: boolean }[] }>("dealer-portal", "catalog.categories", companyId ? { companyId } : {}),

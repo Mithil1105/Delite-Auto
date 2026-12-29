@@ -1,12 +1,20 @@
 import { filterWords } from "../../../lib/search";
 import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
+import { STALE_LIST, useLatest, useListLoad } from "../../hooks/useListLoad";
+import { useDebounced } from "../../../hooks/useDebounced";
 import { Pager } from "../../../components/ui/Pager";
+import { blockFor, LIST_PAGE_SIZE as PAGE_SIZE, pagesFor, usePaging } from "../../../components/ui/usePaging";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "../../../lib/supabaseClient";
 import { formatINR } from "../../../lib/format";
 import { useLang } from "../../../i18n/LanguageContext";
+import { useBinDelete } from "../../components/BinDelete";
+import { btnOutline } from "../../../dealer/ui";
 import { Loader } from "../../../components/ui/Loader";
+
+/** Rows asked for at once. */
+const BLOCK_SIZE = 100;
 
 interface OrderRow {
   id: string;
@@ -21,7 +29,6 @@ interface OrderRow {
   payment_status: string;
 }
 
-const PAGE_SIZE = 50;
 
 /** Payment and fulfilment are different concepts — never conflated (spec #47). */
 function PaymentBadge({ method, status }: { method: "online" | "cod"; status: string }) {
@@ -39,35 +46,40 @@ export default function AdminOrders() {
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
   const [openingId, setOpeningId] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
+  const [typed, setSearch] = useState("");
+  const search = useDebounced(typed);
+  const { busy, begin } = useListLoad();
   const [paymentMethod, setPaymentMethod] = useState<"all" | "online" | "cod">("all");
   const [paymentStatus, setPaymentStatus] = useState<"all" | "created" | "pending" | "authorized" | "paid" | "failed" | "refunded">("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [sort, setSort] = useState<"newest" | "oldest" | "amount_desc" | "amount_asc">("newest");
 
+  const { block, rowsOnPage } = blockFor(page + 1, PAGE_SIZE, BLOCK_SIZE);
   const load = async () => {
     if (!supabase) return;
     // Show what this screen last held for these filters at once; the request below refreshes it.
-    const cacheKey = `admin:orders:${JSON.stringify([page, paymentMethod, paymentStatus, dateFrom, dateTo, search, sort])}`;
+    const cacheKey = `admin:orders:${JSON.stringify([block, paymentMethod, paymentStatus, dateFrom, dateTo, search, sort])}`;
     const hit = readPrivate<{ orders: OrderRow[]; total: number }>(cacheKey);
     if (hit) {
       setOrders(hit.orders);
       setTotal(hit.total);
-    } else setOrders(null);
+    }
+    const isLatest = begin(!!hit);
     const orderColumn = sort === "amount_desc" || sort === "amount_asc" ? "subtotal" : "created_at";
     const ascending = sort === "oldest" || sort === "amount_asc";
     let query = supabase
-      .from("orders")
+      .from("admin_orders") // orders without the ones in the recycle bin
       .select("id, user_id, odoo_sale_order_id, odoo_order_name, status, subtotal, shipping_name, created_at, payment_method, payment_status", { count: "exact" })
       .order(orderColumn, { ascending })
-      .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+      .range((block - 1) * BLOCK_SIZE, block * BLOCK_SIZE - 1);
     if (paymentMethod !== "all") query = query.eq("payment_method", paymentMethod);
     if (paymentStatus !== "all") query = query.eq("payment_status", paymentStatus);
     if (dateFrom) query = query.gte("created_at", new Date(dateFrom).toISOString());
     if (dateTo) query = query.lte("created_at", new Date(`${dateTo}T23:59:59`).toISOString());
     for (const word of filterWords(search)) query = query.or(`shipping_name.ilike.%${word}%,odoo_order_name.ilike.%${word}%`);
     const { data, count } = await query;
+    if (!isLatest()) return;
     setOrders((data as OrderRow[] | null) ?? []);
     setTotal(count ?? 0);
     writePrivate(cacheKey, { orders: (data as OrderRow[] | null) ?? [], total: count ?? 0 });
@@ -76,7 +88,16 @@ export default function AdminOrders() {
   useEffect(() => {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, paymentMethod, paymentStatus, dateFrom, dateTo, search, sort]);
+  }, [block, paymentMethod, paymentStatus, dateFrom, dateTo, search, sort]);
+
+  const shown = rowsOnPage(orders ?? []);
+  const latestLoad = useLatest(load);
+  // The only row of its page: show the page before it.
+  const bin = useBinDelete("order", () => {
+    if (shown.length === 1 && page > 0) setPage(page - 1);
+    void latestLoad.current();
+  });
+  const { go, listTop } = usePaging({ page: page + 1, totalPages: total > 0 ? pagesFor(total) : null, setPage: (n) => setPage(n - 1) });
 
   useEffect(() => setPage(0), [paymentMethod, paymentStatus, dateFrom, dateTo, search, sort]);
 
@@ -99,7 +120,7 @@ export default function AdminOrders() {
       <h2 className="font-display uppercase text-[13.5px] mb-4">{t("admin.ordersTab")}</h2>
 
       <div className="flex flex-wrap gap-3 mb-4">
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search order / customer" className="h-9 px-2.5 border border-line text-[12.5px] min-w-[220px]" />
+        <input value={typed} onChange={(e) => setSearch(e.target.value)} placeholder="Search order / customer" className="h-9 px-2.5 border border-line text-[12.5px] min-w-[220px]" />
         <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as typeof paymentMethod)} className="h-9 px-2.5 border border-line text-[12.5px]">
           <option value="all">All methods</option>
           <option value="online">Online</option>
@@ -123,15 +144,17 @@ export default function AdminOrders() {
           <option value="amount_asc">Total low → high</option>
         </select>
       </div>
-      <Pager className="mb-3" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${total} orders · page ${page + 1} of ${totalPages}`} />
+      {bin.notice}
+      {listTop}
+      <Pager className="mb-3" page={page + 1} totalPages={totalPages} onPage={go} summary={`${total} orders · page ${page + 1} of ${totalPages}`} />
 
-      {orders === null && <Loader label={t("account.loadingOrders")} />}
-      {orders !== null && orders.length === 0 && <p className="text-[13.5px] text-steel-500">{t("admin.noOrders")}</p>}
+      {(orders === null || (busy && orders.length === 0)) && <Loader label={t("account.loadingOrders")} />}
+      {orders !== null && !busy && orders.length === 0 && <p className="text-[13.5px] text-steel-500">{t("admin.noOrders")}</p>}
 
       {orders !== null && orders.length > 0 && (
-        <div className="flex flex-col divide-y divide-line border-y border-line">
-          {orders.map((o) => (
-            <div key={o.id} onClick={() => navigate(`/admin/orders/${o.id}`)} className="flex items-center justify-between py-4 text-[13.5px] cursor-pointer hover:bg-steel-50/50">
+        <div className={`flex flex-col divide-y divide-line border-y border-line transition-opacity duration-150 ${busy ? STALE_LIST : ""}`} aria-busy={busy}>
+          {shown.map((o) => (
+            <div key={o.id} onClick={() => navigate(`/admin/orders/${o.id}`)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 py-4 text-[13.5px] cursor-pointer hover:bg-steel-50/50">
               <div>
                 <div className="font-semibold flex items-center gap-2">
                   {o.odoo_order_name ?? o.id.slice(0, 8)}
@@ -141,25 +164,26 @@ export default function AdminOrders() {
                   {o.shipping_name} · {new Date(o.created_at).toLocaleString()} · order: {o.status}
                 </div>
               </div>
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-3">
                 <span className="font-semibold price">{formatINR(o.subtotal)}</span>
                 {o.odoo_sale_order_id && (
                   <button
                     type="button"
                     disabled={openingId === o.id}
                     onClick={(e) => openInOdoo(o, e)}
-                    className="flex items-center gap-1 text-[12.5px] font-semibold text-brand-700 hover:underline disabled:opacity-50"
+                    className={`${btnOutline} !h-9 !px-3`}
                   >
                     {t("admin.openInOdoo")}
                   </button>
                 )}
+                {bin.button(o.id, o.odoo_order_name ?? o.id.slice(0, 8))}
               </div>
             </div>
           ))}
         </div>
       )}
 
-      <Pager className="mt-4" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${total} orders · page ${page + 1} of ${totalPages}`} />
+      <Pager className="mt-4" page={page + 1} totalPages={totalPages} onPage={go} summary={`${total} orders · page ${page + 1} of ${totalPages}`} />
     </div>
   );
 }

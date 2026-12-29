@@ -362,10 +362,9 @@ export function createProductRequests<A extends Admin>(ctx: Context<A>) {
         const status = optStr(p, "status", 20);
         if (status && !(PRODUCT_REQUEST_STATUSES as readonly string[]).includes(status)) throw new DealerError("VALIDATION", "Status is not valid");
         const { rows, total } = await repo.listProductRequests({ onlyIds: dealersFor(a, p), status: (status ?? undefined) as ProductRequestStatus | undefined, askedRemoval: optBool(p, "askedRemoval") === true, offset, limit: pageSize });
-        const [urls, states] = await Promise.all([urlsFor(rows), statesFor(rows)]);
-        const names = new Map<string, string>();
-        for (const id of new Set(rows.map((r) => r.dealer_id))) names.set(id, (await repo.getDealer(id))?.display_name ?? "Dealer");
-        return { page, pageSize, total, rows: rows.map((r) => ({ ...adminView(r, urls, states), dealerId: r.dealer_id, dealerName: names.get(r.dealer_id)! })) };
+        const [urls, states, dealers] = await Promise.all([urlsFor(rows), statesFor(rows), repo.getDealers([...new Set(rows.map((r) => r.dealer_id))])]);
+        const names = new Map(dealers.map((d) => [d.id, d.display_name]));
+        return { page, pageSize, total, rows: rows.map((r) => ({ ...adminView(r, urls, states), dealerId: r.dealer_id, dealerName: names.get(r.dealer_id) ?? "Dealer" })) };
       },
 
       /** Everything that waits for an admin: new products, and dealers asking to remove one. */

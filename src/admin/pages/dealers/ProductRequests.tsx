@@ -4,12 +4,13 @@ import { Link, useSearchParams } from "react-router-dom";
 import { rupeesToPaise } from "../../../../supabase/functions/_shared/dealer/pricing";
 import { PRODUCT_REQUEST_STATUSES } from "../../../../supabase/functions/_shared/dealer/types";
 import { Pager } from "../../../components/ui/Pager";
+import { blockFor, pagesFor, usePaging } from "../../../components/ui/usePaging";
 import { SelectMenu, type SelectOption } from "../../../components/ui/SelectMenu";
 import { useProductSelectOptions } from "../../../dealer/lib/productSelectOptions";
 import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { goneFromOdoo, PRODUCT_STATUS, VEHICLE_LABELS, type ProductVehicle } from "../../../dealer/lib/productRequests";
 import { ApiError } from "../../../dealer/lib/transport";
-import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, inputClass, labelClass, money, PageLoading, ProductThumb, Spinner, useApi } from "../../../dealer/ui";
+import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, inputClass, labelClass, money, PageLoading, ProductThumb, Spinner, staleList, useWarm, useApi } from "../../../dealer/ui";
 import { showFieldProblem } from "../../../lib/fieldProblem";
 import { supabase } from "../../../lib/supabaseClient";
 import { adminDealers, type AdminProductRequest } from "./adminDealerApi";
@@ -18,6 +19,8 @@ import { useDealerDetail } from "./DealerDetail";
 import { ArchiveProductModal } from "./ArchiveProductModal";
 import { ProductHistory } from "./ProductHistory";
 
+/** Rows asked for at once; also the most the server sends. */
+const BLOCK_SIZE = 50;
 const pill = "inline-block text-[11.5px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap";
 
 type Act = "approve" | "changes" | "reject" | "archive" | "keep";
@@ -56,7 +59,10 @@ export function ProductRequests({ dealer }: { dealer?: string }) {
   /** The product just deleted from History. Its message is red, so it never looks like an approval. */
   const [deleted, setDeleted] = useState<string | null>(null);
   const [open, setOpen] = useState<{ kind: Act; request: AdminProductRequest } | null>(null);
-  const { data, error, loading, reload } = useApi(() => adminDealers.productRequests({ dealerId: dealer, page, ...(status === REMOVALS ? { askedRemoval: true } : { status: status || undefined }) }), [dealer, status, page]);
+  const { block, rowsOnPage } = blockFor(page, undefined, BLOCK_SIZE);
+  const load = (wanted: string) => () => adminDealers.productRequests({ dealerId: dealer, page: block, pageSize: BLOCK_SIZE, ...(wanted === REMOVALS ? { askedRemoval: true } : { status: wanted || undefined }) });
+  const { data, error, loading, reload } = useApi(load(status), [dealer, status, block]);
+  useWarm(!!data && view === "requests", FILTERS.map((f) => load(f.value)));
   const waiting = useApi(() => adminDealers.openProductCount(dealer), [dealer]);
   const removals = waiting.data?.removals ?? 0;
   const refresh = () => {
@@ -65,6 +71,8 @@ export function ProductRequests({ dealer }: { dealer?: string }) {
     waiting.reload();
   };
   useAdminPendingOrdersRealtime(true, refresh);
+  const totalPages = data ? pagesFor(data.total) : 1;
+  const { go: goPage, listTop } = usePaging({ page, totalPages: data && !loading && !error ? totalPages : null, setPage });
   const show = (next: string) => {
     setStatus(next);
     setPage(1);
@@ -107,13 +115,15 @@ export function ProductRequests({ dealer }: { dealer?: string }) {
           {dealer ? `This dealer asks to remove ${removals} product${removals === 1 ? "" : "s"}.` : removals === 1 ? "A dealer asks to remove 1 product." : `Dealers ask to remove ${removals} products.`} <button type="button" onClick={() => show(REMOVALS)} className={btnOutline}>Show</button>
         </p>
       )}
-      {loading && !data && <PageLoading />}
+      {loading && !data?.rows.length && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
-      {data && data.rows.length === 0 && <EmptyState title="No product requests">Nothing to show for this filter.</EmptyState>}
-      <ul className="space-y-3">
-        {data?.rows.map((r) => <Card key={r.id} request={r} onAct={(kind) => { setNotice(null); setOpen({ kind, request: r }); }} />)}
+      {data && !error && !loading && data.rows.length === 0 && <EmptyState title="No product requests">Nothing to show for this filter.</EmptyState>}
+      {listTop}
+      {data && !error && <Pager className="mb-3" page={page} totalPages={totalPages} onPage={goPage} summary={`${data.total} requests · page ${page} of ${totalPages}`} />}
+      <ul className={`space-y-3 ${staleList(loading)}`} aria-busy={loading}>
+        {!error && data && rowsOnPage(data.rows).map((r) => <Card key={r.id} request={r} onAct={(kind) => { setNotice(null); setOpen({ kind, request: r }); }} />)}
       </ul>
-      {data && data.total > data.pageSize && <Pager className="mt-4" page={page} totalPages={Math.ceil(data.total / data.pageSize)} onPage={setPage} summary={`${data.total} requests · page ${page}`} />}
+      {data && !error && <Pager className="mt-4" page={page} totalPages={totalPages} onPage={goPage} summary={`${data.total} requests · page ${page} of ${totalPages}`} />}
       </>}
       {viewing && (
         <Modal title={viewing.title} onClose={() => setViewing(null)} wide>

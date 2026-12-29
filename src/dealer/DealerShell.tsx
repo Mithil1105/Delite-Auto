@@ -1,4 +1,4 @@
-import { createContext, Suspense, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { Bell, ChevronDown, LogOut, Menu, ShoppingCart, X } from "lucide-react";
 import { useDealerAuth } from "./DealerAuth";
@@ -6,13 +6,15 @@ import { SearchSuggest } from "../components/ui/SearchSuggest";
 import { productPath } from "./lib/slug";
 import { heldSearchIndex, loadSearchIndex } from "./lib/searchIndex";
 import { searchProducts, smallPhoto } from "../lib/productSearch";
-import { dealerApi, MILESTONE_LABELS, type Me } from "./lib/dealerApi";
+import { dealerApi, MILESTONE_LABELS, type Me, type MeEssential, type MeExtra } from "./lib/dealerApi";
 import { NotificationBell } from "./NotificationBell";
 import { brandingImageUrl } from "./lib/media";
 import { DEALER_NAV } from "./lib/nav";
 import { ApiError, dataChanged, isDealerPreview } from "./lib/transport";
 import { useDealerOrderRealtime, useDealerPortalRealtime } from "./lib/realtime";
-import { ORDER_STATUS, btnOutline, btnPrimary, ErrorState, money, PageLoading, Spinner } from "./ui";
+import { clearPrivateReads, readPrivate, writePrivate } from "../lib/sessionReadCache";
+import { loadsFor, NEXT_LOADS } from "./lib/pageLoads";
+import { ORDER_STATUS, btnOutline, btnPrimary, ErrorState, money, PageLoading, readAhead, Spinner, useWarm } from "./ui";
 import { SplashLoader } from "../components/ui/Loader";
 import { DealerToastProvider, useDealerToast, type OrderAlert } from "./components/DealerToastProvider";
 import { CartButton } from "../components/cart/CartButton";
@@ -138,8 +140,31 @@ function CartScope({ preview, lines, onLines, children }: { preview: boolean; li
   return preview ? <>{children}</> : <DealerCartProvider initialLines={lines} onLineCount={onLines}>{children}</DealerCartProvider>;
 }
 
+/** The account as last shown in this tab. Kept through the clearing that follows a write; gone at sign-out. */
+const HELD_ME = "portal-me";
+interface HeldMe {
+  userId: string;
+  me: Me;
+  cartLines: number;
+}
+
+function mergeMe(prev: Me | null, essential: MeEssential, numbers?: Partial<MeExtra>, featured?: Partial<MeExtra>): Me {
+  return {
+    dealer: essential.dealer,
+    user: essential.user,
+    branding: essential.branding,
+    terms: essential.terms,
+    support: essential.support,
+    credit: (numbers ? numbers.credit : prev?.credit) ?? null,
+    offers: (numbers ?? prev)?.offers ?? [],
+    stats: { ...((numbers ?? prev)?.stats ?? { assignedProducts: 0, orderableProducts: 0, totalOrders: 0, openOrders: 0 }), cartLines: essential.cartLines },
+    recentOrders: (numbers ?? prev)?.recentOrders ?? [],
+    featured: (featured ?? prev)?.featured ?? [],
+  };
+}
+
 export function DealerShell() {
-  const { ready, signedIn, signOut, email, mustChangePassword } = useDealerAuth();
+  const { ready, signedIn, userId, signOut, email, mustChangePassword } = useDealerAuth();
   const location = useLocation();
   const navigate = useNavigate();
   const [me, setMe] = useState<Me | null>(null);
@@ -168,55 +193,68 @@ export function DealerShell() {
     return () => clearTimeout(timer);
   }, [search, onCatalog, urlQuery, urlParams, navigate]);
 
-  // Two-phase load (perf pass): `me.essential` is DB-only and fast — it unblocks first paint of
-  // the shell (header/branding/nav/cart badge) without waiting on `me.extra`'s Odoo-backed
-  // featured-products call. `me.extra` (stats/credit/offers/recentOrders/featured) then fills in
-  // the dashboard in the background; a failure there must never block or break the portal.
-  useEffect(() => {
-    if (!ready || !signedIn) return;
-    let cancelled = false;
-    setError(null);
-    setExtraLoading(true);
-    dealerApi.meEssential().then(
-      (essential) => {
-        if (cancelled) return;
-        setMe({
-          dealer: essential.dealer,
-          user: essential.user,
-          branding: essential.branding,
-          terms: essential.terms,
-          support: essential.support,
-          credit: null,
-          offers: [],
-          stats: { assignedProducts: 0, orderableProducts: 0, totalOrders: 0, openOrders: 0, cartLines: essential.cartLines },
-          recentOrders: [],
-          featured: [],
-        });
-        setCartLines(essential.cartLines);
-        dealerApi.meExtra().then(
-          (extra) => {
-            if (cancelled) return;
-            setMe((prev) => (prev ? { ...prev, credit: extra.credit, offers: extra.offers, stats: { ...extra.stats, cartLines: prev.stats.cartLines }, recentOrders: extra.recentOrders, featured: extra.featured } : prev));
-            setExtraLoading(false);
-          },
-          () => {
-            if (!cancelled) setExtraLoading(false);
+  // Three answers, asked together: `me.essential` opens the shell, the dashboard's numbers and the featured products
+  // fill in when they come. A problem with the last two must never block or break the portal. What the last visit in
+  // this tab showed is on screen meanwhile. Whether this person may see anything is decided by the server each time.
+  const turn = useRef(0);
+  const end = useRef(signOut);
+  end.current = signOut;
+  const loadMe = useCallback(
+    (quiet: boolean) => {
+      const mine = ++turn.current;
+      const current = () => mine === turn.current;
+      const got: { essential?: MeEssential; numbers?: Partial<MeExtra>; featured?: Partial<MeExtra> } = {};
+      const show = () => {
+        if (current() && got.essential) setMe((prev) => mergeMe(prev, got.essential!, got.numbers, got.featured));
+      };
+      dealerApi.meExtra("numbers").then((n) => { got.numbers = n; show(); }, () => {}).then(() => current() && setExtraLoading(false));
+      dealerApi.meExtra("featured").then((f) => { got.featured = f; show(); }, () => {});
+      dealerApi.meEssential().then(
+        (essential) => {
+          if (!current()) return;
+          got.essential = essential;
+          show();
+          setCartLines(essential.cartLines);
+        },
+        (err) => {
+          if (!current()) return;
+          const failure = err instanceof ApiError ? err : new ApiError("NETWORK", "Couldn't load your account.");
+          if (failure.code === "UNAUTHENTICATED") {
+            clearPrivateReads(HELD_ME);
+            setSessionEnded(true);
+            void end.current();
+          } else if (!quiet || failure.code === "DEALER_INACTIVE" || failure.code === "FORBIDDEN") {
+            clearPrivateReads(HELD_ME);
+            setError(failure);
           }
-        );
-      },
-      (err) => {
-        if (cancelled) return;
-        if (err instanceof ApiError && err.code === "UNAUTHENTICATED") {
-          setSessionEnded(true);
-          signOut();
         }
-        else setError(err instanceof ApiError ? err : new ApiError("NETWORK", "Couldn't load your account."));
-      }
-    );
+      );
+    },
+    []
+  );
+  // Before paint, so a refresh never flashes the loading screen when the account is already known.
+  useLayoutEffect(() => {
+    if (!ready || !signedIn) return;
+    setError(null);
+    const held = userId ? readPrivate<HeldMe>(HELD_ME) : undefined;
+    const known = tick === 0 && held?.userId === userId ? held : undefined;
+    if (known) {
+      setMe(known.me);
+      setCartLines(known.cartLines);
+      setExtraLoading(false);
+    } else {
+      setExtraLoading(true);
+      if (tick === 0) for (const load of loadsFor(location.pathname, location.search)) void readAhead(load).catch(() => {});
+    }
+    loadMe(!!known);
     return () => {
-      cancelled = true;
+      turn.current += 1;
     };
-  }, [ready, signedIn, tick, signOut]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the address matters only on the first load
+  }, [ready, signedIn, userId, tick, loadMe]);
+  useEffect(() => {
+    if (me && userId && !extraLoading) writePrivate(HELD_ME, { userId, me, cartLines } satisfies HeldMe);
+  }, [me, userId, extraLoading, cartLines]);
 
   useEffect(() => setDrawer(false), [location.pathname]);
   const reloadMe = useCallback(() => setTick((t) => t + 1), []);
@@ -224,25 +262,8 @@ export function DealerShell() {
   // Delite changed something this dealer can see: refetch in place, with no loader and no reload.
   const refreshLive = useCallback(() => {
     dataChanged();
-    dealerApi.meEssential().then(
-      (essential) => {
-        setMe((prev) => (prev ? { ...prev, dealer: essential.dealer, user: essential.user, branding: essential.branding, terms: essential.terms, support: essential.support } : prev));
-        setCartLines(essential.cartLines);
-        dealerApi.meExtra().then(
-          (extra) => setMe((prev) => (prev ? { ...prev, credit: extra.credit, offers: extra.offers, stats: { ...extra.stats, cartLines: prev.stats.cartLines }, recentOrders: extra.recentOrders, featured: extra.featured } : prev)),
-          () => {}
-        );
-      },
-      (err) => {
-        if (!(err instanceof ApiError)) return;
-        if (err.code === "DEALER_INACTIVE" || err.code === "FORBIDDEN") setError(err);
-        else if (err.code === "UNAUTHENTICATED") {
-          setSessionEnded(true);
-          signOut();
-        }
-      }
-    );
-  }, [signOut]);
+    loadMe(true);
+  }, [loadMe]);
   useDealerPortalRealtime(me?.dealer.id ?? null, refreshLive);
   // Ready before anyone types, after the screen's own data.
   const dealerId = me?.dealer.id;
@@ -250,6 +271,7 @@ export function DealerShell() {
     if (!dealerId || extraLoading) return;
     void loadSearchIndex(dealerId).catch(() => {});
   }, [dealerId, extraLoading]);
+  useWarm(!!dealerId && !extraLoading, NEXT_LOADS);
 
   if (!ready) return <SplashLoader label="Checking your sign-in…" />;
   if (!signedIn) return <Navigate to={`/login?${sessionEnded ? "expired=1&" : ""}returnTo=${encodeURIComponent(location.pathname + location.search)}`} replace />;

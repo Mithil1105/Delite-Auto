@@ -10,6 +10,10 @@ vi.mock("../dealers/adminDealerApi", () => ({ adminDealers: api }));
 vi.mock("../../../context/AuthContext", () => ({ useAuth: () => auth }));
 vi.mock("../../../dealer/lib/realtime", () => ({ useAdminPendingOrdersRealtime: () => undefined }));
 
+const bin = vi.hoisted(() => ({ rpc: vi.fn() }));
+vi.mock("../../../lib/supabaseClient", () => ({ supabase: { rpc: bin.rpc, auth: { onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }), getSession: async () => ({ data: { session: null } }) } }, isSupabaseConfigured: true }));
+
+import { useBinDelete } from "../../components/BinDelete";
 import { ProductRequests } from "../dealers/ProductRequests";
 import RecycleBin from "../recycle-bin/RecycleBin";
 import ProductBrowser from "./ProductBrowser";
@@ -26,10 +30,12 @@ const click = async (el: HTMLElement) => { await act(async () => el.click()); aw
 const open = async (node: React.ReactNode, at = "/") => { await act(async () => root.render(<MemoryRouter initialEntries={[at]}>{node}</MemoryRouter>)); await settle(); };
 
 beforeEach(() => {
+  bin.rpc.mockReset().mockResolvedValue({ data: { rows: [], total: 0, days: 30, counts: {} }, error: null });
   auth.adminRole = "owner";
   for (const key of Object.keys(api)) delete api[key];
   Object.assign(api, {
     websiteProducts: vi.fn(async () => ({ rows: [mats], total: 1, page: 1, pageSize: 20 })),
+    allWebsiteProducts: vi.fn(async () => ({ rows: [mats, { ...mats, templateId: 9, name: "Seat cover", sku: null, variantSkus: "SC-RED SC-BLUE", state: "hidden" }, { ...mats, templateId: 10, name: "Old horn", state: "archived" }] })),
     websiteProduct: vi.fn(async () => ({ product: mats })),
     websiteProductOpenOrders: vi.fn(async () => ({ count: 0 })),
     setWebsiteProductVisible: vi.fn(async (_id: number, visible: boolean) => ({ state: visible ? "live" : "hidden" })),
@@ -69,6 +75,49 @@ describe("Products page", () => {
     expect(button("Show on website")).toBeTruthy();
   });
 
+  it("filters and searches without asking the server once the whole list is there", async () => {
+    await open(<ProductBrowser />);
+    const names = () => [...host.querySelectorAll("tbody tr")].map((r) => r.querySelector("span.font-medium")!.textContent);
+    expect(names()).toEqual(["Creta mats", "Seat cover"]);
+    api.websiteProducts.mockClear();
+    const choose = async (label: string) => {
+      await act(async () => host.querySelector<HTMLButtonElement>("#pb-state")!.click());
+      await act(async () => [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === label)!.click()); // no waiting
+    };
+    await choose("Hidden");
+    expect(names()).toEqual(["Seat cover"]);
+    await choose("Archived");
+    expect(names()).toEqual(["Old horn"]);
+    await choose("All except archived");
+    const box = host.querySelector<HTMLInputElement>('[aria-label="Search products"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(box, "sc-blue");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(names()).toEqual(["Seat cover"]);
+    expect(api.websiteProducts).not.toHaveBeenCalled();
+  });
+
+  it("goes back a page when the last product of the last page leaves the list", async () => {
+    const many = Array.from({ length: 21 }, (_, i) => ({ ...mats, templateId: 100 + i, name: `P${i}` }));
+    api.allWebsiteProducts.mockResolvedValue({ rows: many });
+    await open(<ProductBrowser />);
+    await click([...host.querySelectorAll("button")].find((b) => b.textContent === "Next")!);
+    expect(host.querySelectorAll("tbody tr")).toHaveLength(1);
+    api.allWebsiteProducts.mockResolvedValue({ rows: many.slice(0, 20) });
+    await act(async () => { const { dataChanged } = await import("../../../dealer/lib/transport"); dataChanged(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(host.querySelectorAll("tbody tr")).toHaveLength(20);
+  });
+
+  it("asks the server for each filter when there are too many products to hold", async () => {
+    api.allWebsiteProducts.mockResolvedValue({ rows: null });
+    await open(<ProductBrowser />);
+    await act(async () => host.querySelector<HTMLButtonElement>("#pb-state")!.click());
+    await click([...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === "Hidden")!);
+    expect(api.websiteProducts).toHaveBeenLastCalledWith({ state: "hidden", search: undefined, page: 1 });
+  });
+
   it("opens the product in the address, and only shows it to merchandising", async () => {
     auth.adminRole = "merchandising";
     await open(<ProductBrowser />, "/?id=738");
@@ -103,7 +152,7 @@ describe("Product requests history", () => {
 
   it("restores from the Recycle bin page, which says when each item is removed and saves the days", async () => {
     await open(<RecycleBin />);
-    expect(host.textContent).toMatch(/Removed for good on.*30 days left/);
+    expect(host.textContent).toMatch(/Removed on.*30 days left/);
     expect(host.querySelector("li")!.textContent).toContain("Deleted");
     expect(host.querySelector("li")!.textContent).not.toMatch(/Approved|Unarchived/);
     expect(button("Save")!.disabled).toBe(true);
@@ -114,9 +163,56 @@ describe("Product requests history", () => {
     });
     await click(button("Save")!);
     expect(api.setProductBinDays).toHaveBeenCalledWith(7);
-    expect(host.textContent).toContain("Saved. Items are removed 7 days after you delete them.");
+    expect(host.textContent).toContain("Saved. Items are removed 7 days after you delete them");
     await click(button("Restore")!);
     expect(api.restoreProductHistory).toHaveBeenCalledWith("r1");
-    expect(host.textContent).toContain("Creta mats is back in History.");
+    expect(host.textContent).toContain("Creta mats is back in History");
+  });
+});
+
+describe("Delete for orders and payments", () => {
+  const reload = vi.fn();
+  function List() {
+    const list = useBinDelete("dealer_order", reload);
+    return <div>{list.notice}{list.button("o1", "SO-1")}</div>;
+  }
+
+  it("sends the order to the recycle bin and says so in red", async () => {
+    await open(<List />);
+    await click(button("Delete")!);
+    expect(bin.rpc).toHaveBeenCalledWith("admin_bin_delete", { p_kind: "dealer_order", p_id: "o1" });
+    expect(reload).toHaveBeenCalled();
+    const notice = host.querySelector('[role="status"]')!;
+    expect(notice.textContent).toContain("SO-1 deleted. It is in the Recycle bin.");
+    expect(notice.className).toContain("text-sale");
+    expect(host.querySelector("a")!.getAttribute("href")).toBe("/admin/recycle-bin?section=dealer_order");
+  });
+
+  it("shows why an order can't be deleted, but not technical errors", async () => {
+    await open(<List />);
+    bin.rpc.mockResolvedValueOnce({ data: null, error: { code: "P0001", message: "Accept or reject this order first" } });
+    await click(button("Delete")!);
+    expect(host.querySelector('[role="alert"]')!.textContent).toBe("Accept or reject this order first");
+    bin.rpc.mockResolvedValueOnce({ data: null, error: { code: "XX000", message: "relation missing" } });
+    await click(button("Delete")!);
+    expect(host.textContent).not.toContain("relation missing");
+  });
+
+  it("is only there for an owner or admin", async () => {
+    auth.adminRole = "support";
+    await open(<List />);
+    expect(button("Delete")).toBeUndefined();
+  });
+
+  it("has a section per kind in the Recycle bin and restores from it", async () => {
+    const item = { id: "p1", title: "S00012", customer: "Asha", amount: 1500, method: "razorpay", status: "paid", createdAt: "2026-12-20T10:00:00Z", deletedAt: new Date().toISOString(), deletedBy: "Jay", goneAt: new Date(Date.now() + 5 * 86_400_000 - 1000).toISOString() };
+    bin.rpc.mockImplementation(async (fn: string, args: { p_kind: string }) => ({ data: fn === "admin_bin_list" ? { rows: args.p_kind === "payment" ? [item] : [], total: args.p_kind === "payment" ? 1 : 0, days: 30, counts: { payment: 1 } } : null, error: null }));
+    await open(<RecycleBin />);
+    expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(["Products1", "Orders", "Payments1", "Dealer orders"]);
+    await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')][2]);
+    expect(host.querySelector("li")!.textContent).toMatch(/Payment of .*S00012 · Asha · Online · paid.*5 days left/);
+    await click(button("Restore")!);
+    expect(bin.rpc).toHaveBeenCalledWith("admin_bin_restore", { p_kind: "payment", p_id: "p1" });
+    expect(host.textContent).toContain("is back in Payments");
   });
 });

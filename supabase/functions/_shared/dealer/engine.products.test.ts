@@ -347,6 +347,7 @@ describe("dealer product requests", () => {
       expect((await list({ state: "hidden" })).map((p: any) => p.templateId)).toEqual([109]);
       expect(await list({ search: "baleno mats" })).toMatchObject([{ templateId: 101, state: "live", pricePaise: 500000, slug: "maruti-baleno-floor-mats--101", dealerName: null }]);
       await expectCode(admin("website.products", { state: "sold" }), "VALIDATION");
+      expect((await admin("website.allProducts")).rows.map((p: any) => p.templateId)).toEqual([101, 102, 103, 104, 105, 106, 107, 108, 109]);
 
       await admin("website.setVisible", { templateId: 101, visible: false });
       expect(odoo.states.get(101)).toEqual({ active: true, published: false });
@@ -356,6 +357,7 @@ describe("dealer product requests", () => {
       await admin("website.archive", { templateId: 101 });
       expect(odoo.states.get(101)).toEqual({ active: false, published: false });
       expect((await list({ state: "archived" })).map((p: any) => p.templateId)).toEqual([101]);
+      expect((await admin("website.allProducts")).rows).toHaveLength(9);
       await expectCode(admin("website.setVisible", { templateId: 101, visible: true }), "CONFLICT");
       await expectCode(admin("website.archive", { templateId: 101 }), "CONFLICT");
       expect(await admin("website.unarchive", { templateId: 101 })).toEqual({ state: "hidden" });
@@ -392,7 +394,7 @@ describe("dealer product requests", () => {
       await admin("products.approve", approval(request));
       expect((await admin("website.products", { search: "creta floor" }, merch)).rows).toMatchObject([{ templateId: 901, dealerName: null }]);
       for (const action of ["website.setVisible", "website.archive", "website.unarchive", "website.openOrders", "products.bin", "dealers.list", "audit.list"]) await expectCode(admin(action, { templateId: 901, visible: true }, merch), "FORBIDDEN");
-      await expectCode(admin("website.products", {}, { id: OWNER.id, role: "support" }), "FORBIDDEN");
+      for (const action of ["website.products", "website.allProducts"]) await expectCode(admin(action, {}, { id: OWNER.id, role: "support" }), "FORBIDDEN");
     });
   });
 });

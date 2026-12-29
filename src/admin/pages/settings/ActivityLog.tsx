@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
 import { readPrivate, writePrivate } from "../../../lib/sessionReadCache";
+import { STALE_LIST, useListLoad } from "../../hooks/useListLoad";
+import { useDebounced } from "../../../hooks/useDebounced";
 import { Pager } from "../../../components/ui/Pager";
+import { blockFor } from "../../../components/ui/usePaging";
 import { Download } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
 import { Loader } from "../../../components/ui/Loader";
@@ -17,6 +20,8 @@ interface ActivityRow {
 }
 
 const PAGE_SIZE = 50;
+/** Rows asked for at once. */
+const BLOCK_SIZE = 200;
 
 function actorName(r: ActivityRow): string {
   const actor = Array.isArray(r.actor) ? r.actor[0] : r.actor;
@@ -39,51 +44,57 @@ export default function ActivityLog() {
   const [page, setPage] = useState(0);
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [actorQuery, setActorQuery] = useState("");
-  const [actionQuery, setActionQuery] = useState("");
+  const [actorTyped, setActorTyped] = useState("");
+  const [actionTyped, setActionTyped] = useState("");
+  const actorQuery = useDebounced(actorTyped).trim();
+  const actionQuery = useDebounced(actionTyped).trim();
+  const { busy, begin } = useListLoad();
   const [exporting, setExporting] = useState(false);
 
+  // Joined strictly while an actor is searched, so entries of other people are left out by the database.
+  const actorField = `actor:profiles!admin_activity_log_actor_id_fkey${actorQuery ? "!inner" : ""}(full_name)`;
   const applyFilters = <T,>(query: T): T => {
     // deno-lint-ignore no-explicit-any
     let q = query as any;
     if (dateFrom) q = q.gte("created_at", new Date(dateFrom).toISOString());
     if (dateTo) q = q.lte("created_at", new Date(`${dateTo}T23:59:59`).toISOString());
-    if (actionQuery.trim()) q = q.ilike("action", `%${actionQuery.trim()}%`);
+    if (actionQuery) q = q.ilike("action", `%${actionQuery}%`);
+    if (actorQuery) q = q.ilike("actor.full_name", `%${actorQuery}%`);
     return q;
   };
 
+  const { block, rowsOnPage } = blockFor(page + 1, PAGE_SIZE, BLOCK_SIZE);
   useEffect(() => {
     if (!supabase) return;
-    const cacheKey = `admin:activity:${JSON.stringify([page, dateFrom, dateTo, actionQuery.trim(), actorQuery.trim()])}`;
+    const cacheKey = `admin:activity:${JSON.stringify([block, dateFrom, dateTo, actionQuery, actorQuery])}`;
     const hit = readPrivate<{ rows: ActivityRow[]; total: number }>(cacheKey);
     if (hit) {
       setRows(hit.rows);
       setTotal(hit.total);
     }
+    const isLatest = begin(!!hit);
     let query = supabase
       .from("admin_activity_log")
-      .select("id, actor_id, action, target_type, target_id, metadata, created_at, actor:profiles!admin_activity_log_actor_id_fkey(full_name)", { count: "exact" })
+      .select(`id, actor_id, action, target_type, target_id, metadata, created_at, ${actorField}`, { count: "exact" })
       .order("created_at", { ascending: false })
-      .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+      .range((block - 1) * BLOCK_SIZE, block * BLOCK_SIZE - 1);
     query = applyFilters(query);
     query.then(({ data, count }) => {
-      let list = (data as unknown as ActivityRow[] | null) ?? [];
-      if (actorQuery.trim()) list = list.filter((r) => actorName(r).toLowerCase().includes(actorQuery.trim().toLowerCase()));
+      if (!isLatest()) return;
+      const list = (data as unknown as ActivityRow[] | null) ?? [];
       setRows(list);
       setTotal(count ?? 0);
       writePrivate(cacheKey, { rows: list, total: count ?? 0 });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, dateFrom, dateTo, actionQuery, actorQuery]);
-
-  useEffect(() => setPage(0), [dateFrom, dateTo, actionQuery, actorQuery]);
+  }, [block, dateFrom, dateTo, actionQuery, actorQuery]);
 
   const exportCsv = async () => {
     if (!supabase) return;
     setExporting(true);
     let query = supabase
       .from("admin_activity_log")
-      .select("action, target_type, target_id, metadata, created_at, actor:profiles!admin_activity_log_actor_id_fkey(full_name)")
+      .select(`actor_id, action, target_type, target_id, metadata, created_at, ${actorField}`)
       .order("created_at", { ascending: false })
       .limit(5000);
     query = applyFilters(query);
@@ -127,28 +138,28 @@ export default function ActivityLog() {
       <div className="flex flex-wrap gap-3 mb-4">
         <div>
           <label className="block text-[10.5px] uppercase tracking-wide text-steel-500 mb-1">From</label>
-          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-9 px-2.5 border border-line text-[12.5px]" />
+          <input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(0); }} className="h-9 px-2.5 border border-line text-[12.5px]" />
         </div>
         <div>
           <label className="block text-[10.5px] uppercase tracking-wide text-steel-500 mb-1">To</label>
-          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9 px-2.5 border border-line text-[12.5px]" />
+          <input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(0); }} className="h-9 px-2.5 border border-line text-[12.5px]" />
         </div>
         <div>
           <label className="block text-[10.5px] uppercase tracking-wide text-steel-500 mb-1">Actor</label>
-          <input value={actorQuery} onChange={(e) => setActorQuery(e.target.value)} placeholder="Name" className="h-9 px-2.5 border border-line text-[12.5px]" />
+          <input value={actorTyped} onChange={(e) => { setActorTyped(e.target.value); setPage(0); }} placeholder="Name" className="h-9 px-2.5 border border-line text-[12.5px]" />
         </div>
         <div>
           <label className="block text-[10.5px] uppercase tracking-wide text-steel-500 mb-1">Action</label>
-          <input value={actionQuery} onChange={(e) => setActionQuery(e.target.value)} placeholder="e.g. media.removed" className="h-9 px-2.5 border border-line text-[12.5px]" />
+          <input value={actionTyped} onChange={(e) => { setActionTyped(e.target.value); setPage(0); }} placeholder="e.g. media.removed" className="h-9 px-2.5 border border-line text-[12.5px]" />
         </div>
       </div>
 
       {rows !== null && rows.length > 0 && <Pager page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${total} entries · page ${page + 1} of ${totalPages}`} />}
-      {rows === null && <Loader />}
-      {rows !== null && rows.length === 0 && <p className="text-[13.5px] text-steel-500">No matching activity.</p>}
+      {(rows === null || (busy && rows.length === 0)) && <Loader />}
+      {rows !== null && !busy && rows.length === 0 && <p className="text-[13.5px] text-steel-500">No matching activity.</p>}
       {rows !== null && rows.length > 0 && (
-        <div className="border border-line divide-y divide-line">
-          {rows.map((r) => (
+        <div className={`border border-line divide-y divide-line transition-opacity duration-150 ${busy ? STALE_LIST : ""}`} aria-busy={busy}>
+          {rowsOnPage(rows).map((r) => (
             <div key={r.id} className="flex items-center justify-between px-4 py-3 text-[13px]">
               <div>
                 <span className="font-semibold">{r.action}</span>

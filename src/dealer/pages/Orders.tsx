@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Pager } from "../../components/ui/Pager";
+import { blockFor, pagesFor, usePaging } from "../../components/ui/usePaging";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, CheckCircle2, Clock, CreditCard, Lock, LockOpen, RotateCcw } from "lucide-react";
 import { dealerApi } from "../lib/dealerApi";
@@ -12,14 +13,20 @@ import { useMe } from "../DealerShell";
 import { useOrderDetail } from "../lib/useOrderDetail";
 import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, money, OrderStatusBadge, PageLoading, Spinner, useApi } from "../ui";
 
+/** Orders asked for at once. */
+const BLOCK_SIZE = 100;
+
 export function Orders() {
   const { me } = useMe();
   const [params, setParams] = useSearchParams();
-  const page = Math.max(1, Number(params.get("page")) || 1);
-  const goPage = (n: number) => setParams({ ...(params.get("status") ? { status: params.get("status")! } : {}), page: String(n) });
+  const page = Math.max(1, Math.floor(Number(params.get("page"))) || 1);
+  const setPage = (n: number, replace = false) => setParams({ ...(params.get("status") ? { status: params.get("status")! } : {}), page: String(n) }, { replace });
   const status = params.get("status") ?? "";
-  const { data, error, loading, reload } = useApi(() => dealerApi.orders({ page, pageSize: 15, status: status || undefined }), [page, status]);
+  const { block, rowsOnPage } = blockFor(page, undefined, BLOCK_SIZE);
+  const { data, error, loading, reload } = useApi(() => dealerApi.orders({ page: block, pageSize: BLOCK_SIZE, status: status || undefined }), [block, status]);
   useDealerOrderRealtime(me.dealer.id, reload);
+  const totalPages = data ? pagesFor(data.total) : 1;
+  const { go: goPage, listTop } = usePaging({ page, totalPages: data && !loading && !error ? totalPages : null, setPage });
 
   return (
     <div className="max-w-5xl">
@@ -44,14 +51,15 @@ export function Orders() {
       {data && data.rows.length === 0 && !loading && <EmptyState title="No orders found" action={<Link to="/catalog" className={btnPrimary}>Start an order</Link>}>{status ? "No orders with that status." : "Orders you place will appear here."}</EmptyState>}
       {data && data.rows.length > 0 && (
         <>
-          <Pager className="mb-3" page={page} totalPages={data.totalPages} onPage={goPage} summary={`${data.total} orders · page ${data.page} of ${data.totalPages}`} />
+          {listTop}
+          <Pager className="mb-3" page={page} totalPages={totalPages} onPage={goPage} summary={`${data.total} orders · page ${page} of ${totalPages}`} />
           <div className={`card-surface rounded-lg overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`}>
             <table className="w-full text-[13.5px]">
               <thead className="text-left text-[12px] uppercase tracking-wide text-steel-500 border-b border-line">
                 <tr><th className="p-4 font-medium">Order</th><th className="p-4 font-medium">Placed</th><th className="p-4 font-medium">Status</th><th className="p-4 font-medium text-right">Total</th></tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {data.rows.map((o) => (
+                {rowsOnPage(data.rows).map((o) => (
                   <tr key={o.id} className="hover:bg-steel-50/60">
                     <td className="p-4"><Link to={`/orders/${o.id}`} className="font-semibold underline">{o.orderNumber}</Link>{o.poReference && <div className="text-[12px] text-steel-500">PO {o.poReference}</div>}</td>
                     <td className="p-4 text-steel-700">{formatDateTime(o.createdAt)}</td>
@@ -62,7 +70,7 @@ export function Orders() {
               </tbody>
             </table>
           </div>
-          <Pager className="mt-4" page={page} totalPages={data.totalPages} onPage={goPage} summary={`${data.total} orders · page ${data.page} of ${data.totalPages}`} />
+          <Pager className="mt-4" page={page} totalPages={totalPages} onPage={goPage} summary={`${data.total} orders · page ${page} of ${totalPages}`} />
         </>
       )}
     </div>

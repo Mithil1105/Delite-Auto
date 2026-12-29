@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { readPrivate, writePrivate } from "../../lib/sessionReadCache";
 import { analyticsRpc } from "./api";
 import { useAnalyticsFilters } from "./filters";
 import { catalogService } from "../../services/catalog/catalogService";
@@ -11,7 +12,8 @@ export interface RpcState<T> {
 
 /**
  * Loads one analytics RPC. Re-runs when the function, its arguments or the global refresh key
- * change; a stale response never overwrites a newer one. `args === null` skips the call.
+ * change; a stale response never overwrites a newer one. A filter chosen before shows its last
+ * answer at once and is refreshed behind it. `args === null` skips the call.
  */
 export function useRpc<T>(fn: string, args: Record<string, unknown> | null): RpcState<T> {
   const { refreshKey } = useAnalyticsFilters();
@@ -24,9 +26,10 @@ export function useRpc<T>(fn: string, args: Record<string, unknown> | null): Rpc
       return;
     }
     let cancelled = false;
-    setState((s) => ({ data: s.key === key ? s.data : null, loading: true, error: null, key }));
+    const remembered = readPrivate<T>(`admin:analytics:${key}`);
+    setState((s) => ({ data: remembered ?? (s.key === key ? s.data : null), loading: remembered === undefined, error: null, key }));
     analyticsRpc<T>(fn, args)
-      .then((data) => { if (!cancelled) setState({ data, loading: false, error: null, key }); })
+      .then((data) => { writePrivate(`admin:analytics:${key}`, data); if (!cancelled) setState({ data, loading: false, error: null, key }); })
       .catch((e: unknown) => { if (!cancelled) setState({ data: null, loading: false, error: e instanceof Error ? e.message : "Couldn't load this report.", key }); });
     return () => { cancelled = true; };
     // `key` fully captures fn + args + refresh; `args` itself is a fresh object every render.

@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { Pager } from "../../components/ui/Pager";
+import { blockFor, pagesFor, usePaging } from "../../components/ui/usePaging";
 import { Link, useSearchParams } from "react-router-dom";
-import { dealerApi, type CatalogProduct } from "../lib/dealerApi";
+import type { CatalogProduct } from "../lib/dealerApi";
+import { CATALOG_BLOCK, CATALOG_PAGE, catalogChoice, loadCatalog, loadCategories } from "../lib/pageLoads";
 import { productPath } from "../lib/slug";
-import { btnOutline, EmptyState, ErrorState, money, PageLoading, ProductThumb, useApi } from "../ui";
+import { btnOutline, EmptyState, ErrorState, money, PageLoading, ProductThumb, staleList, useApi } from "../ui";
 import { AddToCartButton } from "../../components/product/AddToCartButton";
 import { quickAddQuantity, useDealerCart } from "../cart/cartActions";
 import { ApiError } from "../lib/transport";
@@ -19,25 +21,21 @@ export const REASONS: Record<string, string> = {
 
 export function Catalog() {
   const [params, setParams] = useSearchParams();
-  const q = params.get("q") ?? "";
-  const page = Math.max(1, Number(params.get("page")) || 1);
-  const categoryId = Number(params.get("category")) || undefined;
-  const companyId = Number(params.get("company")) || undefined;
-  const { data, error, loading, reload } = useApi(() => dealerApi.catalog({ q: q || undefined, page, pageSize: 12, categoryId, companyId }), [q, page, categoryId, companyId]);
-  const cats = useApi(() => dealerApi.categories(companyId), [companyId]);
+  const { q, page, categoryId, companyId } = catalogChoice(params);
+  const { block, rowsOnPage } = blockFor(page, CATALOG_PAGE, CATALOG_BLOCK);
+  const { data, error, loading, reload } = useApi(loadCatalog({ q, block, categoryId, companyId }), [q, block, categoryId, companyId]);
+  const cats = useApi(loadCategories(companyId), [companyId]);
 
-  const update = (next: Record<string, string | undefined>) => {
+  const update = (next: Record<string, string | undefined>, replace = false) => {
     const out = new URLSearchParams(params);
     for (const [k, v] of Object.entries(next)) {
       if (v) out.set(k, v);
       else out.delete(k);
     }
-    setParams(out);
+    setParams(out, { replace });
   };
-  const goPage = (p: number) => {
-    update({ page: String(p) });
-    window.scrollTo({ top: 0 });
-  };
+  const totalPages = data ? pagesFor(data.total, CATALOG_PAGE) : 1;
+  const { go: goPage, listTop } = usePaging({ page, totalPages: data && !loading && !error ? totalPages : null, setPage: (p, replace) => update({ page: String(p) }, replace) });
   const categories = cats.data?.categories ?? [];
   const activeCategory = categories.find((c) => c.id === categoryId);
   const companies = categories.filter((c) => c.company);
@@ -64,7 +62,7 @@ export function Catalog() {
       )}
 
       {error && <ErrorState error={error} onRetry={reload} />}
-      {loading && !error && <PageLoading />}
+      {loading && !error && !data?.items.length && <PageLoading />}
       {!loading && !error && data && data.items.length === 0 && (
         q || categoryId || companyId ? (
           <EmptyState title="No results" action={<button type="button" className={btnOutline} onClick={() => update({ q: undefined, company: undefined, category: undefined, page: undefined })}>Clear filters</button>}>Nothing in your catalogue matches{q ? ` “${q}”` : " those filters"}.</EmptyState>
@@ -72,14 +70,15 @@ export function Catalog() {
           <EmptyState title="No products assigned yet">Delite hasn't opened any products for your account yet. Please contact your representative.</EmptyState>
         )
       )}
-      {!loading && !error && data && data.items.length > 0 && (
-        <>
-          <Pager className="mb-4" page={data.page} totalPages={data.totalPages} onPage={goPage} />
+      {!error && data && data.items.length > 0 && (
+        <div className={staleList(loading)} aria-busy={loading}>
+          {listTop}
+          <Pager className="mb-4" page={page} totalPages={totalPages} onPage={goPage} />
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-            {data.items.map((p) => <ProductCard key={p.templateId} product={p} />)}
+            {rowsOnPage(data.items).map((p) => <ProductCard key={p.templateId} product={p} />)}
           </div>
-          <Pager className="mt-6" page={data.page} totalPages={data.totalPages} onPage={goPage} />
-        </>
+          <Pager className="mt-6" page={page} totalPages={totalPages} onPage={goPage} />
+        </div>
       )}
     </div>
   );

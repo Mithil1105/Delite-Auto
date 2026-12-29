@@ -1,6 +1,6 @@
 // supabase/functions/catalog-search/index.ts
 //
-// GET /functions/v1/catalog-search -> { at, items } — the search bar's product list (public data only).
+// GET /functions/v1/catalog-search -> { at, names, items } for the search bar and the shop's filters (public data only).
 // A copy is kept in Storage, so almost every visitor gets it without a call to Odoo.
 // See Documentations MD/search-speed.md.
 
@@ -14,7 +14,7 @@ const CORS_HEADERS: Record<string, string> = {
   "Access-Control-Max-Age": "7200",
 };
 const BUCKET = "product-media";
-const PATH = "search-index/v1.json";
+const PATH = "search-index/v2.json";
 
 let held: SearchIndex | null = null;
 let building: Promise<SearchIndex> | null = null;
@@ -30,7 +30,7 @@ async function readStored(): Promise<SearchIndex | null> {
   try {
     const { data } = (await storage()?.download(PATH)) ?? { data: null };
     const index = data ? (JSON.parse(await data.text()) as SearchIndex) : null;
-    return index && typeof index.at === "number" && Array.isArray(index.items) ? index : null;
+    return index && typeof index.at === "number" && Array.isArray(index.items) && index.names ? index : null;
   } catch (err) {
     console.error("[catalog-search] stored copy unreadable", err instanceof Error ? err.message : err);
     return null;

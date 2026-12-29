@@ -4,13 +4,17 @@ import { useState } from "react";
 import { Search, X } from "lucide-react";
 import { rupeesToPaise } from "../../../../supabase/functions/_shared/dealer/pricing";
 import { btnOutline, btnPrimary, ErrorState, inputClass, labelClass, money, useApi } from "../../../dealer/ui";
+import { useDebounced } from "../../../hooks/useDebounced";
 import { Loader } from "../../../components/ui/Loader";
-import { adminDealers, type GridRow } from "./adminDealerApi";
+import type { GridRow } from "./adminDealerApi";
 import { Modal } from "./dealerAdminUi";
 import { useProductImages } from "./GridProduct";
-import { matchesText } from "./masterCatalogue";
+import { allAssigned, matchesText } from "./masterCatalogue";
 import { Picture } from "./ProductGallery";
 import { PriceInput } from "./PriceInput";
+
+/** Drawing thousands of rows makes typing slow; the search finds the rest. */
+const DRAWN_ROWS = 200;
 
 export type BulkMode = "percentUp" | "percentDown" | "amountUp" | "amountDown";
 
@@ -28,16 +32,6 @@ export function bulkPrice(paise: number, mode: BulkMode, value: number): number 
   return next > 0 ? next : null;
 }
 
-export async function allAssigned(dealerId: string): Promise<GridRow[]> {
-  const rows: GridRow[] = [];
-  for (let page = 1, pages = 1; page <= pages; page++) {
-    const res = await adminDealers.catalog({ dealerId, live: false, page, pageSize: 200 });
-    rows.push(...res.rows);
-    pages = res.totalPages;
-  }
-  return rows;
-}
-
 export function BulkPricingModal({ dealerId, initial, priceOf, onClose, onApply }: {
   dealerId: string;
   /** Rows already ticked in the grid. */
@@ -51,11 +45,12 @@ export function BulkPricingModal({ dealerId, initial, priceOf, onClose, onApply 
   const [mode, setMode] = useState<BulkMode>("percentUp");
   const [value, setValue] = useState("");
   const [q, setQ] = useState("");
+  const settledQ = useDebounced(q);
   const [picked, setPicked] = useState<Set<number>>(new Set(initial));
 
   const rows = data ?? [];
   const shown = rows.filter((r) => matchesText([r.name], [r.sku], q));
-  const images = useProductImages(shown.slice(0, 60).map((r) => r.templateId));
+  const images = useProductImages(rows.filter((r) => matchesText([r.name], [r.sku], settledQ)).slice(0, 60).map((r) => r.templateId));
 
   const amount = Number(value);
   const percent = mode.startsWith("percent");
@@ -135,7 +130,7 @@ export function BulkPricingModal({ dealerId, initial, priceOf, onClose, onApply 
             </div>
             <ul className="border border-line rounded-lg divide-y divide-line max-h-[38vh] overflow-y-auto">
               {shown.length === 0 && <li className="p-4 text-[13px] text-steel-500">No product matches “{q}”.</li>}
-              {shown.map((row) => {
+              {shown.slice(0, DRAWN_ROWS).map((row) => {
                 const now = priceOf(row);
                 const after = picked.has(row.variantId) ? next(row) : null;
                 return (
@@ -157,6 +152,7 @@ export function BulkPricingModal({ dealerId, initial, priceOf, onClose, onApply 
                 );
               })}
             </ul>
+            {shown.length > DRAWN_ROWS && <p className="text-[12px] text-steel-500">Showing the first {DRAWN_ROWS} of {shown.length}. Search to see others.</p>}
           </>
         )}
 

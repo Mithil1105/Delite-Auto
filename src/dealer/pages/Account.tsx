@@ -1,3 +1,4 @@
+import { loadAccount, loadTeam } from "../lib/pageLoads";
 import { formChanged } from "../../lib/formChanged";
 import { useEffect, useState, type FormEvent, useRef } from "react";
 import { dealerApi, type Address, type TeamUser } from "../lib/dealerApi";
@@ -8,7 +9,7 @@ import { btnOutline, btnPrimary, ErrorState, formatDateTime, inputClass, labelCl
 
 export function Account() {
   const { me, reloadMe } = useMe();
-  const { data, error, loading, reload } = useApi(() => dealerApi.account(), []);
+  const { data, error, loading, reload } = useApi(loadAccount, []);
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [addr, setAddr] = useState<Address>({});
@@ -162,7 +163,7 @@ function MyName() {
 }
 
 function TeamPanel() {
-  const { data, error, loading, reload } = useApi(() => dealerApi.team(), []);
+  const { data, error, loading, reload } = useApi(loadTeam, []);
 
   if (loading && !data) return <PageLoading />;
   if (error || !data) return error ? <ErrorState error={error} onRetry={reload} /> : null;

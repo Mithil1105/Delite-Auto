@@ -355,6 +355,8 @@ export interface WebsiteProduct {
   vehicle: string | null;
   brand: string | null;
   variants: number;
+  /** SKUs of its variants that differ from `sku`, for searching. Only in the whole list. */
+  variantSkus?: string;
   state: WebsiteProductState | "deleted";
 }
 export const PRODUCT_VEHICLES = ["car", "bike", "both"] as const;

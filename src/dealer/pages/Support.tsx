@@ -1,6 +1,9 @@
+import { loadSupport } from "../lib/pageLoads";
 import { useState, type FormEvent } from "react";
 import { AlertTriangle, ArrowDown, ArrowUp, Check, Mail, MapPin, Minus, Phone } from "lucide-react";
 import { SUPPORT_CATEGORIES, SUPPORT_PRIORITIES } from "../../../supabase/functions/_shared/dealer/types";
+import { Pager } from "../../components/ui/Pager";
+import { pageOf, pagesFor, usePaging } from "../../components/ui/usePaging";
 import { useMe } from "../DealerShell";
 import { dealerApi } from "../lib/dealerApi";
 import { useDealerOrderRealtime } from "../lib/realtime";
@@ -25,8 +28,13 @@ export function Support() {
   const general = useDefaultSupportContact();
   const email = me.support?.email ?? general.email;
   const phone = me.support?.phone ?? general.phone;
-  const history = useApi(() => dealerApi.supportRequests(), []);
+  const history = useApi(loadSupport, []);
   useDealerOrderRealtime(me.dealer.id, history.reload);
+  const [page, setPage] = useState(1);
+  const requests = history.data?.requests ?? [];
+  const totalPages = pagesFor(requests.length);
+  const { go, listTop } = usePaging({ page, totalPages: history.data ? totalPages : null, setPage });
+  const pager = { page, totalPages, onPage: go, summary: `${requests.length} requests · page ${page} of ${totalPages}` };
 
   return (
     <div className="max-w-6xl space-y-5">
@@ -36,7 +44,7 @@ export function Support() {
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
-        <RequestForm phone={phone} onSent={history.reload} />
+        <RequestForm phone={phone} onSent={() => { setPage(1); history.reload(); }} />
 
         <aside className="card-surface rounded-lg p-5 space-y-4 text-[14px]">
           <h2 className="font-semibold">Contact us directly</h2>
@@ -52,11 +60,14 @@ export function Support() {
         {history.loading && !history.data && <PageLoading />}
         {history.error && <ErrorState error={history.error} onRetry={history.reload} />}
         {history.data && history.data.requests.length === 0 && <p className="text-[13.5px] text-steel-500">You haven't raised any requests yet.</p>}
-        {history.data && history.data.requests.length > 0 && (
+        {listTop}
+        <Pager className="mb-3" {...pager} />
+        {requests.length > 0 && (
           <ul className="card-surface rounded-lg divide-y divide-line">
-            {history.data.requests.map((r) => <RequestItem key={r.id} request={r} />)}
+            {pageOf(requests, page).map((r) => <RequestItem key={r.id} request={r} />)}
           </ul>
         )}
+        <Pager className="mt-4" {...pager} />
       </section>
     </div>
   );

@@ -12,13 +12,14 @@ import { buildDeps, errorResponse, jsonResponse, rateLimit, readJsonBody, withHe
 import { createDealerEngine } from "../_shared/dealer/engine.ts";
 import { withRateLimit } from "../_shared/limit/index.ts";
 
-Deno.serve(withRateLimit({ name: "admin-dealers", limit: 600, windowSeconds: 60 }, async (req: Request) => {
+Deno.serve(withRateLimit({ name: "admin-dealers", limit: 600, windowSeconds: 60, alongside: true }, async (req: Request, allowed) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders(req) });
   const requestId = crypto.randomUUID();
   if (req.method !== "POST") return jsonResponse(req, { error: { code: "VALIDATION", message: "Method not allowed" } }, 405, requestId);
 
   try {
-    const auth = await requireAdmin(req, ["owner", "admin", "support", "dealer_manager", "merchandising"]);
+    const [auth, underLimit] = await Promise.all([requireAdmin(req, ["owner", "admin", "support", "dealer_manager", "merchandising"]), allowed]);
+    if (!underLimit) return new Response(null, { status: 429 }); // withRateLimit writes the real answer
     if (auth instanceof Response) return await withHeaders(req, auth, requestId);
     rateLimit(`admin:${auth.user.id}`, 300);
 

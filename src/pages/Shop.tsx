@@ -531,6 +531,7 @@ export default function Shop() {
               </div>
             )}
 
+            <div className={clsx("transition-opacity duration-150", status === "loading" && "pointer-events-none opacity-50")} aria-busy={status === "loading"}>
             {total === 0 ? (
               <div className="flex flex-col items-center justify-center text-center py-24 border border-dashed border-line rounded-2xl">
                 <PackageSearch className="w-10 h-10 text-steel-300 mb-4" />
@@ -607,6 +608,7 @@ export default function Shop() {
                 )}
               </>
             )}
+            </div>
           </div>
         </div>
 

@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase, isSupabaseConfigured } from "../lib/supabaseClient";
+import { readPrivate, writePrivate } from "../lib/sessionReadCache";
 
 /** Mirrors the public.admin_role Postgres enum (20260917112554_add_admin_roles.sql). */
 export type AdminRole = "owner" | "admin" | "content" | "merchandising" | "support" | "analytics" | "dealer_manager";
@@ -46,6 +47,7 @@ interface AuthContextValue {
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
+const HELD_PROFILE = "auth-profile";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
@@ -54,10 +56,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [requireAdminMfa, setRequireAdminMfa] = useState<boolean | null>(null);
   const [aal, setAal] = useState<"aal1" | "aal2" | null>(null);
 
-  const loadProfile = useCallback(async (userId: string) => {
-    if (!supabase) return;
-    const { data } = await supabase.from("profiles").select("id, full_name, phone, is_admin, admin_role").eq("id", userId).maybeSingle();
-    setProfile((data as Profile | null) ?? null);
+  // The profile this tab last saw is used at once, so the admin panel opens without waiting; the fresh one replaces
+  // it. It only decides what to draw: the database checks the role on every request.
+  const inFlight = useRef<{ userId: string; done: Promise<void> } | null>(null);
+  const loadProfile = useCallback((userId: string, fresh = false): Promise<void> => {
+    if (!supabase) return Promise.resolve();
+    if (!fresh && inFlight.current?.userId === userId) return inFlight.current.done;
+    const held = readPrivate<Profile>(HELD_PROFILE);
+    setProfile((now) => (now?.id === userId ? now : held?.id === userId ? held : null));
+    const ask = async (client: NonNullable<typeof supabase>) => {
+      const { data, error } = await client.from("profiles").select("id, full_name, phone, is_admin, admin_role").eq("id", userId).maybeSingle();
+      if (inFlight.current !== mine) return;
+      inFlight.current = null;
+      if (error) return; // keep what is shown; the next visit asks again
+      setProfile((data as Profile | null) ?? null);
+      writePrivate(HELD_PROFILE, data);
+    };
+    const mine = { userId, done: Promise.resolve() };
+    inFlight.current = mine;
+    mine.done = ask(supabase);
+    return mine.done;
   }, []);
 
   useEffect(() => {
@@ -76,6 +94,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(newSession);
       if (newSession) loadProfile(newSession.user.id);
       else {
+        inFlight.current = null;
         setProfile(null);
         setRequireAdminMfa(null);
         setAal(null);
@@ -87,15 +106,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [loadProfile]);
 
-  // Fetched once per session (not per navigation) — see RoleRoute's use of these two values to
-  // enforce REQUIRE_ADMIN_MFA without ever being able to lock an account out of /admin/settings/
-  // security itself (spec section 33: never lock the sole owner out accidentally).
+  // Again after every session change: passing the two-factor check raises it for the same person.
   useEffect(() => {
     if (!supabase || !session) return;
     let cancelled = false;
-    supabase.functions.invoke<{ requireAdminMfa: boolean }>("admin-security-policy", { method: "POST" }).then(({ data }) => {
-      if (!cancelled) setRequireAdminMfa(data?.requireAdminMfa ?? false);
-    });
     supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => {
       if (!cancelled) setAal((data?.currentLevel as "aal1" | "aal2" | undefined) ?? null);
     });
@@ -103,6 +117,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [session]);
+
+  // Fetched once per person (not per navigation) — see RoleRoute's use of these two values to
+  // enforce REQUIRE_ADMIN_MFA without ever being able to lock an account out of /admin/settings/
+  // security itself (spec section 33: never lock the sole owner out accidentally).
+  const signedInAs = session?.user.id;
+  useEffect(() => {
+    if (!supabase || !signedInAs) return;
+    let cancelled = false;
+    supabase.functions.invoke<{ requireAdminMfa: boolean }>("admin-security-policy", { method: "POST" }).then(({ data }) => {
+      if (!cancelled) setRequireAdminMfa(data?.requireAdminMfa ?? false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [signedInAs]);
 
   const signUp = useCallback(async (email: string, password: string, fullName?: string, captchaToken?: string) => {
     if (!supabase) return { error: "auth-not-configured" };
@@ -134,7 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshProfile = useCallback(async () => {
-    if (session) await loadProfile(session.user.id);
+    if (session) await loadProfile(session.user.id, true);
   }, [session, loadProfile]);
 
   const requestPasswordReset = useCallback(async (email: string, captchaToken?: string) => {

@@ -57,13 +57,19 @@ async function callJsonRpc<T>(baseUrl: string, service: string, method: string, 
 // rotation on an already-warm isolate would not be picked up until it recycles. Acceptable
 // tradeoff, same one server/odoo/client.ts makes for the Vercel runtime.
 let cachedUid: number | null = null;
+let signingIn: Promise<number> | null = null;
 
 export async function odooAuthenticate(config: OdooConfig): Promise<number> {
   if (cachedUid !== null) return cachedUid;
-  const uid = await callJsonRpc<number | false>(config.baseUrl, "common", "login", [config.database, config.username, config.apiKey]);
-  if (typeof uid !== "number") throw new Error("Odoo authentication failed");
-  cachedUid = uid;
-  return uid;
+  // Calls that start together share one sign-in.
+  signingIn ??= callJsonRpc<number | false>(config.baseUrl, "common", "login", [config.database, config.username, config.apiKey])
+    .then((uid) => {
+      if (typeof uid !== "number") throw new Error("Odoo authentication failed");
+      cachedUid = uid;
+      return uid;
+    })
+    .finally(() => { signingIn = null; });
+  return signingIn;
 }
 
 export async function odooExecuteKw<T>(

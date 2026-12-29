@@ -332,18 +332,20 @@ export const adminDealers = {
   /** Which websites already open dealer-name addresses. */
   portalSites: () => a<{ connected: PortalSite[] }>("dealers.portalSites"),
   pendingCount: () => a<{ count: number }>("orders.pendingCount"),
-  supportRequests: (p: { status?: string; page?: number }) => a<{ rows: AdminSupportRequest[]; total: number; page: number; pageSize: number }>("support.list", p),
+  supportRequests: (p: { status?: string; page?: number; pageSize?: number }) => a<{ rows: AdminSupportRequest[]; total: number; page: number; pageSize: number }>("support.list", p),
   updateSupportRequest: (id: string, p: { status: SupportStatus; reply: string | null }) => a<{ request: SupportRequest }>("support.update", { id, ...p }),
   openSupportCount: () => a<{ count: number }>("support.openCount"),
   productOptions: () => a<ProductOptions>("products.options"),
-  productRequests: (p: { dealerId?: string; status?: string; askedRemoval?: boolean; page?: number }) => a<{ rows: AdminProductRequest[]; total: number; page: number; pageSize: number }>("products.list", p),
+  productRequests: (p: { dealerId?: string; status?: string; askedRemoval?: boolean; page?: number; pageSize?: number }) => a<{ rows: AdminProductRequest[]; total: number; page: number; pageSize: number }>("products.list", p),
   openProductCount: (dealerId?: string) => a<{ count: number; removals: number }>("products.openCount", { dealerId }),
   productHistory: (p: { show?: string; perProduct?: boolean; dealerId?: string; requestId?: string; search?: string; from?: string; to?: string; page?: number; pageSize?: number }) => a<{ rows: ProductHistoryEntry[]; total: number; page: number; pageSize: number }>("products.history", p),
   deleteProductHistory: (id: string) => a<unknown>("products.historyDelete", { id }),
   restoreProductHistory: (id: string) => a<unknown>("products.historyRestore", { id }),
-  productBin: (p: { page?: number }) => a<{ rows: ProductBinEntry[]; total: number; page: number; pageSize: number; days: number }>("products.bin", p),
+  productBin: (p: { page?: number; pageSize?: number }) => a<{ rows: ProductBinEntry[]; total: number; page: number; pageSize: number; days: number }>("products.bin", p),
   setProductBinDays: (days: number) => a<{ days: number }>("products.binDays", { days }),
   websiteProducts: (p: { state?: string; search?: string; page?: number }) => a<{ rows: WebsiteProductRow[]; total: number; page: number; pageSize: number }>("website.products", p),
+  /** Every product, archived ones too. Null when there are too many to hold in the browser. */
+  allWebsiteProducts: () => a<{ rows: WebsiteProductRow[] | null }>("website.allProducts"),
   websiteProduct: (templateId: number) => a<{ product: WebsiteProductRow | null }>("website.product", { templateId }),
   /** Null = Odoo could not say. */
   websiteProductOpenOrders: (templateId: number) => a<{ count: number | null }>("website.openOrders", { templateId }),
@@ -357,8 +359,8 @@ export const adminDealers = {
   requestProductChanges: (id: string, note: string) => a<{ request: ProductRequest }>("products.requestChanges", { id, note }),
   rejectProduct: (id: string, note: string) => a<{ request: ProductRequest }>("products.reject", { id, note }),
   approveProduct: (p: { id: string; updatedAt: string; name: string; description: string; vehicle: ProductVehicle; brandId: number | null; typeId: number | null; sellingPricePaise: number; publish: boolean }) => a<{ request: ProductRequest; photosFailed: number }>("products.approve", p),
-  audit: (dealerId: string, p: { page?: number; category?: string; search?: string; from?: string; to?: string } = {}) =>
-    a<{ rows: AuditEntry[]; total: number; page: number; pageSize: number; lookups?: ActivityLookups }>("audit.list", { dealerId, page: p.page ?? 1, category: p.category, search: p.search, from: p.from, to: p.to }),
+  audit: (dealerId: string, p: { page?: number; pageSize?: number; category?: string; search?: string; from?: string; to?: string } = {}) =>
+    a<{ rows: AuditEntry[]; total: number; page: number; pageSize: number; lookups?: ActivityLookups }>("audit.list", { dealerId, page: p.page ?? 1, pageSize: p.pageSize, category: p.category, search: p.search, from: p.from, to: p.to }),
 
   securitySummary: () => a<{ sinceHours: number; denied: number; crossTenant: number; alert: boolean }>("security.summary"),
   managers: () => a<{ managers: ManagerView[] }>("roles.listManagers"),

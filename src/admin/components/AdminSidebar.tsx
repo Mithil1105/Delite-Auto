@@ -46,7 +46,8 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
       <aside
         className={clsx(
           "bg-charcoal-deep text-white flex flex-col shrink-0 transition-[width] duration-150 z-50",
-          "fixed inset-y-0 left-0 lg:relative lg:inset-auto lg:min-h-screen lg:self-stretch",
+          // Desktop: as tall as the window and fixed in place, so a long page never carries the menu away with it.
+          "fixed inset-y-0 left-0 lg:sticky lg:inset-auto lg:top-0 lg:h-screen lg:self-start",
           collapsed ? "lg:w-[68px]" : "lg:w-64",
           mobileOpen ? "translate-x-0 w-72" : "-translate-x-full lg:translate-x-0 w-72"
         )}
@@ -60,7 +61,7 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
             <X className="w-5 h-5" />
           </button>
         </div>
-        <nav className="admin-sidebar-nav flex-1 min-h-0 overflow-y-auto lg:overflow-visible py-3" aria-label="Admin navigation">
+        <nav className="admin-sidebar-nav flex-1 min-h-0 overflow-y-auto overscroll-contain py-3" aria-label="Admin navigation">
           {groups.map((group) => (
             <div key={group.label} className={clsx("mb-4", !group.label && "border-t border-white/10 pt-3")}>
               {!collapsed && group.label && (

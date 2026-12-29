@@ -126,6 +126,24 @@ function fetchOdooMediaDeduped(
   return promise;
 }
 
+/** A light copy of a brand or category picture. Made once from the stored full-size one, then downloaded from Storage
+ * directly. Until the full-size one is stored, it is served instead. */
+async function coverSmall(id: number, v: string): Promise<Response> {
+  const go = (Location: string, cache: string) => new Response(null, { status: 302, headers: { Location, "Cache-Control": cache, ...CORS_HEADERS } });
+  const supabaseUrl = (Deno.env.get("SUPABASE_URL") ?? "").replace(/\/$/, "");
+  const folder = `product.public.category/${id}`;
+  const stored = `${supabaseUrl}/storage/v1/object/public/${PRODUCT_MEDIA_BUCKET}/${folder}`;
+  if (await isAlreadyCached(`${stored}/cover_small/${v}`)) return go(`${stored}/cover_small/${v}`, "public, max-age=86400");
+  const full = `${supabaseUrl}/functions/v1/catalog-media?model=product.public.category&id=${id}&field=cover_image&v=${v}`;
+  if (!(await isAlreadyCached(`${stored}/cover_image/${v}`))) return go(full, "no-store");
+  const small = await fetch(`${supabaseUrl}/storage/v1/render/image/public/${PRODUCT_MEDIA_BUCKET}/${folder}/cover_image/${v}?width=640&height=640&resize=contain`, { headers: { Accept: "image/webp" } }).catch(() => null);
+  if (!small?.ok) return go(full, "no-store");
+  const bytes = new Uint8Array(await small.arrayBuffer());
+  const contentType = small.headers.get("content-type") ?? "image/webp";
+  await uploadToCache(supabaseUrl, `${folder}/cover_small/${v}`, bytes, contentType);
+  return new Response(bytes as BodyInit, { headers: { "Content-Type": contentType, "Cache-Control": "public, max-age=31536000, immutable", ...CORS_HEADERS } });
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: CORS_HEADERS });
 
@@ -138,6 +156,8 @@ Deno.serve(async (req: Request) => {
   const idRaw = url.searchParams.get("id") ?? "";
   const id = Number(idRaw);
   const vRaw = url.searchParams.get("v");
+
+  if (model === "product.public.category" && url.searchParams.get("field") === "cover_small" && Number.isInteger(id) && id > 0 && vRaw) return coverSmall(id, sanitizeMediaVersion(vRaw));
 
   if (!isWhitelistedMediaRequest(model, field) || !Number.isInteger(id) || id <= 0) {
     return json({ error: "Unsupported media request" }, 400);

@@ -1,8 +1,11 @@
+import { loadProducts } from "../lib/pageLoads";
 import { useCallback, useState, type ChangeEvent, type FormEvent } from "react";
 import { ArrowLeft, Eye, ImagePlus, Pencil, Plus, RotateCw, Trash2, X } from "lucide-react";
 import { rupeesToPaise } from "../../../supabase/functions/_shared/dealer/pricing";
 import { GST_RATES } from "../../../supabase/functions/_shared/dealer/types";
+import { Pager } from "../../components/ui/Pager";
 import { SelectMenu } from "../../components/ui/SelectMenu";
+import { pageOf, pagesFor, usePaging } from "../../components/ui/usePaging";
 import { showFieldProblem } from "../../lib/fieldProblem";
 import { ListingPreview } from "../components/ListingPreview";
 import { RemoveProduct } from "../components/RemoveProduct";
@@ -25,7 +28,7 @@ function badgeOf(r: ProductRequest): { label: string; badge: string } {
 
 /** Products this dealer offers to sell on Delite. Nothing goes on the website until Delite approves it. */
 export function MyProducts() {
-  const { data, error, loading, reload } = useApi(() => dealerApi.productRequests(), []);
+  const { data, error, loading, reload } = useApi(loadProducts, []);
   const [form, setForm] = useState<{ request: ProductRequest | null } | null>(null);
   const [sent, setSent] = useState<string | null>(null);
   const [shown, setShown] = useState<ProductRequest | null>(null);
@@ -34,6 +37,11 @@ export function MyProducts() {
   const closeRemoving = useCallback(() => setRemoving(null), []);
   const closeShown = useCallback(() => setShown(null), []);
   const preview = isDealerPreview();
+  const [page, setPage] = useState(1);
+  const requests = data?.requests ?? [];
+  const totalPages = pagesFor(requests.length);
+  const { go, listTop } = usePaging({ page, totalPages: data ? totalPages : null, setPage });
+  const pager = { page, totalPages, onPage: go, summary: `${requests.length} products · page ${page} of ${totalPages}` };
 
   const open = (request: ProductRequest | null) => {
     setSent(null);
@@ -72,6 +80,7 @@ export function MyProducts() {
           onCancel={() => setForm(null)}
           onSaved={(r) => {
             setForm(null);
+            if (!form.request) setPage(1); // a new product is first in the list
             setSent(`${r.number} was sent to Delite for approval.`);
             reload();
           }}
@@ -81,9 +90,12 @@ export function MyProducts() {
       {loading && !data && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && data.requests.length === 0 && !form && <EmptyState title="No products yet">Add a product and Delite will review it.</EmptyState>}
-      {data && data.requests.length > 0 && !form && (
+      {requests.length > 0 && !form && (
+        <div>
+        {listTop}
+        <Pager className="mb-3" {...pager} />
         <ul className="space-y-3">
-          {data.requests.map((r) => (
+          {pageOf(requests, page).map((r) => (
             <li key={r.id} className="card-surface rounded-lg p-4 flex gap-4">
               <ProductThumb url={r.photos[0]?.url ?? null} name={r.name} className="w-20 h-20 shrink-0" />
               <div className="min-w-0 flex-1 space-y-1 text-[13.5px]">
@@ -108,6 +120,8 @@ export function MyProducts() {
             </li>
           ))}
         </ul>
+        <Pager className="mt-4" {...pager} />
+        </div>
       )}
       {removing && (
         <RemoveProduct

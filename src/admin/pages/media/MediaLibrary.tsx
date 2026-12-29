@@ -1,4 +1,5 @@
 import { filterWords } from "../../../lib/search";
+import { STALE_LIST, useLatest, useListLoad } from "../../hooks/useListLoad";
 import { uploadMedia } from "../../../lib/uploadMedia";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearPrivateReads, readPrivate, writePrivate } from "../../../lib/sessionReadCache";
@@ -43,6 +44,7 @@ export default function MediaLibrary() {
   const { showToast } = useAdminToast();
 
   const [items, setItems] = useState<MediaRow[] | null>(null);
+  const { busy, begin } = useListLoad();
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -62,8 +64,9 @@ export default function MediaLibrary() {
   // never fetches the whole bucket at once. `append` distinguishes the initial/refresh load (page
   // 0, replaces `items`) from "Load more" (appends the next page).
   const load = useCallback(
-    (page: number, append: boolean) => {
+    (page: number, append: boolean, remembered = false) => {
       if (!supabase) return;
+      const isLatest = begin(remembered || append);
       if (append) setLoadingMore(true);
       let query = supabase.from("cms_media").select("id, storage_path, filename, mime_type, size_bytes, created_at");
       for (const word of filterWords(debouncedSearch)) query = query.ilike("filename", `%${word}%`);
@@ -73,25 +76,31 @@ export default function MediaLibrary() {
         .order("created_at", { ascending: false })
         .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1)
         .then(({ data }) => {
+          if (append) setLoadingMore(false);
+          if (!isLatest()) return;
           const rows = (data as MediaRow[] | null) ?? [];
           setItems((prev) => (append ? [...(prev ?? []), ...rows] : rows));
           setHasMore(rows.length === PAGE_SIZE);
-          setLoadingMore(false);
           // Only the first page is remembered; "Load more" always asks.
           if (data && !append && page === 0) writePrivate(`admin:media:${JSON.stringify([debouncedSearch, filter])}`, rows);
         });
     },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [debouncedSearch, filter]
   );
 
   useEffect(() => {
     const remembered = readPrivate<MediaRow[]>(`admin:media:${JSON.stringify([debouncedSearch, filter])}`);
-    setItems(remembered ?? null);
-    if (remembered) setHasMore(remembered.length === PAGE_SIZE);
-    load(0, false);
+    if (remembered) {
+      setItems(remembered);
+      setHasMore(remembered.length === PAGE_SIZE);
+    }
+    load(0, false, !!remembered);
   }, [load, debouncedSearch, filter]);
 
+  const latestLoad = useLatest(load);
   const loadMore = () => {
+    if (busy) return;
     const nextPage = Math.floor((items?.length ?? 0) / PAGE_SIZE);
     load(nextPage, true);
   };
@@ -138,7 +147,7 @@ export default function MediaLibrary() {
     }
     if (uploadedCount > 0) {
       clearPrivateReads("admin:media:");
-      load(0, false);
+      latestLoad.current(0, false);
     }
     if (failedCount === 0) showToast(`Upload complete — ${uploadedCount} file${uploadedCount === 1 ? "" : "s"} uploaded`);
     else if (uploadedCount > 0) showToast(`Upload finished: ${uploadedCount} uploaded, ${failedCount} failed`, "error");
@@ -163,7 +172,7 @@ export default function MediaLibrary() {
     setConfirmDelete(null);
     showToast("Removed");
     clearPrivateReads("admin:media:");
-    load(0, false);
+    latestLoad.current(0, false);
   };
 
   const onCopy = async (item: MediaRow) => {
@@ -231,15 +240,15 @@ export default function MediaLibrary() {
         />
       </div>
 
-      {items === null && <Loader />}
-      {items !== null && items.length === 0 && (
+      {(items === null || (busy && items.length === 0)) && <Loader />}
+      {items !== null && !busy && items.length === 0 && (
         <div className="flex flex-col items-center text-center py-10 text-steel-500">
           <ImageOff className="w-6 h-6 mb-2" />
           <p className="text-[13.5px]">{search || filter !== "all" ? "No media matches your search/filter." : "No media uploaded yet."}</p>
         </div>
       )}
       {items !== null && items.length > 0 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 transition-opacity duration-150 ${busy ? STALE_LIST : ""}`} aria-busy={busy}>
           {items.map((item) => (
             <div key={item.id} className="card-surface overflow-hidden">
               <div className="aspect-square bg-steel-50">
@@ -264,7 +273,7 @@ export default function MediaLibrary() {
 
       {hasMore && (
         <div className="flex justify-center mt-6">
-          <button type="button" onClick={loadMore} disabled={loadingMore} className="btn-outline disabled:opacity-50">
+          <button type="button" onClick={loadMore} disabled={loadingMore || busy} className="btn-outline disabled:opacity-50">
             {loadingMore ? "Loading…" : "Load more"}
           </button>
         </div>

@@ -19,7 +19,7 @@
 // decode of the caller's actual JWT.
 
 import { createClient, type SupabaseClient, type User } from "npm:@supabase/supabase-js@2";
-import { decodeJwtAal } from "./jwt.ts";
+import { claimedUserId, decodeJwtAal } from "./jwt.ts";
 
 export type AdminRole = "owner" | "admin" | "content" | "merchandising" | "support" | "analytics" | "dealer_manager";
 
@@ -50,15 +50,18 @@ export async function requireAdmin(req: Request, allowedRoles: AdminRole[]): Pro
   if (!supabaseUrl || !serviceRoleKey) return json({ error: "Admin service not configured" }, 500);
   const db = createClient(supabaseUrl, serviceRoleKey);
 
-  const { data: userData, error: userError } = await db.auth.getUser(jwt);
+  // The profile and the policy are read while the token is checked, and only used once it is found valid.
+  const profileOf = (id: string) => db.from("profiles").select("admin_role").eq("id", id).maybeSingle();
+  const claimed = claimedUserId(jwt);
+  const [{ data: userData, error: userError }, early, { data: mfaRequired, error: policyError }] = await Promise.all([
+    db.auth.getUser(jwt),
+    claimed ? profileOf(claimed) : null,
+    db.rpc("admin_mfa_required"),
+  ]);
   if (userError || !userData.user) return json({ error: "Invalid or expired session — please sign in again" }, 401);
   const user = userData.user;
 
-  // Two independent lookups, run together to save a database round trip on every admin request.
-  const [{ data: profile }, { data: mfaRequired, error: policyError }] = await Promise.all([
-    db.from("profiles").select("admin_role").eq("id", user.id).maybeSingle(),
-    db.rpc("admin_mfa_required"),
-  ]);
+  const { data: profile } = early && claimed === user.id ? early : await profileOf(user.id);
   const adminRole = (profile?.admin_role as AdminRole | null | undefined) ?? null;
   if (!adminRole || !allowedRoles.includes(adminRole)) return json({ error: "Forbidden" }, 403);
 

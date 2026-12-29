@@ -10,7 +10,7 @@
 | Owner          | Claude                                   |
 | Status         | Done (local only)                        |
 | Created        | 2026-12-08                               |
-| Last updated   | 2026-12-10                               |
+| Last updated   | 2026-12-29                               |
 
 ## Summary
 
@@ -52,15 +52,19 @@ visit still waits on them).
 
 | Data | Used as is | Shown while refreshing, up to |
 |---|---|---|
-| Product lists | 2 min | 30 min |
+| Whole product list (`catalog-search`: search bar, and the shop's filters since 2026-12-29) | 2 min | 30 min |
+| Product lists from the server (`catalog-products`: fitment, chosen ids, or when the whole list is slow) | 2 min | 30 min |
 | Product detail | 30 s | 10 min |
 | Categories | 10 min | 24 h |
 | Published CMS content, promotions | 30 s | 1 h |
 
 - Inside `/admin`, published CMS content is always read live and the stored copy is dropped.
-- `src/dealer/lib/transport.ts` + `src/dealer/ui.tsx` — read results are kept in memory only. Any
-  other action, or a different signed-in user, empties them. `useApi` shows the kept result at once
+- `src/dealer/lib/transport.ts` + `src/dealer/ui.tsx` — read results are kept in memory and `sessionStorage`. Any
+  action that changes something, or a different signed-in user, empties them. Asking about open orders does not (2026-12-29). `useApi` shows the kept result at once
   and refreshes it.
+- **Changing a filter (2026-12-29):** the old rows stay on screen, faded and not clickable, instead of a loader. The loader
+  shows only when there are no rows yet. `staleList` and `useWarm` (`src/dealer/ui.tsx`), `useListLoad`
+  (`src/admin/hooks/`). Analytics answers are remembered too. See [filter-speed.md](filter-speed.md).
 - `src/App.tsx` — all storefront pages except Home are lazy; Shop, product and Cart are preloaded
   after 2.5 s.
 - `vite.config.ts` — React and Supabase in their own files. `vercel.json` — `/assets/*` is
@@ -89,7 +93,8 @@ No new packages.
 
 ## Known issues / follow-ups
 
-- A visitor can see a price or stock level up to the ages above after it changes in Odoo. Checkout
+- A visitor can see a price or stock level up to the ages above after it changes in Odoo. In the shop it can be about an
+  hour, because the server's copy of the list can also be 30 minutes old. Checkout
   is priced and checked by the server.
 - After publishing in the admin, other visitors may see the old content once before the new one.
 
@@ -104,3 +109,4 @@ No new packages.
 | 2026-12-09 | Claude | Loaders no longer take the dealer accent colour: one red (`--loader-color`) everywhere; the opening screen lost its sliding bar and hides the top bar; the dealer route bar is red. Test added. |
 | 2026-12-10 | Claude | The ring/bar animations were replaced by the written Delite logo; see delite-writing-loader.md. |
 | 2026-12-10 | Claude | Top progress bar and dealer route bar removed; one delayed loader at a time (delite-writing-loader.md). |
+| 2026-12-29 | Claude | Filters keep the old rows, faded; the shop filters the whole product list in the browser. See filter-speed.md. Not pushed. |

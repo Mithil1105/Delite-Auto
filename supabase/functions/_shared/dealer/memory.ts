@@ -106,6 +106,9 @@ export class MemoryRepo implements DealerRepo {
   async getDealer(id: string) {
     return this.state.dealers.find((d) => d.id === id) ?? null;
   }
+  async getDealers(ids: string[]) {
+    return this.state.dealers.filter((d) => ids.includes(d.id));
+  }
   async getDealerBySlug(slug: string) {
     return this.state.dealers.find((d) => d.portal_slug === slug) ?? null;
   }
@@ -159,6 +162,9 @@ export class MemoryRepo implements DealerRepo {
   async getBranding(dealerId: string) {
     return this.state.branding.find((b) => b.dealer_id === dealerId) ?? null;
   }
+  async getBrandings(dealerIds: string[]) {
+    return this.state.branding.filter((b) => dealerIds.includes(b.dealer_id));
+  }
   async upsertBranding(dealerId: string, patch: Partial<Omit<BrandingRow, "dealer_id" | "updated_at">>) {
     let row = this.state.branding.find((b) => b.dealer_id === dealerId);
     if (!row) {
@@ -171,6 +177,10 @@ export class MemoryRepo implements DealerRepo {
 
   async listDealerUsers(dealerId: string) {
     return this.state.users.filter((u) => u.dealer_id === dealerId);
+  }
+  async getDealerAccount(authUserId: string) {
+    const user = await this.getDealerUserByAuthId(authUserId);
+    return { user, dealer: user ? await this.getDealer(user.dealer_id) : null };
   }
   async getDealerUserByAuthId(authUserId: string) {
     return this.state.users.find((u) => u.auth_user_id === authUserId) ?? null;
@@ -298,8 +308,10 @@ export class MemoryRepo implements DealerRepo {
   async getOrderByKey(dealerId: string, key: string) {
     return this.state.orders.find((o) => o.dealer_id === dealerId && o.idempotency_key === key) ?? null;
   }
-  async listOrders(f: { dealerId?: string; dealerIds?: string[]; status?: OrderStatus; offset: number; limit: number }) {
-    const all = this.state.orders.filter((o) => (!f.dealerId || o.dealer_id === f.dealerId) && (!f.dealerIds || f.dealerIds.includes(o.dealer_id)) && (!f.status || o.status === f.status)).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  /** Stands in for the recycle bin table, which the database itself fills. */
+  readonly deletedOrders = new Set<string>();
+  async listOrders(f: { forAdminList?: boolean; dealerId?: string; dealerIds?: string[]; status?: OrderStatus; offset: number; limit: number }) {
+    const all = this.state.orders.filter((o) => !(f.forAdminList && this.deletedOrders.has(o.id)) && (!f.dealerId || o.dealer_id === f.dealerId) && (!f.dealerIds || f.dealerIds.includes(o.dealer_id)) && (!f.status || o.status === f.status)).sort((a, b) => b.created_at.localeCompare(a.created_at));
     return { rows: all.slice(f.offset, f.offset + f.limit), total: all.length };
   }
   async listPendingSync(limit: number, dealerIds?: string[]) {
@@ -662,6 +674,10 @@ export class FakeOdoo implements OdooPort {
       const state = this.states.get(id) ?? (listed && { active: true, published: listed.published });
       return state ? [[id, { ...state }] as const] : [];
     }));
+  }
+  async allWebsiteProducts() {
+    const of = async (state?: WebsiteProductState) => (await this.websiteProducts({ state, offset: 0, limit: 1000 })).items;
+    return [...(await of()), ...(await of("archived"))];
   }
   async websiteProducts(q: { text?: string; state?: WebsiteProductState; templateId?: number; offset: number; limit: number }) {
     this.guard();

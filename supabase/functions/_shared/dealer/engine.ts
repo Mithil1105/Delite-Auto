@@ -34,7 +34,7 @@ import {
   validIdempotencyKey,
   type Payload,
 } from "./payload.ts";
-import type { EngineDeps, NewAccess, NewAudit, NewRule } from "./ports.ts";
+import type { DealerAccount, EngineDeps, NewAccess, NewAudit, NewRule } from "./ports.ts";
 import { SUPPORT_CATEGORIES, SUPPORT_PRIORITIES, SUPPORT_STATUSES, type SupportRequestRow, type SupportStatus } from "./types.ts";
 import {
   MANUAL_TRACKING_MILESTONES,
@@ -137,7 +137,9 @@ export interface DealerEngine {
   callAdmin(actor: AdminActor, action: string, payload: unknown): Promise<unknown>;
   callDealer(session: DealerSession, action: string, payload: unknown): Promise<unknown>;
   /** `tokenIssuedAtSec` = the `iat` claim of the caller's verified access token (for session revocation). */
-  resolveSession(authUserId: string, requestId?: string, tokenIssuedAtSec?: number): Promise<DealerSession>;
+  resolveSession(authUserId: string, requestId?: string, tokenIssuedAtSec?: number, account?: DealerAccount): Promise<DealerSession>;
+  /** What resolveSession starts with, so a caller can fetch it while it still checks the token. Grants nothing. */
+  findAccount(authUserId: string): Promise<DealerAccount>;
   recordDenied(args: { actorId: string | null; reason: string; requestId?: string }): Promise<void>;
   /** Unauthenticated: only what a dealer's own branded landing/login page may show. null = no such portal. */
   publicBrand(slug: string): Promise<PublicBrand | null>;
@@ -928,6 +930,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "products.binDays": "products.manage",
     "website.products": "products.view",
     "website.product": "products.view",
+    "website.allProducts": "products.view",
     "website.openOrders": "products.manage",
     "website.setVisible": "products.manage",
     "website.archive": "products.manage",
@@ -963,20 +966,21 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         sortDir: sortDir === "asc" || sortDir === "desc" ? sortDir : undefined,
         onlyIds,
       });
-      const stats = await repo.dealerStats(rows.map((r) => r.id));
-      const branding = await Promise.all(rows.map((r) => repo.getBranding(r.id)));
+      const ids = rows.map((r) => r.id);
+      const [stats, brandings] = await Promise.all([repo.dealerStats(ids), repo.getBrandings(ids)]);
+      const branding = new Map(brandings.map((b) => [b.dealer_id, b]));
       return {
         page,
         pageSize,
         total,
-        rows: rows.map((r, i) => ({
+        rows: rows.map((r) => ({
           id: r.id,
           dealerCode: r.dealer_code,
           displayName: r.display_name,
           legalName: r.legal_name,
           status: r.status,
-          logoPath: branding[i]?.logo_path ?? null,
-          accentColor: branding[i]?.accent_color ?? null,
+          logoPath: branding.get(r.id)?.logo_path ?? null,
+          accentColor: branding.get(r.id)?.accent_color ?? null,
           ownerEmail: stats.get(r.id)?.ownerEmail ?? r.contact_email,
           assignedCount: stats.get(r.id)?.assignedCount ?? 0,
           lastOrderAt: stats.get(r.id)?.lastOrderAt ?? null,
@@ -1715,9 +1719,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const status = optStr(p, "status", 20);
       if (status && status !== "unresolved") oneOf(status, SUPPORT_STATUSES, "Status");
       const { rows, total } = await repo.listSupportRequests({ onlyIds: scopeIds(a), status: (status ?? undefined) as SupportStatus | "unresolved" | undefined, byPriority: true, offset, limit: pageSize });
-      const names = new Map<string, string>();
-      for (const id of new Set(rows.map((r) => r.dealer_id))) names.set(id, (await repo.getDealer(id))?.display_name ?? "Dealer");
-      return { page, pageSize, total, rows: rows.map((r) => ({ ...supportView(r), dealerId: r.dealer_id, dealerName: names.get(r.dealer_id)! })) };
+      const names = new Map((await repo.getDealers([...new Set(rows.map((r) => r.dealer_id))])).map((d) => [d.id, d.display_name]));
+      return { page, pageSize, total, rows: rows.map((r) => ({ ...supportView(r), dealerId: r.dealer_id, dealerName: names.get(r.dealer_id) ?? "Dealer" })) };
     },
 
     "support.openCount": async (a) => ({ count: (await repo.listSupportRequests({ onlyIds: scopeIds(a), status: "open", offset: 0, limit: 1 })).total }),
@@ -1805,9 +1808,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       // up on the NEXT read, matching how a real background worker would behave. In environments
       // without EdgeRuntime (tests), `background()` still awaits inline, so behavior is unchanged.
       await background(retryDue(dealerId ? [dealerId] : scopeIds(a)));
-      const { rows, total } = await repo.listOrders({ dealerId, dealerIds: dealerId ? undefined : scopeIds(a), status: status ?? undefined, offset, limit: pageSize });
-      const dealers = new Map<string, DealerRow | null>();
-      for (const r of rows) if (!dealers.has(r.dealer_id)) dealers.set(r.dealer_id, await repo.getDealer(r.dealer_id));
+      const { rows, total } = await repo.listOrders({ forAdminList: true, dealerId, dealerIds: dealerId ? undefined : scopeIds(a), status: status ?? undefined, offset, limit: pageSize });
+      const dealers = new Map((await repo.getDealers([...new Set(rows.map((r) => r.dealer_id))])).map((d) => [d.id, d]));
       return { page, pageSize, total, rows: rows.map((r) => ({ ...orderView(r), dealerId: r.dealer_id, dealerName: dealers.get(r.dealer_id)?.display_name ?? "—", dealerCode: dealers.get(r.dealer_id)?.dealer_code ?? null, lastSyncError: r.last_sync_error, retryCount: r.retry_count })) };
     },
 
@@ -1976,8 +1978,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       } catch {
         odooReachable = false;
       }
-      const dealers = new Map<string, string>();
-      for (const o of rows) if (!dealers.has(o.dealer_id)) dealers.set(o.dealer_id, (await repo.getDealer(o.dealer_id))?.display_name ?? "—");
+      const dealers = new Map((await repo.getDealers([...new Set(rows.map((o) => o.dealer_id))])).map((d) => [d.id, d.display_name]));
       const issues: { orderId: string; orderNumber: string; dealerName: string; kind: string; detail: string }[] = [];
       const t = now().getTime();
       for (const o of rows) {
@@ -2353,27 +2354,31 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     // Slower, non-essential dashboard data — order counts, credit, offers, recent orders, and the
     // featured-products strip (the one part of `me` that hits Odoo). The shell fetches this AFTER
     // first paint, in the background; a failure here must never block or break the portal.
-    "me.extra": async (s) => {
+    // `part` asks for one half: "numbers" (database only, answered next to it) or "featured" (Odoo).
+    "me.extra": async (s, p) => {
       const { dealer } = s;
-      const [access, rules, orders, offers] = await Promise.all([repo.listAccess(dealer.id), repo.listRules(dealer.id, { statuses: ["active"] }), repo.listOrders({ dealerId: dealer.id, offset: 0, limit: 5 }), repo.listOffers(dealer.id)]);
+      const part = optStr(p, "part", 10);
+      // The dashboard still renders without the featured strip.
+      const strip = part === "numbers" ? Promise.resolve([]) : buildCatalog(dealer, { page: 1, pageSize: 4, featuredOnly: true }).then((c) => c.items, () => []);
+      if (part === "featured") return { featured: await strip };
+      const [access, rules, orders, offers, counts, used] = await Promise.all([
+        repo.listAccess(dealer.id),
+        repo.listRules(dealer.id, { statuses: ["active"] }),
+        repo.listOrders({ dealerId: dealer.id, offset: 0, limit: 5 }),
+        repo.listOffers(dealer.id),
+        repo.countOrdersByStatus(dealer.id),
+        dealer.credit_limit_paise ? repo.sumOpenOrders(dealer.id) : 0,
+      ]);
       const t = now();
       const visible = access.filter((a) => a.is_visible);
       const orderable = visible.filter((a) => a.is_orderable && resolveActiveRule(rules, a.odoo_variant_id, t, a.minimum_quantity)).length;
-      const counts = await repo.countOrdersByStatus(dealer.id);
       const open = (counts.pending_sync ?? 0) + (counts.quotation ?? 0) + (counts.confirmed ?? 0);
-      const used = dealer.credit_limit_paise ? await repo.sumOpenOrders(dealer.id) : 0;
-      let featured: Awaited<ReturnType<typeof buildCatalog>>["items"] = [];
-      try {
-        featured = (await buildCatalog(dealer, { page: 1, pageSize: 4, featuredOnly: true })).items;
-      } catch {
-        /* the dashboard still renders without the featured strip */
-      }
       return {
         credit: dealer.credit_limit_paise ? { limitPaise: dealer.credit_limit_paise, usedPaise: used, availablePaise: Math.max(0, dealer.credit_limit_paise - used) } : null,
         offers: offers.filter((o) => o.is_active && (!o.starts_at || Date.parse(o.starts_at) <= t.getTime()) && (!o.ends_at || t.getTime() < Date.parse(o.ends_at))).map((o: OfferRow) => ({ id: o.id, title: o.title, body: o.body, endsAt: o.ends_at })),
         stats: { assignedProducts: visible.length, orderableProducts: orderable, totalOrders: Object.values(counts).reduce((x, y) => x + y, 0), openOrders: open },
         recentOrders: orders.rows.map(orderView),
-        featured,
+        featured: await strip,
       };
     },
 
@@ -2405,10 +2410,9 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
 
     "catalog.get": async (s, p) => {
       const templateId = reqInt(p, "templateId");
-      const res = await buildCatalog(s.dealer, { page: 1, pageSize: 1, templateId });
+      const [res, related] = await Promise.all([buildCatalog(s.dealer, { page: 1, pageSize: 1, templateId }), buildRelatedProducts(s.dealer, templateId)]);
       // Unassigned / hidden / unpublished are all the same safe 404 — never a hint that it exists.
       if (res.items.length === 0) throw new DealerError("NOT_FOUND", "Product not found");
-      const related = await buildRelatedProducts(s.dealer, templateId);
       return { product: res.items[0], related };
     },
 
@@ -2725,13 +2729,16 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       return handler(session, p);
     },
 
-    async resolveSession(authUserId, requestId, tokenIssuedAtSec) {
-      const user = await repo.getDealerUserByAuthId(authUserId);
+    findAccount: (authUserId) => repo.getDealerAccount(authUserId),
+
+    async resolveSession(authUserId, requestId, tokenIssuedAtSec, account) {
+      const found = account?.user?.auth_user_id === authUserId ? account : await repo.getDealerAccount(authUserId);
+      const user = found.user;
       if (!user || user.status === "disabled") {
         await audit({ dealerId: user?.dealer_id ?? null, actorType: "dealer", actorId: authUserId, event: "security.denied", entity: "dealer_session", newValue: { reason: user ? "user_disabled" : "not_a_dealer_user" }, requestId });
         throw new DealerError("FORBIDDEN", user ? "Your access to this portal has ended. Please contact Delite." : "This account doesn't have dealer access");
       }
-      let dealer = await mustDealer(user.dealer_id);
+      let dealer = found.dealer ?? (await mustDealer(user.dealer_id));
       if (dealer.status === "suspended" || dealer.status === "archived") throw new DealerError("DEALER_INACTIVE", dealer.status === "suspended" ? "This dealer account is suspended. Please contact Delite." : "This dealer account is closed.");
       if (dealer.status === "draft") throw new DealerError("FORBIDDEN", "This dealer account isn't active yet");
       // Real session revocation: a token issued before the revoke time is refused outright.
@@ -2751,7 +2758,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
         if (opened) await audit({ dealerId: dealer.id, actorType: "dealer", actorId: authUserId, event: "dealer.activated", entity: "dealer", entityId: dealer.id, requestId });
         else if (joined && wasLive) await audit({ dealerId: dealer.id, actorType: "dealer", actorId: authUserId, event: "team.user_activated", entity: "dealer_user", entityId: authUserId, requestId });
       } else if (!user.last_login_at || Date.parse(t) - Date.parse(user.last_login_at) > 5 * 60 * 1000) {
-        current = await repo.updateDealerUser(user.id, { last_login_at: t });
+        current = { ...user, last_login_at: t };
+        await background(repo.updateDealerUser(user.id, { last_login_at: t }));
       }
       return { dealer, user: current, requestId };
     },

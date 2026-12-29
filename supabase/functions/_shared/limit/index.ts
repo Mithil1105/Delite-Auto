@@ -12,6 +12,6 @@ const countInDatabase: HitCounter = async (key, limit, windowSeconds) => {
   return typeof data === "number" ? data : 0;
 };
 
-export function withRateLimit(rule: LimitRule, handler: (req: Request) => Response | Promise<Response>, cors?: (req: Request) => Record<string, string>) {
+export function withRateLimit(rule: LimitRule, handler: (req: Request, allowed: Promise<boolean>) => Response | Promise<Response>, cors?: (req: Request) => Record<string, string>) {
   return limitedHandler(countInDatabase, rule, handler, cors);
 }

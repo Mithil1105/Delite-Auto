@@ -8,9 +8,9 @@
 | File           | `Documentations MD/site-wide-speed.md` |
 | Branch         | `jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support` |
 | Owner          | Jay |
-| Status         | Done (front end only); not seen on the live site; merged to main 2026-12-22 |
+| Status         | Done; merged to main 2026-12-29 |
 | Created        | 2026-12-09 |
-| Last updated   | 2026-12-22 |
+| Last updated   | 2026-12-29 |
 
 ## Summary
 
@@ -26,6 +26,29 @@ code-splitting, `storefront-performance-2026-10.md`). This pass adds the two rem
 2. **Early connection to the API** (`<link rel="preconnect">` to the Supabase host in `index.html` and
    `dealer.html`), saving the connection set-up time on the first data request.
 
+## Second pass (2026-12-29): photos, dealer portal, admin
+
+**Photos.** Every photo went through the `catalog-media` function (0.35 to 2.4 s each) although a stored copy was
+usually ready. `src/lib/photo.ts` works out the storage address and goes straight there. Cards use the 512 px photo,
+search and thumbnails 128 px. If a copy is missing, `installPhotoFallback` (both `main.tsx` files) retries through
+`catalog-media`, which also stores it. Brand and category pictures (up to 1.8 MB) use a new `cover_small` copy (640 px,
+about 16 KB) that `catalog-media` makes once per version. The large PNGs in `public/images` got WebP copies
+(20.7 MB to 1.9 MB); the PNGs stay because CMS content may name them.
+
+**Dealer portal.** The account, the dashboard numbers and the featured products are asked together (`me.extra` takes
+`part`: `numbers` runs beside the database, `featured` beside Odoo; without `part` it answers as before). The account
+last shown is kept for the tab (`portal-me`, tied to the signed-in person, dropped on sign-out, suspension or an ended
+sign-in), so a refresh opens at once and is checked behind. The other screens are asked ahead (`src/dealer/lib/pageLoads.ts`),
+except orders. A screen opened meanwhile shares the request (`readAhead`). A cart change now forgets only the cart.
+
+**Admin.** The profile is remembered the same way and read once instead of twice; the role is still enforced by the
+database. Common admin pages download when idle; shop pages no longer download there.
+
+**Server.** Sign-in check, account and rate limit run together (`alongside`: the handler must await `allowed` before it
+does anything but identify the caller). What is read early from an unverified token is used only once the token is
+verified for the same id. `dealers.list` made 4 or more questions per dealer; it now makes one for all
+(`dealer_list_stats`, migration `20261229170000`, service role only). Dealer names are read in one question.
+
 ## Scope
 
 Not changed: server speed. The database is in Tokyo while the Edge Functions run in Mumbai, and Odoo
@@ -37,6 +60,10 @@ Moving the database to Mumbai is the largest remaining gain and needs a separate
 Type check and production build clean; both HTML files carry the preconnect. `src` tests pass except the 3
 old `odooCheckoutHandoff` failures. Not measured on the live site.
 
+Second pass: tests for `photo`, `transport` (asking ahead, cart), the rate limiter, `ShellStart` (opens at once, never
+another person's account, suspended dealer stopped) and paging. Home, Shop and Brands looked at on localhost with real
+data. The dealer portal and admin panel were not tried signed in.
+
 ## Revision log
 
 | Date       | Author | Change |
@@ -44,3 +71,5 @@ old `odooCheckoutHandoff` failures. Not measured on the live site.
 | 2026-12-09 | Claude | Added idle page prefetch for the storefront and dealer portal, and Supabase preconnect. |
 | 2026-12-12 | Claude | Status corrected: the work is committed. Added the missing row in index.md. |
 | 2026-12-22 | Claude | Merged to `main` with the rest of Jay's branches (loader, dealer portal, speed and caching); status updated. |
+| 2026-12-29 | Claude | Second pass: photos straight from storage, light pictures, dealer portal and admin open at once, fewer server questions. `dealer-portal`, `admin-dealers`, `catalog-media` deployed; pages local only. |
+| 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |

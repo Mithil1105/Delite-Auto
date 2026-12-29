@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const invoke = vi.fn();
 vi.mock("../../lib/supabaseClient", () => ({ supabase: { functions: { invoke: (...args: unknown[]) => invoke(...args) }, auth: { onAuthStateChange: () => {}, getUser: async () => ({ error: null }), signOut: async () => {} } } }));
 
-import { callApi, functionPath } from "./transport";
+import { callApi, captureReads, functionPath, readCache } from "./transport";
 
 describe("functionPath", () => {
   it("runs database-only actions next to the database", () => {
@@ -17,7 +17,10 @@ describe("functionPath", () => {
     expect(functionPath("admin-dealers", "catalog.get", {})).toBe("admin-dealers");
     expect(functionPath("dealer-portal", "catalog.list", {})).toBe("dealer-portal");
     expect(functionPath("dealer-portal", "catalog.index", {})).toBe("dealer-portal");
+    expect(functionPath("dealer-portal", "me.extra", { part: "featured" })).toBe("dealer-portal");
+    expect(functionPath("dealer-portal", "me.extra", { part: "numbers" })).toContain("ap-northeast-1");
     expect(functionPath("dealer-portal", "orders.place", {})).toBe("dealer-portal");
+    for (const action of ["website.products", "website.allProducts", "website.setVisible", "products.archive"]) expect(functionPath("admin-dealers", action, {})).toBe("admin-dealers");
   });
 });
 
@@ -38,6 +41,52 @@ describe("when the server gives no readable answer", () => {
   it("still blames the connection when the server was never reached", async () => {
     invoke.mockResolvedValue(unreadable());
     await expect(callApi("admin-dealers", "dealers.list", {})).rejects.toThrow(/check your connection/);
+  });
+});
+
+describe("what is remembered", () => {
+  it("remembers the Products page and the recycle bin, and a question about open orders forgets nothing", async () => {
+    invoke.mockReset();
+    invoke.mockResolvedValue({ data: {}, error: null });
+    for (const action of ["website.products", "website.allProducts", "products.bin"]) expect(captureReads(() => callApi("admin-dealers", action, {})).key).toContain(action);
+    readCache.set("x", 1);
+    await callApi("admin-dealers", "website.openOrders", { templateId: 1 });
+    expect(captureReads(() => callApi("admin-dealers", "website.openOrders", {})).key).toBeNull();
+    expect(readCache.get("x")).toBe(1);
+    await callApi("admin-dealers", "website.setVisible", { templateId: 1, visible: true });
+    expect(readCache.has("x")).toBe(false);
+  });
+});
+
+describe("asking ahead", () => {
+  const read = () => callApi("dealer-portal", "support.list", {});
+  beforeEach(() => invoke.mockReset());
+
+  it("a screen that opens meanwhile shares the answer; a reload asks anew", async () => {
+    invoke.mockImplementation(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+      return { data: { ok: 1 }, error: null };
+    });
+    const ahead = captureReads(read, "ahead").promise;
+    const screen = captureReads(read).promise;
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(await screen).toEqual({ ok: 1 });
+    await ahead;
+    await Promise.all([captureReads(read, "ahead").promise, captureReads(read, "fresh").promise]);
+    expect(invoke).toHaveBeenCalledTimes(3);
+  });
+
+  it("changing the cart forgets only the cart", async () => {
+    invoke.mockResolvedValue({ data: {}, error: null });
+    const cart = captureReads(() => callApi("dealer-portal", "cart.get")).key!;
+    const list = captureReads(read).key!;
+    readCache.set(cart, 1);
+    readCache.set(list, 1);
+    await callApi("dealer-portal", "cart.setItem", { variantId: 1, quantity: 2 });
+    expect(readCache.has(cart)).toBe(false);
+    expect(readCache.has(list)).toBe(true);
+    await callApi("dealer-portal", "orders.place", {});
+    expect(readCache.has(list)).toBe(false);
   });
 });
 

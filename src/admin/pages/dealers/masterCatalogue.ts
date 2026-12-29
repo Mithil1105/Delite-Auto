@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { matchesSearch, searchWords } from "../../../../supabase/functions/_shared/search";
 import { fetchCatalogPage } from "../../../services/catalog/supabaseCatalogService";
-import { adminDealers, type MasterProduct } from "./adminDealerApi";
+import { adminDealers, type GridRow, type MasterProduct } from "./adminDealerApi";
 
 export type PickerProduct = MasterProduct & { company: string | null };
 
@@ -77,15 +77,17 @@ export function useMasterCatalogue() {
   return { ...state, retry: () => setAttempt((n) => n + 1) };
 }
 
+/** Every product of a dealer (database only). The first page tells how many there are; the rest load together. */
+export async function allAssigned(dealerId: string, query: { filter?: string; q?: string } = {}): Promise<GridRow[]> {
+  const load = (page: number) => adminDealers.catalog({ dealerId, ...query, live: false, page, pageSize: 200 });
+  const first = await load(1);
+  const rest = await Promise.all(Array.from({ length: Math.max(0, first.totalPages - 1) }, (_, i) => load(i + 2)));
+  return [first, ...rest].flatMap((res) => res.rows);
+}
+
 /** Variants this dealer already has (database only, no Odoo call). */
 export async function assignedVariantIds(dealerId: string): Promise<Set<number>> {
-  const ids = new Set<number>();
-  for (let page = 1, pages = 1; page <= pages; page++) {
-    const res = await adminDealers.catalog({ dealerId, live: false, page, pageSize: 200 });
-    for (const row of res.rows) ids.add(row.variantId);
-    pages = res.totalPages;
-  }
-  return ids;
+  return new Set((await allAssigned(dealerId)).map((row) => row.variantId));
 }
 
 export const fullyAdded = (p: PickerProduct) => p.variants.every((v) => v.assigned);

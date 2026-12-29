@@ -136,7 +136,7 @@ export function ShopPreview({ shop, name, photo, eyebrow, price, actions, onOpen
           <button type="button" onClick={clear} className="btn-pill-dark">{t("shop.clearFilters")}</button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-5 pt-3 sm:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[minmax(0,1fr)]">
+        <div className={clsx("grid grid-cols-1 gap-5 pt-3 transition-opacity duration-150 sm:grid-cols-2 lg:min-h-0 lg:flex-1 lg:grid-cols-4 lg:grid-rows-[minmax(0,1fr)]", shop.changing && "pointer-events-none opacity-50")} aria-busy={shop.changing}>
           {shop.items.map((i) => i.mine ? (
             <Card key={MINE} mine id={MINE} image={photo} name={name} eyebrow={eyebrow} price={price} actions={actions}
               open={(className, content, label) => <button type="button" onClick={onOpenMine} aria-label={label} className={className}>{content}</button>}

@@ -6,7 +6,7 @@ import { DealerError } from "./errors.ts";
 import { buildStableSlug } from "../odoo/slug.ts";
 import { optBool, optInt, optStr, pageParams, type Payload } from "./payload.ts";
 import type { DealerRepo, OdooPort } from "./ports.ts";
-import { WEBSITE_PRODUCT_STATES, type ProductRequestRow, type WebsiteProductState } from "./types.ts";
+import { WEBSITE_PRODUCT_STATES, type ProductRequestRow, type WebsiteProduct, type WebsiteProductState } from "./types.ts";
 
 interface Admin { id: string; requestId?: string }
 type Handler<A> = (a: A, p: Payload) => Promise<unknown>;
@@ -39,10 +39,10 @@ export function createWebsiteProducts<A extends Admin>({ repo, odoo, audit }: Co
     }
   }
 
-  async function views(a: A, items: Awaited<ReturnType<OdooPort["websiteProducts"]>>["items"]) {
+  async function views(a: A, items: WebsiteProduct[]) {
     const requests = new Map((await repo.productRequestsByTemplate(items.map((i) => i.templateId))).filter((r) => seesDealer(a, r.dealer_id)).map((r) => [r.odoo_template_id, r]));
     const names = new Map<string, string>();
-    for (const id of new Set([...requests.values()].map((r) => r.dealer_id))) names.set(id, (await repo.getDealer(id))?.display_name ?? "Dealer");
+    await Promise.all([...new Set([...requests.values()].map((r) => r.dealer_id))].map(async (id) => names.set(id, (await repo.getDealer(id))?.display_name ?? "Dealer")));
     return items.map((i) => {
       const r = requests.get(i.templateId);
       return { ...i, slug: buildStableSlug(i.name, i.templateId), dealerName: r ? names.get(r.dealer_id)! : null, removalReason: r?.removal_reason ?? null };
@@ -67,6 +67,12 @@ export function createWebsiteProducts<A extends Admin>({ repo, odoo, audit }: Co
       if (state && !(WEBSITE_PRODUCT_STATES as readonly string[]).includes(state)) throw new DealerError("VALIDATION", "Status is not valid");
       const { items, total } = await ask(() => odoo.websiteProducts({ text: optStr(p, "search", 100) ?? undefined, state: (state ?? undefined) as WebsiteProductState | undefined, offset, limit: pageSize }));
       return { page, pageSize, total, rows: await views(a, items) };
+    },
+
+    /** Every product at once, archived ones too: the page filters and searches them without asking again. */
+    "website.allProducts": async (a) => {
+      const items = await ask(() => odoo.allWebsiteProducts());
+      return { rows: items ? await views(a, items) : null };
     },
 
     /** One product. A dealer's product that someone deleted in Odoo still opens, so its record can be closed. */

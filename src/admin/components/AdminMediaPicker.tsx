@@ -32,6 +32,7 @@ export function AdminMediaPicker({ open, onClose, onSelect }: { open: boolean; o
   const { logActivity } = useActivityLog();
   const [items, setItems] = useState<MediaRow[] | null>(null);
   const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -39,11 +40,14 @@ export function AdminMediaPicker({ open, onClose, onSelect }: { open: boolean; o
     if (!open || !supabase) return;
     const db = supabase;
     let cancelled = false;
+    setBusy(true);
     const timer = setTimeout(() => {
       let request = db.from("cms_media").select("id, storage_path, filename");
       for (const word of filterWords(query)) request = request.ilike("filename", `%${word}%`);
       request.order("created_at", { ascending: false }).then(({ data }) => {
-        if (!cancelled) setItems((data as MediaRow[] | null) ?? []);
+        if (cancelled) return;
+        setItems((data as MediaRow[] | null) ?? []);
+        setBusy(false);
       });
     }, query ? 300 : 0);
     return () => {
@@ -92,7 +96,7 @@ export function AdminMediaPicker({ open, onClose, onSelect }: { open: boolean; o
             </div>
           )}
           {filtered.length > 0 && (
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
+            <div className={`grid grid-cols-3 sm:grid-cols-4 gap-3 transition-opacity duration-150 ${busy ? "opacity-50" : ""}`} aria-busy={busy}>
               {filtered.map((item) => (
                 <button
                   key={item.id}
@@ -101,7 +105,7 @@ export function AdminMediaPicker({ open, onClose, onSelect }: { open: boolean; o
                   className="aspect-square bg-steel-50 border border-line hover:border-ink overflow-hidden"
                   title={item.filename}
                 >
-                  <img src={mediaPublicUrl(item.storage_path)} alt={item.filename} className="w-full h-full object-cover" />
+                  <img src={mediaPublicUrl(item.storage_path)} alt={item.filename} loading="lazy" className="w-full h-full object-cover" />
                 </button>
               ))}
             </div>
