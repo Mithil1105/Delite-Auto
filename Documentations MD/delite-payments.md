@@ -10,7 +10,7 @@
 | Owner          | Claude |
 | Status         | Code complete, live-verified in "unconfigured" mode (COD works end-to-end; online payment gracefully reports "temporarily unavailable" until real Razorpay secrets are added) — no real Razorpay test-mode payment has been run in this session, see Known gaps |
 | Created        | 2026-09-29 |
-| Last updated   | 2026-10-07 (see odoo-native-checkout.md — this Razorpay integration is no longer the production payment path) |
+| Last updated   | 2026-12-29 |
 
 > **2026-10-07 update:** the production checkout path changed again — React now hands the cart off
 > to Odoo's own native checkout, which uses Odoo's own (already-live, real) Razorpay integration,
@@ -315,3 +315,4 @@ distinct, per #47's explicit "do not conflate paid with fulfilled."
 | 2026-09-29 | Claude | Follow-up same day — new `payment-config` function; Checkout now proactively hides "Pay Online" (defaulting to COD) when Razorpay is unconfigured, instead of only failing honestly after selection. |
 | 2026-09-30 | Claude | Odoo customer-checkout/account/returns phase: `create-order`/`payment-create`/`payment-verify`/`razorpay-webhook` redeployed with structured `address` (replacing free-text `shippingAddress`) and guest-checkout support (optional auth, `guestEmail`). Payment logic itself unchanged. Full detail: `odoo-checkout-portal-returns.md`. |
 | 2026-09-30 | Claude | Added the real Admin Payments ledger (`/admin/payments`) — KPI header, server-side filter/sort/search/pagination, detail drawer, prominent paid+sync-pending state, masked+copyable provider ids. Supersedes the earlier "Odoo Sync & Failures" page. Full detail in `Documentations MD/delite-production-operations.md`. |
+| 2026-12-29 | Claude | The tick on the "Order placed" page is green instead of the orange-red brand accent. |

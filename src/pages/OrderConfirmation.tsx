@@ -89,7 +89,7 @@ export default function OrderConfirmation() {
 
   return (
     <div className="container-page py-24 flex flex-col items-center text-center">
-      <CheckCircle2 className="w-14 h-14 text-accent mb-5" />
+      <CheckCircle2 className="w-14 h-14 text-emerald-600 mb-5" />
       <h1 className="text-2xl font-semibold mb-2">{t("order.confirmedTitle")}</h1>
       <p className="text-steel-500 text-[14.5px] mb-6 max-w-[45ch]">{t("order.confirmedDesc")}</p>
 
