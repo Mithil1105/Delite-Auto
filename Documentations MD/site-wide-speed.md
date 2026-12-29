@@ -26,6 +26,20 @@ code-splitting, `storefront-performance-2026-10.md`). This pass adds the two rem
 2. **Early connection to the API** (`<link rel="preconnect">` to the Supabase host in `index.html` and
    `dealer.html`), saving the connection set-up time on the first data request.
 
+## Homepage banner flicker (2026-12-29)
+
+The homepage showed the banner built into the code first and swapped it for the banner published in admin a moment
+later. The two pictures differ, so it looked like a flicker. Now (`src/components/Hero.tsx`):
+
+- First visit: a soft sky-coloured area of the same shape until the published banner has loaded.
+- Repeat visit: the banner this browser showed last (`home-hero` in localStorage) shows at once. After a new banner is
+  published it changes once, when the new picture has fully loaded.
+- The built-in picture shows only when nothing is published, the published picture can't load, or the content can't be
+  read and nothing is remembered. Its blurred backdrop now uses the WebP copy, not the 1.9 MB PNG.
+- `Home.tsx` passes `status` (`loading`, `failed`, `ready`). Admin previews leave it out, so drafts are never remembered.
+
+Tests: `src/components/Hero.test.tsx`.
+
 ## Second pass (2026-12-29): photos, dealer portal, admin
 
 **Photos.** Every photo went through the `catalog-media` function (0.35 to 2.4 s each) although a stored copy was
@@ -81,3 +95,4 @@ admin or review upload at most 1920 px, as WebP. The footer jump on loading page
 | 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |
 | 2026-12-29 | Claude | Third pass: homepage banner 1.8 MB to 129 KB, uploads made smaller, no footer jump, shorter fade-in. Local only. |
 | 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |
+| 2026-12-29 | Claude | Homepage banner no longer flickers: the old built-in picture is not shown before the published one. Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |

@@ -86,6 +86,10 @@ const DEFAULT_IMAGE_SRC = "/images/hero/delitefied-suv-golden-hour-cropped.png";
 // Same pixels as DEFAULT_IMAGE_SRC, re-encoded as WebP (1.97MB → 131KB) — served via <picture> for the
 // default image only (performance pass, see Documentations MD/storefront-performance-2026-10.md).
 const DEFAULT_IMAGE_SRC_WEBP = "/images/hero/delitefied-suv-golden-hour-cropped.webp";
+// Until the published banner is known, the hero is a soft sky-coloured area of this shape. The built-in
+// artwork must never show first: swapping it for the published banner looked like a flicker.
+const WAITING: Natural = { w: 1672, h: 941 };
+const WAITING_BACKGROUND = "linear-gradient(#d3e2fc, #a9c3f8 34%, #f1cdc8 56%, #b4c4f6 72%, #c3d1f9)";
 const IMAGE_ALT = "Whatever your ride needs, Delitefied it — accessories, upgrades, details that make every drive yours.";
 // 2026-10-11: trimmed 150px off each side (1672 → 1372 wide, height unchanged) — explicit
 // instruction ("crop the image width... so it touches the top of the screen"): a narrower image
@@ -150,6 +154,28 @@ const DEFAULT_CUSTOM_BUTTON_POSITION = { left: 50, top: 86 };
 // normal desktop ratio (the narrowest was 1280×720's 1.78) so no normal screen is affected, while
 // safely catching genuinely portrait-ish windows.
 const MIN_HERO_ASPECT = 1.2;
+
+type Banner = Natural & Pick<HeroContentOverride, "buttonPosition" | "ctaLink"> & { src: string };
+const LAST_BANNER_KEY = "home-hero";
+
+/** The banner this browser showed last, so a repeat visit starts with it instead of waiting. */
+function readLastBanner(): Banner | null {
+  try {
+    const last = JSON.parse(localStorage.getItem(LAST_BANNER_KEY) ?? "null") as Banner | null;
+    return last && typeof last.src === "string" && last.w > 0 && last.h > 0 ? last : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeLastBanner(banner: Banner | null) {
+  try {
+    if (banner) localStorage.setItem(LAST_BANNER_KEY, JSON.stringify(banner));
+    else localStorage.removeItem(LAST_BANNER_KEY);
+  } catch {
+    // Private mode or full storage: the next visit just waits for the published content.
+  }
+}
 
 type Overlay = { left: number; top: number; width: number; height: number; scale: number };
 type Natural = { w: number; h: number };
@@ -313,7 +339,7 @@ function DesktopHero({
   isCustomImage,
   natural,
   buttonPosition,
-}: HeroContentOverride & { imageSrc: string; isCustomImage: boolean; natural: Natural }) {
+}: HeroContentOverride & { imageSrc: string | null; isCustomImage: boolean; natural: Natural }) {
   const outerRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const [naturalMode, setNaturalMode] = useState(false);
@@ -347,9 +373,9 @@ function DesktopHero({
 
   return (
     <div ref={outerRef} className="relative w-full overflow-hidden" style={naturalMode ? { height: box?.h } : { height: "100vh", minHeight: 460 }}>
-      {!naturalMode && <HeroBackdrop src={imageSrc} />}
-      {fit && <FittedPhoto src={imageSrc} fit={fit} webp={isCustomImage ? undefined : DEFAULT_IMAGE_SRC_WEBP} />}
-      {overlay && <DefaultShopNowButton ctaLink={ctaLink} overlay={overlay} fontRatio={isCustomImage ? CUSTOM_FONT_RATIO : DEFAULT_FONT_RATIO} />}
+      {!naturalMode && imageSrc && <HeroBackdrop src={isCustomImage ? imageSrc : DEFAULT_IMAGE_SRC_WEBP} />}
+      {fit && imageSrc && <FittedPhoto src={imageSrc} fit={fit} webp={isCustomImage ? undefined : DEFAULT_IMAGE_SRC_WEBP} />}
+      {overlay && imageSrc && <DefaultShopNowButton ctaLink={ctaLink} overlay={overlay} fontRatio={isCustomImage ? CUSTOM_FONT_RATIO : DEFAULT_FONT_RATIO} />}
     </div>
   );
 }
@@ -360,7 +386,7 @@ function MobileHero({
   isCustomImage,
   natural,
   buttonPosition,
-}: HeroContentOverride & { imageSrc: string; isCustomImage: boolean; natural: Natural }) {
+}: HeroContentOverride & { imageSrc: string | null; isCustomImage: boolean; natural: Natural }) {
   const { left: buttonLeftPct, top: buttonTopPct } = buttonPosition ?? DEFAULT_CUSTOM_BUTTON_POSITION;
   const boxRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
@@ -386,47 +412,71 @@ function MobileHero({
 
   return (
     <div ref={boxRef} className="relative w-full" style={{ aspectRatio: `${natural.w} / ${natural.h}` }}>
-      {fit && <FittedPhoto src={imageSrc} fit={fit} webp={isCustomImage ? undefined : DEFAULT_IMAGE_SRC_WEBP} />}
-      {overlay && <DefaultShopNowButton ctaLink={ctaLink} overlay={overlay} fontRatio={isCustomImage ? CUSTOM_FONT_RATIO : DEFAULT_FONT_RATIO} />}
+      {fit && imageSrc && <FittedPhoto src={imageSrc} fit={fit} webp={isCustomImage ? undefined : DEFAULT_IMAGE_SRC_WEBP} />}
+      {overlay && imageSrc && <DefaultShopNowButton ctaLink={ctaLink} overlay={overlay} fontRatio={isCustomImage ? CUSTOM_FONT_RATIO : DEFAULT_FONT_RATIO} />}
     </div>
   );
 }
 
-export function Hero({ ctaLink, imageStoragePath, buttonPosition }: HeroContentOverride = {}) {
+/** `status` is given by the live homepage only: whether the published content is still being asked for,
+ * couldn't be read, or is here. The admin previews leave it out and are never remembered. */
+export function Hero({ ctaLink, imageStoragePath, buttonPosition, status }: HeroContentOverride & { status?: "loading" | "failed" | "ready" } = {}) {
   // Analytics: hero impression once per page view (the admin editor preview is never tracked).
   useEffect(() => {
     track("promotion_impression", { surface: "home_hero" });
   }, []);
 
   const isDesktop = useMediaQuery("(min-width: 1024px)");
-  // An admin-uploaded image is only SWITCHED TO once it has actually finished loading. Until then
-  // (or if it fails to load) the default artwork + its aligned pill stay on screen. Without this,
-  // the CMS content arriving a beat after first paint flipped the pill to its custom-image
-  // size/position while the browser was still showing the default image with its baked button —
-  // a misaligned pill sitting next to a second, un-covered button for as long as the (large) upload
-  // took to download.
+  const live = status !== undefined;
+  const known = status === undefined || status === "ready";
   const customSrc = imageStoragePath ? mediaPublicUrl(imageStoragePath) : null;
-  const [ready, setReady] = useState<{ src: string; w: number; h: number } | null>(null);
+  // The banner on screen. A new one takes its place only once it has fully loaded, so the pill and the
+  // photo always change together.
+  const [shown, setShown] = useState<Banner | null>(() => (live ? readLastBanner() : null));
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
   useEffect(() => {
     if (!customSrc) return;
     let cancelled = false;
     const probe = new Image();
     probe.onload = () => {
-      if (!cancelled) setReady({ src: customSrc, w: probe.naturalWidth, h: probe.naturalHeight });
+      if (cancelled) return;
+      setFailedSrc(null);
+      setShown({ src: customSrc, w: probe.naturalWidth, h: probe.naturalHeight });
+    };
+    probe.onerror = () => {
+      if (!cancelled) setFailedSrc(customSrc);
     };
     probe.src = customSrc;
     return () => {
       cancelled = true;
     };
   }, [customSrc]);
-  const isCustomImage = customSrc !== null && ready?.src === customSrc;
-  const natural: Natural = isCustomImage && ready ? { w: ready.w, h: ready.h } : { w: NATURAL_W, h: NATURAL_H };
-  const imageSrc = isCustomImage ? customSrc : DEFAULT_IMAGE_SRC;
+
+  const isCurrent = shown !== null && shown.src === customSrc;
+  useEffect(() => {
+    if (!live || !known) return;
+    if (!customSrc || failedSrc === customSrc) writeLastBanner(null);
+    else if (isCurrent && shown) writeLastBanner({ src: shown.src, w: shown.w, h: shown.h, buttonPosition, ctaLink });
+  }, [live, known, customSrc, failedSrc, isCurrent, shown, buttonPosition, ctaLink]);
+
+  // The built-in artwork is only for when there is no published banner, or it can't be loaded.
+  const builtIn = known ? !customSrc || failedSrc === customSrc : status === "failed" && !shown;
+  const banner = builtIn ? null : shown;
+  const isCustomImage = !builtIn;
+  const natural: Natural = builtIn ? { w: NATURAL_W, h: NATURAL_H } : (banner ?? WAITING);
+  const imageSrc = builtIn ? DEFAULT_IMAGE_SRC : (banner?.src ?? null);
+  const hero = {
+    ctaLink: known ? ctaLink : banner?.ctaLink,
+    buttonPosition: isCurrent ? buttonPosition : banner?.buttonPosition,
+    imageSrc,
+    isCustomImage,
+    natural,
+  };
 
   return (
     <section
       id="home-hero"
-      className="relative overflow-hidden bg-brand-700"
+      className="relative overflow-hidden"
       // Desktop only: pulls the whole section up by the sticky header's own height so it starts
       // at the very top of the viewport (y=0), genuinely extending BEHIND where the header sits,
       // instead of starting right after it in normal flow. This is what makes the
@@ -438,12 +488,12 @@ export function Hero({ ctaLink, imageStoragePath, buttonPosition }: HeroContentO
       // contained no part of the hero `<section>` or its `<img>` at all — they didn't overlap).
       // `DesktopHero`'s own height changed from `100vh - header height` to a plain `100vh` to
       // compensate, so the section still ends at exactly one viewport height either way.
-      style={isDesktop ? { marginTop: "calc(-1 * var(--header-height, 97px))" } : undefined}
+      style={{ background: WAITING_BACKGROUND, ...(isDesktop ? { marginTop: "calc(-1 * var(--header-height, 97px))" } : {}) }}
     >
       {isDesktop ? (
-        <DesktopHero ctaLink={ctaLink} imageSrc={imageSrc} isCustomImage={isCustomImage} natural={natural} buttonPosition={buttonPosition} />
+        <DesktopHero {...hero} />
       ) : (
-        <MobileHero ctaLink={ctaLink} imageSrc={imageSrc} isCustomImage={isCustomImage} natural={natural} buttonPosition={buttonPosition} />
+        <MobileHero {...hero} />
       )}
     </section>
   );

@@ -117,7 +117,7 @@ export default function Home() {
     catalogService.getCategories().catch(() => {});
   }, []);
 
-  const { bySectionKey: homeSections } = useHomepageCms();
+  const { sections: publishedSections, bySectionKey: homeSections } = useHomepageCms();
   const sectionText = (section: string, key: string, fallback: string) => {
     const value = homeSections.get(section)?.content[key];
     return typeof value === "string" && value.trim() ? value.trim() : fallback;
@@ -246,7 +246,7 @@ export default function Home() {
   const heroContent = (homeSections.get("hero")?.content as HeroContentOverride | undefined) ?? {};
 
   const blocks: Record<string, ReactNode> = {
-    hero: <Hero {...heroContent} />,
+    hero: <Hero {...heroContent} status={!publishedSections ? "loading" : publishedSections.length === 0 ? "failed" : "ready"} />,
 
     "vehicle-shop-split": <VehicleShopSplit content={homeSections.get("vehicle-shop-split")?.content} />,
 

@@ -410,3 +410,4 @@ Template for new docs: [template.md](template.md)
 | 2026-12-29 | Claude | delite-payments.md: green tick on the "Order placed" page. |
 | 2026-12-29 | Claude | New mobile-layout.md. recycle-bin.md: no blink on Delete. site-wide-speed.md: light banner and uploads. admin-pagination.md: taller buttons on phones. Local only. |
 | 2026-12-29 | Claude | Mobile layout, no blink on Delete, light banner and readable footer pushed and merged to `main`. |
+| 2026-12-29 | Claude | site-wide-speed.md: homepage banner no longer flickers between the built-in and the published picture. Pushed and merged to `main`. |
