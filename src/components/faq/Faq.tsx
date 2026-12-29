@@ -65,7 +65,7 @@ export function FaqBrowser() {
             type="button"
             onClick={() => setCategory(c)}
             aria-pressed={category === c}
-            className={clsx("rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors", category === c ? "border-ink bg-ink text-white" : "border-line bg-white text-ink/75 hover:border-ink")}
+            className={clsx("rounded-full border px-3.5 py-2.5 sm:py-1.5 text-[12.5px] font-semibold transition-colors", category === c ? "border-ink bg-ink text-white" : "border-line bg-white text-ink/75 hover:border-ink")}
           >
             {c === "all" ? t("faq.all") : c}
           </button>
@@ -85,7 +85,7 @@ export function ProductFaq() {
     <section id="product-faq" className="mb-16 max-w-3xl" aria-labelledby="product-faq-title">
       <div className="mb-4 flex items-end justify-between gap-4">
         <h2 id="product-faq-title" className="text-xl heading sm:text-2xl">{t("faq.sectionTitle")}</h2>
-        <button type="button" onClick={() => setOpen(true)} className="whitespace-nowrap text-[13px] font-semibold text-brand-700 hover:underline">
+        <button type="button" onClick={() => setOpen(true)} className="tap whitespace-nowrap text-[13px] font-semibold text-brand-700 hover:underline">
           {t("faq.viewAll")}
         </button>
       </div>

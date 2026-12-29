@@ -74,22 +74,22 @@ function RequestDialog({ product, variant, quantity, onClose }: Props & { onClos
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4" role="dialog" aria-modal="true" aria-labelledby="request-title">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden />
-      <div className="relative w-full max-w-md max-h-full overflow-y-auto bg-white rounded-lg shadow-lift p-5">
+      <div className="relative w-full max-w-md min-w-0 max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-lg shadow-lift p-5">
         <div className="flex items-start justify-between gap-3">
           <h2 id="request-title" className="text-[17px] font-semibold">{sent ? "Request sent" : "Request this product"}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="w-8 h-8 grid place-items-center rounded-md hover:bg-steel-50"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 -mt-2 w-10 h-10 sm:m-0 sm:w-8 sm:h-8 shrink-0 grid place-items-center rounded-md hover:bg-steel-50"><X className="w-4 h-4" /></button>
         </div>
         {sent ? (
           <>
             <p role="status" className="mt-3 text-[13.5px] flex items-start gap-2"><Check className="w-4 h-4 mt-0.5 shrink-0 text-emerald-700" aria-hidden />Delite has your request {sent}. Their reply will show on your Support page.</p>
-            <div className="mt-5 flex justify-end gap-2">
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
               <Link to="/support" className={btnOutline}>View my requests</Link>
               <button type="button" onClick={onClose} className={btnPrimary} autoFocus>Done</button>
             </div>
           </>
         ) : (
           <form onSubmit={send} className="mt-1">
-            <p className="text-[13px] text-steel-500">{product.name}{variant && product.variants.length > 1 ? ` — ${optionLabel(variant)}` : ""}</p>
+            <p className="break-words text-[13px] text-steel-500">{product.name}{variant && product.variants.length > 1 ? ` — ${optionLabel(variant)}` : ""}</p>
             <div className="mt-4">
               <label htmlFor="request-qty" className={labelClass}>Quantity needed</label>
               <input id="request-qty" inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="e.g. 25" className={`${inputClass} !w-32`} autoFocus />

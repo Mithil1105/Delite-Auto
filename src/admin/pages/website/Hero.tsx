@@ -75,9 +75,9 @@ export default function HeroEditor() {
   if (!section) return <PageLoader />;
 
   return (
-    <div className="p-6 lg:p-10 grid lg:grid-cols-[420px_1fr] gap-8 max-w-6xl">
+    <div className="p-4 sm:p-6 lg:p-10 grid grid-cols-1 lg:grid-cols-[420px_1fr] gap-8 max-w-6xl">
       <div>
-        <div className="flex items-center justify-between mb-4">
+        <div className="flex items-center justify-between mb-4 max-lg:flex-wrap max-lg:gap-3">
           <h2 className="font-display uppercase text-[13.5px]">Hero</h2>
           <EditorToolbar dirty={dirty} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo} />
         </div>

@@ -1,6 +1,7 @@
 import { filterWords } from "../../../lib/search";
 import { STALE_LIST, useLatest, useListLoad } from "../../hooks/useListLoad";
 import { uploadMedia } from "../../../lib/uploadMedia";
+import { shrinkPhoto } from "../../../lib/shrinkPhoto";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearPrivateReads, readPrivate, writePrivate } from "../../../lib/sessionReadCache";
 import { Upload, Copy, Trash2, ImageOff, Search } from "lucide-react";
@@ -10,6 +11,7 @@ import { useAuth } from "../../../context/AuthContext";
 import { useActivityLog } from "../../hooks/useActivityLog";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneIcon } from "../../components/phone";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 const MAX_SIZE_BYTES = 8 * 1024 * 1024; // 8MB
@@ -113,12 +115,13 @@ export default function MediaLibrary() {
     let failedCount = 0;
     setUploading(true);
     try {
-      for (const file of selected) {
+      for (const chosen of selected) {
         try {
-          if (!ALLOWED_TYPES.includes(file.type) || file.size > MAX_SIZE_BYTES) {
+          if (!ALLOWED_TYPES.includes(chosen.type) || chosen.size > MAX_SIZE_BYTES) {
             failedCount++;
             continue;
           }
+          const file = await shrinkPhoto(chosen);
           const path = await uploadMedia("marketing-media", file);
           if (!path) {
             failedCount++;
@@ -181,17 +184,17 @@ export default function MediaLibrary() {
   };
 
   return (
-    <div className="p-6 lg:p-10">
+    <div className="p-4 sm:p-6 lg:p-10">
       <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
         <h2 className="font-display uppercase text-[13.5px]">Marketing Media</h2>
         <div className="flex items-center gap-3 flex-wrap">
-          <div className="relative">
+          <div className="relative max-sm:w-full">
             <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-steel-400" />
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search filename…"
-              className="h-8 pl-8 pr-3 border border-line text-[12.5px] w-48 focus:outline-none focus:border-ink"
+              className="h-8 pl-8 pr-3 border border-line text-[12.5px] w-48 max-sm:w-full focus:outline-none focus:border-ink"
             />
           </div>
           <div className="inline-flex items-center rounded-full border border-line bg-white p-[3px]">
@@ -201,7 +204,7 @@ export default function MediaLibrary() {
                 type="button"
                 onClick={() => setFilter(f)}
                 className={clsx(
-                  "px-3 h-7 rounded-full text-[11.5px] font-semibold capitalize transition-colors",
+                  "px-3 h-7 max-lg:h-10 max-lg:px-4 rounded-full text-[11.5px] font-semibold capitalize transition-colors",
                   filter === f ? "bg-ink text-white" : "text-steel-500 hover:text-ink"
                 )}
               >
@@ -223,7 +226,7 @@ export default function MediaLibrary() {
           setDragOver(false);
           if (e.dataTransfer.files.length) uploadFiles(e.dataTransfer.files);
         }}
-        className={`border-2 border-dashed ${dragOver ? "border-ink bg-steel-50" : "border-line"} p-10 text-center mb-8 transition-colors`}
+        className={`border-2 border-dashed ${dragOver ? "border-ink bg-steel-50" : "border-line"} p-10 max-sm:p-5 text-center mb-8 transition-colors`}
       >
         <Upload className="w-6 h-6 text-steel-300 mx-auto mb-2" />
         <p className="text-[13.5px] text-steel-500 mb-3">Drag & drop JPG/PNG/WebP here, up to 8MB each</p>
@@ -258,10 +261,10 @@ export default function MediaLibrary() {
                 <div className="text-[11.5px] font-semibold truncate">{item.filename}</div>
                 <div className="text-[10.5px] text-steel-500 mb-2">{(item.size_bytes / 1024).toFixed(0)} KB</div>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => onCopy(item)} className="text-steel-500 hover:text-ink" aria-label="Copy URL">
+                  <button type="button" onClick={() => onCopy(item)} className={`text-steel-500 hover:text-ink ${phoneIcon}`} aria-label="Copy URL">
                     <Copy className="w-3.5 h-3.5" />
                   </button>
-                  <button type="button" onClick={() => requestRemove(item)} className="text-steel-500 hover:text-sale" aria-label="Remove">
+                  <button type="button" onClick={() => requestRemove(item)} className={`text-steel-500 hover:text-sale ${phoneIcon}`} aria-label="Remove">
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
@@ -281,8 +284,8 @@ export default function MediaLibrary() {
 
       {confirmDelete && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onClick={() => setConfirmDelete(null)}>
-          <div className="bg-white max-w-md w-full p-6" onClick={(e) => e.stopPropagation()}>
-            <h3 className="font-semibold text-[15px] mb-2">Delete "{confirmDelete.item.filename}"?</h3>
+          <div className="bg-white max-w-md w-full p-6 max-sm:p-4 max-h-[calc(100dvh-2rem)] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <h3 className="font-semibold text-[15px] mb-2 break-words">Delete "{confirmDelete.item.filename}"?</h3>
             {confirmDelete.references.length > 0 ? (
               <>
                 <p className="text-[13px] text-sale font-semibold mb-2">This image is currently used in:</p>
@@ -299,8 +302,8 @@ export default function MediaLibrary() {
               <p className="text-[13px] text-steel-500 mb-4">No current CMS references found. This can't rule out an external/raw URL reference — only what Delite CMS itself tracks.</p>
             )}
             <div className="flex gap-2 justify-end">
-              <button type="button" onClick={() => setConfirmDelete(null)} className="btn-ghost !px-4 !py-2 text-[12.5px]">Cancel</button>
-              <button type="button" onClick={confirmRemove} className="btn-dark !px-4 !py-2 text-[12.5px] !bg-sale hover:!bg-sale/90">
+              <button type="button" onClick={() => setConfirmDelete(null)} className="btn-ghost !px-4 !py-2 max-lg:min-h-10 text-[12.5px]">Cancel</button>
+              <button type="button" onClick={confirmRemove} className="btn-dark !px-4 !py-2 max-lg:min-h-10 text-[12.5px] !bg-sale hover:!bg-sale/90">
                 {confirmDelete.references.length > 0 ? "Delete anyway" : "Delete"}
               </button>
             </div>

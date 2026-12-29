@@ -16,7 +16,7 @@ function PriceChange({ line }: { line: QuoteLine }) {
   if (!line.priceChanged || line.previousPricePaise === null || line.unitPricePaise === null) return null;
   const up = line.unitPricePaise > line.previousPricePaise;
   return (
-    <p className="text-[12.5px] mt-1 inline-flex items-center gap-1 text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5">
+    <p className="text-[12.5px] mt-1 inline-flex max-sm:flex-wrap items-center gap-1 text-amber-800 bg-amber-50 border border-amber-200 rounded px-2 py-0.5">
       <AlertTriangle className="w-3.5 h-3.5" aria-hidden /> Price {up ? "increased" : "decreased"}: <s>{money(line.previousPricePaise)}</s> → <strong>{money(line.unitPricePaise)}</strong>
     </p>
   );
@@ -89,28 +89,28 @@ export function Cart() {
       )}
       {actionError && <p role="alert" className="mb-3 text-[13px] text-sale">{actionError}</p>}
 
-      <div className="grid lg:grid-cols-3 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <ul className="lg:col-span-2 card-surface rounded-lg divide-y divide-line">
           {quote.lines.map((l) => (
-            <li key={l.variantId} className="p-4 flex gap-4">
+            <li key={l.variantId} className="p-4 flex gap-3 sm:gap-4">
               <ProductThumb url={l.imageUrl} name={l.name} />
               <div className="flex-1 min-w-0">
-                <div className="flex justify-between gap-3">
+                <div className="flex justify-between gap-3 max-sm:flex-col max-sm:gap-1">
                   <div className="min-w-0">
-                    <div className="text-[14px] font-medium leading-snug">{l.name}</div>
+                    <div className="text-[14px] font-medium leading-snug break-words">{l.name}</div>
                     <div className="text-[12px] text-steel-500">{l.sku ? `SKU ${l.sku} · ` : ""}{l.unitPricePaise !== null ? `${money(l.unitPricePaise)} each` : "No price"}</div>
                   </div>
                   <div className="price font-semibold shrink-0">{l.unitPricePaise !== null ? money(l.subtotalPaise) : "—"}</div>
                 </div>
                 <PriceChange line={l} />
                 <LineIssues line={l} />
-                <div className="mt-3 flex items-center gap-3">
+                <div className="mt-3 flex flex-wrap items-center gap-x-1 gap-y-2 sm:gap-3">
                   <div className="inline-flex items-center border border-line rounded-md" role="group" aria-label={`Quantity for ${l.name}`}>
-                    <button type="button" className="w-8 h-8 grid place-items-center disabled:opacity-40" aria-label="Decrease quantity" disabled={busy !== null || l.quantity - l.qtyMultiple < l.minQty} onClick={() => run(l.variantId, () => dealerApi.setItem(l.variantId, l.quantity - l.qtyMultiple))}><Minus className="w-3.5 h-3.5" /></button>
+                    <button type="button" className="w-10 h-10 sm:w-8 sm:h-8 grid place-items-center disabled:opacity-40" aria-label="Decrease quantity" disabled={busy !== null || l.quantity - l.qtyMultiple < l.minQty} onClick={() => run(l.variantId, () => dealerApi.setItem(l.variantId, l.quantity - l.qtyMultiple))}><Minus className="w-3.5 h-3.5" /></button>
                     <span className="w-12 text-center text-[13.5px] tabular-nums">{l.quantity}</span>
-                    <button type="button" className="w-8 h-8 grid place-items-center disabled:opacity-40" aria-label="Increase quantity" disabled={busy !== null} onClick={() => run(l.variantId, () => dealerApi.setItem(l.variantId, l.quantity + l.qtyMultiple))}><Plus className="w-3.5 h-3.5" /></button>
+                    <button type="button" className="w-10 h-10 sm:w-8 sm:h-8 grid place-items-center disabled:opacity-40" aria-label="Increase quantity" disabled={busy !== null} onClick={() => run(l.variantId, () => dealerApi.setItem(l.variantId, l.quantity + l.qtyMultiple))}><Plus className="w-3.5 h-3.5" /></button>
                   </div>
-                  <button type="button" className="text-[12.5px] text-steel-500 hover:text-sale inline-flex items-center gap-1" disabled={busy !== null} onClick={() => run(l.variantId, () => dealerApi.setItem(l.variantId, 0))}>
+                  <button type="button" className="text-[12.5px] text-steel-500 hover:text-sale inline-flex max-sm:h-10 max-sm:px-2 items-center gap-1" disabled={busy !== null} onClick={() => run(l.variantId, () => dealerApi.setItem(l.variantId, 0))}>
                     {busy === l.variantId ? <Spinner /> : <Trash2 className="w-3.5 h-3.5" aria-hidden />} Remove
                   </button>
                 </div>
@@ -125,7 +125,7 @@ export function Cart() {
           {!quote.canOrder && <p className="text-[12px] text-steel-500">Resolve the items above to continue.</p>}
           {quote.credit?.wouldExceed && <p role="alert" className="text-[12.5px] text-sale">This order is above your available credit ({money(quote.credit.availablePaise)}). Delite will need to confirm it.</p>}
           {quote.paymentTerms && <p className="text-[12px] text-steel-500">Payment terms: {quote.paymentTerms}</p>}
-          <button type="button" className="text-[12.5px] text-steel-500 underline" onClick={() => run("clean", dealerApi.clearCart)}>Clear cart</button>
+          <button type="button" className="max-sm:-my-2 max-sm:min-h-10 text-[12.5px] text-steel-500 underline" onClick={() => run("clean", dealerApi.clearCart)}>Clear cart</button>
         </aside>
       </div>
     </div>
@@ -225,11 +225,11 @@ export function Checkout() {
     <form onSubmit={place} className="max-w-5xl" noValidate={false}>
       <h1 className="text-2xl font-semibold mb-5">Checkout</h1>
       {error && <div role="alert" className="mb-4 border border-amber-300 bg-amber-50 rounded-lg p-4 text-[13.5px]">{error} {quote.lines.some((l) => l.issues.length) && <Link to="/cart" className="underline font-semibold">Go to cart</Link>}</div>}
-      <div className="grid lg:grid-cols-3 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-start">
         <div className="lg:col-span-2 space-y-6">
           <section className="card-surface rounded-lg p-5">
             <h2 className="font-semibold mb-4">Delivery address</h2>
-            <div className="grid sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               {field("name", "Contact name", { required: true })}
               {field("phone", "Phone", { required: true, inputMode: "tel" })}
               <div className="sm:col-span-2">{field("line1", "Street address", { required: true })}</div>
@@ -239,7 +239,7 @@ export function Checkout() {
               {field("pincode", "PIN code", { required: true, maxLength: 6, inputMode: "numeric" })}
             </div>
           </section>
-          <section className="card-surface rounded-lg p-5 grid sm:grid-cols-2 gap-4">
+          <section className="card-surface rounded-lg p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label htmlFor="po" className={labelClass}>Your PO reference{quote.purchaseMethod === "po_required" ? " *" : " (optional)"}</label>
               <input id="po" value={po} onChange={(e) => setPo(e.target.value)} maxLength={60} required={quote.purchaseMethod === "po_required"} className={inputClass} />
@@ -259,7 +259,7 @@ export function Checkout() {
           <ul className="text-[13px] space-y-2">
             {quote.lines.map((l) => (
               <li key={l.variantId} className="flex justify-between gap-3">
-                <span className="min-w-0">{l.name} <span className="text-steel-500">× {l.quantity}</span>{l.priceChanged && l.previousPricePaise !== null && l.unitPricePaise !== null && <span className="block text-[12px] text-amber-800"><s>{money(l.previousPricePaise)}</s> → {money(l.unitPricePaise)} each</span>}</span>
+                <span className="min-w-0 break-words">{l.name} <span className="text-steel-500">× {l.quantity}</span>{l.priceChanged && l.previousPricePaise !== null && l.unitPricePaise !== null && <span className="block text-[12px] text-amber-800"><s>{money(l.previousPricePaise)}</s> → {money(l.unitPricePaise)} each</span>}</span>
                 <span className="price shrink-0">{money(l.subtotalPaise)}</span>
               </li>
             ))}

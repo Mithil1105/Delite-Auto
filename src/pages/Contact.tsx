@@ -34,8 +34,8 @@ export default function Contact() {
             <Phone className="w-5 h-5 text-accent shrink-0 mt-0.5" />
             <div>
               <h3 className="font-display uppercase text-[13.5px] mb-1">{c.callTitle}</h3>
-              <a href={`tel:${site.phone.replace(/\s/g, "")}`} className="block text-[13.5px] text-steel-500 hover:text-ink">{site.phone}</a>
-              <a href={`tel:${site.phoneAlt.replace(/\s/g, "")}`} className="block text-[13.5px] text-steel-500 hover:text-ink">{site.phoneAlt}</a>
+              <a href={`tel:${site.phone.replace(/\s/g, "")}`} className="block py-2.5 sm:py-0 text-[13.5px] text-steel-500 hover:text-ink">{site.phone}</a>
+              <a href={`tel:${site.phoneAlt.replace(/\s/g, "")}`} className="block py-2.5 sm:py-0 text-[13.5px] text-steel-500 hover:text-ink">{site.phoneAlt}</a>
             </div>
           </div>
           <div className="card-surface p-6 flex gap-4">
@@ -50,9 +50,9 @@ export default function Contact() {
             <div>
               <h3 className="font-display uppercase text-[13.5px] mb-2">{c.hoursTitle}</h3>
               {c.hours.map((h) => (
-                <div key={h.day} className="flex justify-between gap-4 text-[13px] text-steel-500 py-0.5">
+                <div key={h.day} className="flex justify-between gap-3 text-[13px] text-steel-500 py-0.5">
                   <span>{h.day}</span>
-                  <span className="font-mono">{h.time}</span>
+                  <span className="whitespace-nowrap font-mono">{h.time}</span>
                 </div>
               ))}
             </div>

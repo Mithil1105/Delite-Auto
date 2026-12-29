@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
-import { PackageSearch, TriangleAlert, X } from "lucide-react";
+import { PackageSearch, TriangleAlert } from "lucide-react";
 import { carModelBySlug, type CarModel } from "../data/carModels";
 import type { Product } from "../data/types";
 import { catalogService } from "../services/catalog/catalogService";
 import { ProductCard } from "../components/product/ProductCard";
 import { SeoHead } from "../components/SeoHead";
 import { Reveal, staggerDelay } from "../components/motion/Reveal";
-import { Chip, ChipGroup, FilterCard, FilterGroup, ListingToolbar, Segmented, SortSelect, ViewToggle } from "../components/listing/ListingKit";
+import { Chip, ChipGroup, FilterCard, FilterGroup, FilterSheet, ListingToolbar, Segmented, SortSelect, ViewToggle } from "../components/listing/ListingKit";
 import { bandContains, buildPriceBands } from "../lib/listing/priceBands";
 import { useLang } from "../i18n/LanguageContext";
 import { PageLoader } from "../components/ui/Loader";
@@ -246,7 +246,7 @@ function CarModelPageInner({ slug }: { slug?: string }) {
                 ) : (
                   <div className={view === "list" ? "grid grid-cols-1 gap-4" : sidebarOpen ? "grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3" : "grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4"}>
                     {visible.map((p, i) => (
-                      <Reveal key={p.id} delay={staggerDelay(i, 55, 3)} className="h-full">
+                      <Reveal key={p.id} delay={staggerDelay(i, 3)} className="h-full">
                         <ProductCard product={p} layout={view} className="h-full" />
                       </Reveal>
                     ))}
@@ -256,26 +256,15 @@ function CarModelPageInner({ slug }: { slug?: string }) {
             </div>
 
             {filtersOpen && (
-              <div className="fixed inset-0 z-[90] lg:hidden">
-                <div className="absolute inset-0 bg-ink/50" onClick={() => setFiltersOpen(false)} />
-                <div className="absolute right-0 top-0 bottom-0 w-[85%] max-w-sm bg-white p-6 overflow-y-auto">
-                  <div className="flex items-center justify-between mb-4">
-                    <h2 className="font-display uppercase text-lg">{t("shop.filtersHeading")}</h2>
-                    <button onClick={() => setFiltersOpen(false)} aria-label="Close filters">
-                      <X className="w-5 h-5" />
-                    </button>
-                  </div>
-                  <div className="divide-y divide-line rounded-2xl border border-line">{FiltersPanel}</div>
-                  {canReset && (
-                    <button type="button" onClick={resetAll} className="mt-4 text-[13px] font-medium underline underline-offset-2 hover:text-brand-700">
-                      {t("shop.resetAll")}
-                    </button>
-                  )}
-                  <button onClick={() => setFiltersOpen(false)} className="btn-pill-dark w-full mt-6 justify-center">
-                    {t("shop.showResults", { count: visible.length })}
-                  </button>
-                </div>
-              </div>
+              <FilterSheet
+                title={t("shop.filtersHeading")}
+                resetLabel={t("shop.resetAll")}
+                onReset={canReset ? resetAll : undefined}
+                showLabel={t("shop.showResults", { count: visible.length })}
+                onClose={() => setFiltersOpen(false)}
+              >
+                {FiltersPanel}
+              </FilterSheet>
             )}
           </>
         )}

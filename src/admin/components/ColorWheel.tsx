@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { Pipette, RotateCcw } from "lucide-react";
 import { contrastRatio, normalizeHex } from "./AdminColorPicker";
 import { hexToRgb, hsvToRgb, rgbToHex, rgbToHsv, type Hsv } from "./colorMath";
+import { phoneButton } from "./phone";
 
 type EyeDropperApi = new () => { open: () => Promise<{ sRGBHex: string }> };
 
@@ -79,7 +80,7 @@ export function ColorWheel({ value, defaultValue, onChange }: { value: string; d
         </div>
         <label className="mt-3 block text-[11px] font-semibold text-steel-500">
           Brightness {Math.round(hsv.v)}%
-          <input type="range" min={0} max={100} value={Math.round(hsv.v)} onChange={(e) => setHsv({ v: Number(e.target.value) })} className="mt-1.5 h-3 w-full cursor-pointer appearance-none rounded-full ring-1 ring-line" style={{ background: `linear-gradient(to right, #000, ${rgbToHex(hsvToRgb({ ...hsv, v: 100 }))})` }} />
+          <input type="range" min={0} max={100} value={Math.round(hsv.v)} onChange={(e) => setHsv({ v: Number(e.target.value) })} className="mt-1.5 h-3 max-lg:h-5 w-full cursor-pointer appearance-none rounded-full ring-1 ring-line" style={{ background: `linear-gradient(to right, #000, ${rgbToHex(hsvToRgb({ ...hsv, v: 100 }))})` }} />
         </label>
       </div>
 
@@ -106,11 +107,11 @@ export function ColorWheel({ value, defaultValue, onChange }: { value: string; d
         </div>
         <div className="flex flex-wrap gap-3 text-[12px] font-semibold text-steel-700">
           {eyeDropper && (
-            <button type="button" className="inline-flex items-center gap-1 hover:text-ink" onClick={() => new eyeDropper().open().then((r) => onChange(normalizeHex(r.sRGBHex) ?? hex), () => {})}>
+            <button type="button" className={`inline-flex items-center gap-1 hover:text-ink ${phoneButton}`} onClick={() => new eyeDropper().open().then((r) => onChange(normalizeHex(r.sRGBHex) ?? hex), () => {})}>
               <Pipette className="h-3.5 w-3.5" aria-hidden /> Pick from screen
             </button>
           )}
-          <button type="button" className="inline-flex items-center gap-1 hover:text-ink" onClick={() => onChange(defaultValue)}>
+          <button type="button" className={`inline-flex items-center gap-1 hover:text-ink ${phoneButton}`} onClick={() => onChange(defaultValue)}>
             <RotateCcw className="h-3.5 w-3.5" aria-hidden /> Default
           </button>
         </div>

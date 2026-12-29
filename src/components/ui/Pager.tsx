@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
-const btn = "inline-flex items-center justify-center h-9 px-3 rounded-md border border-line bg-white text-[13px] font-medium text-ink hover:bg-steel-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-steel-400";
+const btn = "inline-flex items-center justify-center h-10 sm:h-9 px-3 rounded-md border border-line bg-white text-[13px] font-medium text-ink hover:bg-steel-50 transition-colors disabled:opacity-40 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-steel-400";
 
 /**
  * Previous / Next and "go to page", for any paged list. Pages are numbered from 1.
@@ -42,7 +42,7 @@ export function Pager({ page, totalPages, onPage, summary, className = "" }: {
             value={draft}
             onChange={(e) => setDraft(e.target.value.replace(/[^\d]/g, ""))}
             onBlur={go}
-            className="w-14 h-9 px-2 text-center rounded-md border border-line bg-white text-[13px] focus:outline-none focus:border-ink"
+            className="w-14 h-10 sm:h-9 px-2 text-center rounded-md border border-line bg-white text-[13px] focus:outline-none focus:border-ink"
           />
           <span className="text-steel-500">of {totalPages}</span>
         </form>

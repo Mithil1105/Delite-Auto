@@ -96,26 +96,26 @@ export function MyProducts() {
         <Pager className="mb-3" {...pager} />
         <ul className="space-y-3">
           {pageOf(requests, page).map((r) => (
-            <li key={r.id} className="card-surface rounded-lg p-4 flex gap-4">
-              <ProductThumb url={r.photos[0]?.url ?? null} name={r.name} className="w-20 h-20 shrink-0" />
-              <div className="min-w-0 flex-1 space-y-1 text-[13.5px]">
+            <li key={r.id} className="card-surface rounded-lg p-4 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 gap-y-2">
+              <ProductThumb url={r.photos[0]?.url ?? null} name={r.name} className="w-16 h-16 sm:w-20 sm:h-20 sm:row-span-2" />
+              <div className="min-w-0 space-y-1 text-[13.5px]">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-semibold text-[14.5px] break-words">{r.name}</span>
                   <span className={`${pill} ${badgeOf(r).badge}`}>{badgeOf(r).label}</span>
                 </div>
                 <p className="text-[12.5px] text-steel-500">{r.number} · Your price {money(r.dealerPricePaise)} · Quantity {r.quantity} · {formatDateTime(r.createdAt)}</p>
                 {r.note && <p className="border-l-[3px] border-sale bg-steel-50 rounded-r px-3 py-2 whitespace-pre-line"><strong>Delite:</strong> {r.note}</p>}
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {r.liveSlug
-                    // The admin's copy of the portal and a dealer domain keep their own tab open.
-                    ? <a href={liveProductUrl(r.liveSlug)} {...(preview || onDealerDomain() ? { target: "_blank", rel: "noreferrer" } : {})} className={btnOutline}><Eye className="h-4 w-4" aria-hidden /> Preview on Delite</a>
-                    : <button type="button" onClick={() => setShown(r)} className={btnOutline}><Eye className="h-4 w-4" aria-hidden /> Preview</button>}
-                  {(r.status === "pending" || r.status === "changes_needed") && !preview && <button type="button" onClick={() => open(r)} className={btnOutline}><Pencil className="h-4 w-4" aria-hidden /> {r.status === "pending" ? "Edit" : "Edit and send again"}</button>}
-                  {!preview && (["pending", "changes_needed", "rejected"].includes(r.status) || (r.status === "approved" && !r.removalReason && !goneFromOdoo(r))) && (
-                    <button type="button" onClick={() => { setSent(null); setProblem(null); setRemoving(r); }} className={btnDanger}><Trash2 className="h-4 w-4" aria-hidden /> {r.status === "approved" ? "Ask to remove" : "Delete"}</button>
-                  )}
-                  {!preview && r.status === "approved" && r.removalReason && !goneFromOdoo(r) && <button type="button" onClick={() => cancelRemoval(r)} className={btnOutline}>Cancel removal request</button>}
-                </div>
+              </div>
+              <div className="flex flex-wrap gap-2 max-sm:col-span-2 max-sm:[&>*]:flex-1 max-sm:[&>*]:whitespace-nowrap max-sm:[&>*]:px-3 sm:col-start-2">
+                {r.liveSlug
+                  // The admin's copy of the portal and a dealer domain keep their own tab open.
+                  ? <a href={liveProductUrl(r.liveSlug)} {...(preview || onDealerDomain() ? { target: "_blank", rel: "noreferrer" } : {})} className={btnOutline}><Eye className="h-4 w-4" aria-hidden /> Preview on Delite</a>
+                  : <button type="button" onClick={() => setShown(r)} className={btnOutline}><Eye className="h-4 w-4" aria-hidden /> Preview</button>}
+                {(r.status === "pending" || r.status === "changes_needed") && !preview && <button type="button" onClick={() => open(r)} className={btnOutline}><Pencil className="h-4 w-4" aria-hidden /> {r.status === "pending" ? "Edit" : "Edit and send again"}</button>}
+                {!preview && (["pending", "changes_needed", "rejected"].includes(r.status) || (r.status === "approved" && !r.removalReason && !goneFromOdoo(r))) && (
+                  <button type="button" onClick={() => { setSent(null); setProblem(null); setRemoving(r); }} className={btnDanger}><Trash2 className="h-4 w-4" aria-hidden /> {r.status === "approved" ? "Ask to remove" : "Delete"}</button>
+                )}
+                {!preview && r.status === "approved" && r.removalReason && !goneFromOdoo(r) && <button type="button" onClick={() => cancelRemoval(r)} className={btnOutline}>Cancel removal request</button>}
               </div>
             </li>
           ))}
@@ -161,7 +161,7 @@ function PhotoTile({ photo: p, index, onRemove, onRetry }: { photo: PhotoItem; i
           {p.status === "failed" && <button type="button" onClick={onRetry} aria-label={`Try photo ${index + 1} again`} className="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-sale py-1 text-[11px] font-semibold text-white"><RotateCw className="h-3 w-3" aria-hidden /> Try again</button>}
           {p.status === "done" && index === 0 && <span className="absolute inset-x-0 bottom-0 bg-black/60 text-center text-[11px] text-white">Main</span>}
         </div>
-        <button type="button" onClick={onRemove} aria-label={`${busy ? "Cancel" : "Remove"} photo ${index + 1}`} title={busy ? "Cancel this upload" : "Remove this photo"} className="absolute -right-2 -top-2 grid h-6 w-6 place-items-center rounded-full bg-ink text-white"><X className="h-3.5 w-3.5" aria-hidden /></button>
+        <button type="button" onClick={onRemove} aria-label={`${busy ? "Cancel" : "Remove"} photo ${index + 1}`} title={busy ? "Cancel this upload" : "Remove this photo"} className="absolute -right-2 -top-2 grid h-8 w-8 sm:h-6 sm:w-6 place-items-center rounded-full bg-ink text-white"><X className="h-3.5 w-3.5" aria-hidden /></button>
       </div>
       {p.error && <p role="alert" className="mt-1 text-[11px] leading-tight text-sale">{p.error}</p>}
     </div>
@@ -248,13 +248,13 @@ function ProductForm({ request, onSaved, onCancel }: { request: ProductRequest |
   };
 
   return (
-    <form onSubmit={submit} noValidate className="card-surface rounded-lg p-5 space-y-5">
+    <form onSubmit={submit} noValidate className="card-surface rounded-lg p-4 sm:p-5 space-y-5">
       <h2 className="font-semibold">{request ? `Edit ${request.number}` : "Add a product"}</h2>
       {request?.note && <p className="border-l-[3px] border-sale bg-steel-50 rounded-r px-3 py-2 text-[13.5px] whitespace-pre-line"><strong>Delite asked:</strong> {request.note}</p>}
 
       <div>
         <span className={labelClass}>Photos (up to {MAX_PHOTOS}, the first is the main one)</span>
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3 max-sm:gap-x-4 max-sm:gap-y-3 max-sm:pt-2">
           {photos.map((p, i) => <PhotoTile key={p.key} photo={p} index={i} onRemove={() => remove(p.key)} onRetry={() => retry(p.key)} />)}
           {photos.length < MAX_PHOTOS && (
             <label className="grid h-24 w-24 cursor-pointer place-items-center rounded-md border border-dashed border-steel-400 text-center text-[12px] text-steel-500 hover:bg-steel-50 has-[:focus-visible]:outline has-[:focus-visible]:outline-2">
@@ -274,7 +274,7 @@ function ProductForm({ request, onSaved, onCancel }: { request: ProductRequest |
         <textarea id="mp-desc" value={v.description} onChange={set("description")} rows={5} maxLength={4000} placeholder="Material, size, what is in the box, warranty." className={`${inputClass} h-auto py-2 leading-relaxed`} />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         <div>
           <label htmlFor="mp-vehicle" className={labelClass}>For</label>
           <SelectMenu id="mp-vehicle" label="For" value={v.vehicle} onChange={pick("vehicle")} options={menus.vehicles} placeholder="Car, bike or both" />
@@ -307,7 +307,7 @@ function ProductForm({ request, onSaved, onCancel }: { request: ProductRequest |
         <label htmlFor="mp-fits" className={labelClass}>Fits which vehicles (optional)</label>
         <input id="mp-fits" value={v.fits} onChange={set("fits")} maxLength={500} placeholder="e.g. Hyundai Creta 2020 to 2024" className={inputClass} />
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div><label htmlFor="mp-hsn" className={labelClass}>HSN code (optional)</label><input id="mp-hsn" value={v.hsn} onChange={set("hsn")} inputMode="numeric" maxLength={8} className={inputClass} /></div>
         <div><label htmlFor="mp-weight" className={labelClass}>Weight in kg (optional)</label><input id="mp-weight" value={v.weight} onChange={set("weight")} inputMode="decimal" maxLength={8} className={inputClass} /></div>
         <div><label htmlFor="mp-sku" className={labelClass}>Your SKU (optional)</label><input id="mp-sku" value={v.sku} onChange={set("sku")} maxLength={60} className={inputClass} /></div>

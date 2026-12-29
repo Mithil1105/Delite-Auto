@@ -64,6 +64,12 @@ Second pass: tests for `photo`, `transport` (asking ahead, cart), the rate limit
 another person's account, suspended dealer stopped) and paging. Home, Shop and Brands looked at on localhost with real
 data. The dealer portal and admin panel were not tried signed in.
 
+## Third pass (2026-12-29): uploaded pictures
+
+The homepage banner was a 1.8 MB PNG. `mediaPublicUrl` (`publishedCmsService.ts`) shows a small copy from
+`public/images/uploads` for the 8 heaviest old uploads; the originals stay in storage. `shrinkPhoto` makes every new
+admin or review upload at most 1920 px, as WebP. The footer jump on loading pages is in `mobile-layout.md`.
+
 ## Revision log
 
 | Date       | Author | Change |
@@ -72,4 +78,6 @@ data. The dealer portal and admin panel were not tried signed in.
 | 2026-12-12 | Claude | Status corrected: the work is committed. Added the missing row in index.md. |
 | 2026-12-22 | Claude | Merged to `main` with the rest of Jay's branches (loader, dealer portal, speed and caching); status updated. |
 | 2026-12-29 | Claude | Second pass: photos straight from storage, light pictures, dealer portal and admin open at once, fewer server questions. `dealer-portal`, `admin-dealers`, `catalog-media` deployed; pages local only. |
+| 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |
+| 2026-12-29 | Claude | Third pass: homepage banner 1.8 MB to 129 KB, uploads made smaller, no footer jump, shorter fade-in. Local only. |
 | 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |

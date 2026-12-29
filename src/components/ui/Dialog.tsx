@@ -78,7 +78,7 @@ export function Dialog({
       >
         <div className={clsx("flex items-center justify-between gap-4 border-b border-line px-5", size === "full" ? "py-2.5" : "py-4")}>
           <h2 className="text-lg heading">{title}</h2>
-          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="grid h-9 w-9 place-items-center rounded-full transition hover:bg-steel-100">
+          <button ref={closeRef} type="button" onClick={onClose} aria-label="Close" className="tap grid h-9 w-9 shrink-0 place-items-center rounded-full transition hover:bg-steel-100">
             <X className="h-5 w-5" />
           </button>
         </div>

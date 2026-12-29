@@ -269,7 +269,7 @@ export default function ProductDetail() {
                   onClick={() => toggleWishlist(product.id)}
                   aria-pressed={wishlisted}
                   aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
-                  className="grid place-items-center w-9 h-9 rounded-full border border-line hover:border-ink transition-colors"
+                  className="grid place-items-center w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-line hover:border-ink transition-colors"
                 >
                   <Heart className={clsx("w-4 h-4", wishlisted ? "fill-sale text-sale" : "text-ink")} />
                 </button>
@@ -278,7 +278,7 @@ export default function ProductDetail() {
                   onClick={shareProduct}
                   aria-label={t("product.shareLabel")}
                   title={shareCopied ? t("product.linkCopied") : t("product.shareLabel")}
-                  className="relative grid place-items-center w-9 h-9 rounded-full border border-line hover:border-ink transition-colors"
+                  className="relative grid place-items-center w-10 h-10 sm:w-9 sm:h-9 rounded-full border border-line hover:border-ink transition-colors"
                 >
                   <Share2 className="w-4 h-4 text-ink" />
                   <span aria-live="polite" className="sr-only">{shareCopied ? t("product.linkCopied") : ""}</span>
@@ -327,7 +327,7 @@ export default function ProductDetail() {
                   setOpenTabs((prev) => new Set(prev).add("reviews"));
                   document.getElementById("product-tabs")?.scrollIntoView({ behavior: "smooth", block: "start" });
                 }}
-                className="text-[12.5px] font-semibold text-steel-700 hover:text-ink hover:underline ml-1"
+                className="tap text-[12.5px] font-semibold text-steel-700 hover:text-ink hover:underline ml-1"
               >
                 + {t("product.writeReview")}
               </button>
@@ -416,12 +416,12 @@ export default function ProductDetail() {
             <div className="mt-5 flex flex-col gap-3">
               <div>
                 <span id="pdp-qty-label" className="sr-only">{t("product.quantityLabel")}</span>
-                <div role="group" aria-labelledby="pdp-qty-label" className="flex h-9 w-fit items-center overflow-hidden rounded-full border border-line">
-                  <button type="button" onClick={() => setQty((n) => Math.max(1, n - 1))} className="grid h-full w-9 place-items-center transition-colors hover:bg-steel-50 active:bg-steel-100" aria-label="Decrease quantity">
+                <div role="group" aria-labelledby="pdp-qty-label" className="flex h-11 sm:h-9 w-fit items-center overflow-hidden rounded-full border border-line">
+                  <button type="button" onClick={() => setQty((n) => Math.max(1, n - 1))} className="grid h-full w-11 sm:w-9 place-items-center transition-colors hover:bg-steel-50 active:bg-steel-100" aria-label="Decrease quantity">
                     <Minus className="w-3 h-3" />
                   </button>
                   <span className="w-7 text-center font-mono text-[13px]" aria-live="polite">{qty}</span>
-                  <button type="button" onClick={() => setQty((n) => n + 1)} className="grid h-full w-9 place-items-center transition-colors hover:bg-steel-50 active:bg-steel-100" aria-label="Increase quantity">
+                  <button type="button" onClick={() => setQty((n) => n + 1)} className="grid h-full w-11 sm:w-9 place-items-center transition-colors hover:bg-steel-50 active:bg-steel-100" aria-label="Increase quantity">
                     <Plus className="w-3 h-3" />
                   </button>
                 </div>

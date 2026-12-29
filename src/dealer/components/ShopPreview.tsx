@@ -33,7 +33,7 @@ function Card({ id, image, name, eyebrow, price, rating, action, open, actions, 
       {mine && <span className="absolute -top-3 left-4 z-10 rounded-full bg-[#c2410c] px-3 py-1 text-[11px] font-semibold text-white">Your product</span>}
       <div className="relative aspect-square overflow-hidden rounded-t-2xl bg-white lg:aspect-auto lg:min-h-0 lg:flex-1">
         {open("absolute inset-0 block h-full w-full", image && !failed ? <img src={image} alt="" loading="lazy" decoding="async" onError={() => setFailed(true)} className="h-full w-full object-contain" /> : <span className="grid h-full w-full place-items-center bg-steel-50 text-steel-500"><ImageOff className="h-7 w-7" aria-hidden /></span>, name)}
-        <button type="button" onClick={() => actions.like(id)} aria-pressed={liked} aria-label={`Save ${name}`} className="absolute right-3 top-3 grid h-8 w-8 place-items-center rounded-full bg-white/90 transition hover:bg-white"><Heart className={clsx("h-4 w-4", liked && "fill-sale text-sale")} aria-hidden /></button>
+        <button type="button" onClick={() => actions.like(id)} aria-pressed={liked} aria-label={`Save ${name}`} className="absolute right-3 top-3 max-sm:right-2 max-sm:top-2 grid h-10 w-10 sm:h-8 sm:w-8 place-items-center rounded-full bg-white/90 transition hover:bg-white"><Heart className={clsx("h-4 w-4", liked && "fill-sale text-sale")} aria-hidden /></button>
       </div>
       <div className="flex min-w-0 shrink-0 flex-col gap-1.5 p-4">
         {eyebrow && <div className="[@media(min-width:1024px)_and_(max-height:740px)]:hidden truncate font-mono text-[11px] uppercase tracking-widish text-steel-500">{eyebrow}</div>}
@@ -101,7 +101,7 @@ export function ShopPreview({ shop, name, photo, eyebrow, price, actions, onOpen
     <div className="flex flex-col lg:min-h-0 lg:flex-1">
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <div className="mb-1 flex items-center gap-1.5 text-[12.5px] text-steel-500"><button type="button" onClick={clear} className="hover:text-ink hover:underline">{t("product.allProductsCrumb")}</button><ChevronRight className="h-3 w-3" aria-hidden /><span className="text-ink">{title}</span></div>
+          <div className="mb-1 flex items-center gap-1.5 text-[12.5px] text-steel-500"><button type="button" onClick={clear} className="max-sm:py-2 hover:text-ink hover:underline">{t("product.allProductsCrumb")}</button><ChevronRight className="h-3 w-3" aria-hidden /><span className="text-ink">{title}</span></div>
           <h1 className="heading text-2xl leading-tight">{title} <span aria-live="polite" className="ml-1 font-sans text-[13px] font-normal normal-case tracking-normal text-steel-500">{!shop.loading && !shop.failed && t("shop.productsCount", { count: shop.total })}</span></h1>
         </div>
         <div className="flex w-full gap-2 sm:w-auto">
@@ -154,9 +154,9 @@ export function ShopPreview({ shop, name, photo, eyebrow, price, actions, onOpen
         </p>
         {!shop.loading && shop.pages > 1 && (
           <div className="flex items-center gap-1 font-medium">
-            <button type="button" onClick={() => shop.setPage(shop.page - 1)} disabled={shop.page === 1} className="h-9 rounded-md px-3 hover:bg-steel-100 disabled:opacity-40">{t("shop.paginationPrev")}</button>
+            <button type="button" onClick={() => shop.setPage(shop.page - 1)} disabled={shop.page === 1} className="h-10 sm:h-9 rounded-md px-3 hover:bg-steel-100 disabled:opacity-40">{t("shop.paginationPrev")}</button>
             <span className="px-2 tabular-nums">{shop.page} / {shop.pages}</span>
-            <button type="button" onClick={() => shop.setPage(shop.page + 1)} disabled={shop.page >= shop.pages} className="h-9 rounded-md px-3 hover:bg-steel-100 disabled:opacity-40">{t("shop.paginationNext")}</button>
+            <button type="button" onClick={() => shop.setPage(shop.page + 1)} disabled={shop.page >= shop.pages} className="h-10 sm:h-9 rounded-md px-3 hover:bg-steel-100 disabled:opacity-40">{t("shop.paginationNext")}</button>
           </div>
         )}
       </div>

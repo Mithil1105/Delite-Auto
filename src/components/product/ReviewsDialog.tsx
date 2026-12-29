@@ -106,7 +106,7 @@ export function ReviewsDialog({
     setShown(PAGE);
   };
   const filtersActive = star !== 0 || withPhotos || verifiedOnly;
-  const chip = (active: boolean) => clsx("inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-[12.5px] font-semibold transition-colors", active ? "border-ink bg-ink text-white" : "border-line bg-white text-ink/75 hover:border-ink");
+  const chip = (active: boolean) => clsx("inline-flex items-center gap-1 rounded-full border px-3 py-2.5 sm:py-1.5 text-[12.5px] font-semibold transition-colors", active ? "border-ink bg-ink text-white" : "border-line bg-white text-ink/75 hover:border-ink");
 
   return (
     <Dialog open={open} onClose={onClose} title={`${t("reviews.allReviews")} (${reviews.length})`}>
@@ -125,10 +125,10 @@ export function ReviewsDialog({
           <button type="button" className={chip(withPhotos)} aria-pressed={withPhotos} onClick={() => { setWithPhotos(!withPhotos); setShown(PAGE); }}>{t("reviews.withPhotos")}</button>
           <button type="button" className={chip(verifiedOnly)} aria-pressed={verifiedOnly} onClick={() => { setVerifiedOnly(!verifiedOnly); setShown(PAGE); }}>{t("reviews.verifiedOnly")}</button>
           {filtersActive && (
-            <button type="button" onClick={reset} className="text-[12.5px] font-semibold text-brand-700 hover:underline">{t("reviews.clearFilters")}</button>
+            <button type="button" onClick={reset} className="tap text-[12.5px] font-semibold text-brand-700 hover:underline">{t("reviews.clearFilters")}</button>
           )}
         </div>
-        <select value={sort} onChange={(e) => setSort(e.target.value as SortMode)} aria-label={t("reviews.sortBy")} className="h-9 border border-line bg-white px-2.5 text-[12.5px] focus:border-ink focus:outline-none">
+        <select value={sort} onChange={(e) => setSort(e.target.value as SortMode)} aria-label={t("reviews.sortBy")} className="h-10 sm:h-9 border border-line bg-white px-2.5 text-[12.5px] focus:border-ink focus:outline-none">
           <option value="newest">{t("reviews.sortNewest")}</option>
           <option value="oldest">{t("reviews.sortOldest")}</option>
           <option value="highest">{t("reviews.sortHighest")}</option>

@@ -20,7 +20,7 @@ export default function Dashboard() {
     <div className="space-y-8 max-w-6xl">
       {cover ? (
         <section
-          className="relative overflow-hidden rounded-xl text-white p-7 sm:p-10 min-h-[200px] flex flex-col justify-end"
+          className="relative overflow-hidden rounded-xl text-white p-5 sm:p-10 min-h-[200px] flex flex-col justify-end"
           style={{ background: `linear-gradient(90deg, rgba(10,14,20,.78), rgba(10,14,20,.25)), url(${cover}) center/cover` }}
         >
           <h1 className="font-display uppercase text-[28px] sm:text-[38px] tracking-tightish leading-tight">Welcome back, {me.dealer.displayName}</h1>
@@ -76,7 +76,7 @@ export default function Dashboard() {
           {insights.data && (insights.data.orders === 0 ? (
             <p className="text-[13.5px] text-steel-500">No orders in this period yet.</p>
           ) : (
-            <div className="grid lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
               <div className="card-surface rounded-lg p-5">
                 <div className="text-[12px] uppercase tracking-wide text-steel-500">Spend</div>
                 <div className="price text-[22px] font-semibold">{money(insights.data.spendPaise)}</div>
@@ -92,7 +92,7 @@ export default function Dashboard() {
         </section>
       )}
 
-      <section aria-label="Summary" className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <section aria-label="Summary" className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {[
           { label: "Products available", value: me.stats.orderableProducts, icon: Package, to: "/catalog" },
           { label: "Total orders", value: me.stats.totalOrders, icon: ClipboardList, to: "/orders" },
@@ -116,12 +116,12 @@ export default function Dashboard() {
           <section>
             <div className="flex items-baseline justify-between mb-3">
               <h2 className="font-semibold text-[16px]">Your exclusive catalogue</h2>
-              <Link to="/catalog" className="text-[13px] font-semibold underline">View all</Link>
+              <Link to="/catalog" className="max-sm:-my-2.5 max-sm:py-2.5 text-[13px] font-semibold underline">View all</Link>
             </div>
             {me.featured.length === 0 ? (
               <EmptyState title="No products assigned yet">Delite hasn't opened any products for your account yet. Contact your representative.</EmptyState>
             ) : (
-              <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {me.featured.map((p) => (
                   <Link key={p.templateId} to={productPath(p)} className="card-surface rounded-lg p-4 flex flex-col gap-3 hover:shadow-lift transition-shadow">
                     <ProductThumb url={p.imageUrl} name={p.name} className="w-full h-28" />
@@ -133,7 +133,7 @@ export default function Dashboard() {
             )}
           </section>
 
-          <div className="grid lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <section className="lg:col-span-2">
               <h2 className="font-semibold text-[16px] mb-3">Recent orders</h2>
               {me.recentOrders.length === 0 ? (
@@ -141,7 +141,7 @@ export default function Dashboard() {
               ) : (
                 <div className="card-surface rounded-lg divide-y divide-line">
                   {me.recentOrders.map((o) => (
-                    <Link key={o.id} to={`/orders/${o.id}`} className="flex items-center justify-between gap-3 p-4 hover:bg-steel-50/60">
+                    <Link key={o.id} to={`/orders/${o.id}`} className="flex items-center flex-wrap justify-between gap-x-3 gap-y-1 p-4 hover:bg-steel-50/60">
                       <div>
                         <div className="font-semibold text-[14px]">{o.orderNumber}</div>
                         <div className="text-[12px] text-steel-500">{formatDateTime(o.createdAt)}</div>
@@ -157,9 +157,9 @@ export default function Dashboard() {
               <h2 className="font-semibold text-[16px] mb-3">Need help?</h2>
               <div className="card-surface rounded-lg p-5 text-[13.5px] space-y-2">
                 <p className="text-steel-500">Your Delite contact, {me.support?.name ?? general.name}:</p>
-                <p><a href={`mailto:${me.support?.email ?? general.email}`} className="underline">{me.support?.email ?? general.email}</a></p>
-                <p><a href={`tel:${(me.support?.phone ?? general.phone).replace(/\s/g, "")}`} className="underline">{me.support?.phone ?? general.phone}</a></p>
-                <Link to="/support" className="inline-block mt-2 font-semibold underline">Support details</Link>
+                <p><a href={`mailto:${me.support?.email ?? general.email}`} className="inline-block max-w-full break-all underline max-sm:py-2">{me.support?.email ?? general.email}</a></p>
+                <p><a href={`tel:${(me.support?.phone ?? general.phone).replace(/\s/g, "")}`} className="inline-block underline max-sm:py-2">{me.support?.phone ?? general.phone}</a></p>
+                <Link to="/support" className="inline-block mt-2 max-sm:mt-0 max-sm:py-2.5 font-semibold underline">Support details</Link>
               </div>
             </section>
           </div>

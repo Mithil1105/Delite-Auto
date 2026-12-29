@@ -43,14 +43,14 @@ export function Support() {
         <p className="text-[13.5px] text-steel-500">Tell us what went wrong and how urgent it is. Replies appear below and by email.</p>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_320px] items-start">
         <RequestForm phone={phone} onSent={() => { setPage(1); history.reload(); }} />
 
         <aside className="card-surface rounded-lg p-5 space-y-4 text-[14px]">
           <h2 className="font-semibold">Contact us directly</h2>
           <p className="text-[13px] text-steel-500"><strong className="text-ink">{me.support?.name ?? general.name}</strong> is your Delite contact for orders, pricing, deliveries and account changes.</p>
-          <p className="flex items-center gap-3"><Mail className="w-4 h-4 shrink-0 text-steel-500" aria-hidden /><a className="underline break-all" href={`mailto:${email}`}>{email}</a></p>
-          <p className="flex items-start gap-3"><Phone className="w-4 h-4 mt-1 shrink-0 text-steel-500" aria-hidden /><span><a className="underline" href={`tel:${phone.replace(/\s/g, "")}`}>{phone}</a>{!me.support?.phone && <span className="block text-steel-500">{general.phoneAlt}</span>}</span></p>
+          <p className="flex items-center gap-3"><Mail className="w-4 h-4 shrink-0 text-steel-500" aria-hidden /><a className="underline break-all max-sm:py-2" href={`mailto:${email}`}>{email}</a></p>
+          <p className="flex items-start gap-3"><Phone className="w-4 h-4 mt-1 shrink-0 text-steel-500" aria-hidden /><span><a className="inline-block underline max-sm:-my-2 max-sm:py-2" href={`tel:${phone.replace(/\s/g, "")}`}>{phone}</a>{!me.support?.phone && <span className="block text-steel-500">{general.phoneAlt}</span>}</span></p>
           <p className="flex items-start gap-3 text-[13px]"><MapPin className="w-4 h-4 mt-0.5 shrink-0 text-steel-500" aria-hidden /><span>{general.address}</span></p>
         </aside>
       </div>
@@ -108,7 +108,7 @@ function RequestForm({ phone, onSent }: { phone: string; onSent: () => void }) {
   return (
     <form onSubmit={submit} noValidate className="card-surface rounded-lg p-5 space-y-4">
       <h2 className="font-semibold">Raise a request</h2>
-      <div className="grid sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <label htmlFor="sr-cat" className={labelClass}>Problem type</label>
           <select id="sr-cat" required value={category} onChange={(e) => setCategory(e.target.value as SupportCategory)} className={inputClass}>
@@ -142,8 +142,8 @@ function RequestForm({ phone, onSent }: { phone: string; onSent: () => void }) {
         {priority === "urgent" && (
           <div role="alert" className="mt-3 rounded-xl border border-red-200 bg-red-50 p-5 text-center">
             <div className="text-[13px] font-semibold text-red-700">Urgent? Please call us now. No form needed.</div>
-            <a href={`tel:${phone.replace(/\s/g, "").split("/")[0]}`} className="mt-2 inline-flex items-center gap-2 font-display text-[26px] text-red-700 hover:underline"><Phone className="h-6 w-6" aria-hidden /> {phone}</a>
-            <div className="mt-2 text-[12.5px] text-steel-500">Prefer to write? <button type="button" className="underline" onClick={() => setPriority("high")}>Send a written request instead</button></div>
+            <a href={`tel:${phone.replace(/\s/g, "").split("/")[0]}`} className="mt-2 inline-flex items-center gap-2 font-display text-[22px] sm:text-[26px] text-red-700 hover:underline"><Phone className="h-6 w-6" aria-hidden /> {phone}</a>
+            <div className="mt-2 text-[12.5px] text-steel-500">Prefer to write? <button type="button" className="underline max-sm:p-2" onClick={() => setPriority("high")}>Send a written request instead</button></div>
           </div>
         )}
       </fieldset>
@@ -174,15 +174,15 @@ function RequestItem({ request: r }: { request: SupportRequest }) {
       <details>
         <summary className="flex flex-wrap items-center gap-2 p-4 cursor-pointer text-[13.5px]">
           <span className="font-mono text-[12px] text-steel-500">{r.number}</span>
-          <span className="font-medium flex-1 min-w-[180px]">{r.subject}</span>
+          <span className="font-medium flex-1 min-w-[180px] break-words">{r.subject}</span>
           <span className={`${pill} ${SUPPORT_PRIORITY[r.priority].badge}`}>{SUPPORT_PRIORITY[r.priority].label}</span>
           <span className={`${pill} ${SUPPORT_STATUS[r.status].badge}`}>{SUPPORT_STATUS[r.status].label}</span>
           <span className="text-[12px] text-steel-500">{formatDateTime(r.createdAt)}</span>
         </summary>
         <div className="px-4 pb-4 space-y-2 text-[13.5px]">
           <p className="text-[12px] text-steel-500">{SUPPORT_CATEGORY_LABELS[r.category]}{r.orderNumber ? ` · Order ${r.orderNumber}` : ""}</p>
-          <p className="whitespace-pre-line">{r.description}</p>
-          {r.reply && <div className="border-l-[3px] border-[var(--dealer-accent)] bg-steel-50 rounded-r px-3 py-2"><div className="text-[12px] font-semibold">Reply from Delite</div><p className="whitespace-pre-line">{r.reply}</p></div>}
+          <p className="whitespace-pre-line break-words">{r.description}</p>
+          {r.reply && <div className="border-l-[3px] border-[var(--dealer-accent)] bg-steel-50 rounded-r px-3 py-2"><div className="text-[12px] font-semibold">Reply from Delite</div><p className="whitespace-pre-line break-words">{r.reply}</p></div>}
         </div>
       </details>
     </li>

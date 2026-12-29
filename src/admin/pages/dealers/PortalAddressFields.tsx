@@ -3,6 +3,7 @@ import { CheckCircle2, Circle } from "lucide-react";
 import { PORTAL_SITE_IDS, PORTAL_SITES, portalAddress, type PortalSite } from "../../../../supabase/functions/_shared/dealer/portalAddress";
 import { inputClass, labelClass } from "../../../dealer/ui";
 import { adminDealers } from "./adminDealerApi";
+import { phoneButton } from "../../components/phone";
 
 const NOT_OPEN: Record<PortalSite, string> = {
   delite: "Opens after the next website update",
@@ -36,7 +37,7 @@ export function PortalAddressFields({ slug, site, suggestion, onSlug, onSite, sh
         <label className={labelClass} htmlFor="df-slug">Dealer name in the address (optional)</label>
         <input id="df-slug" {...(problem ? { "aria-invalid": true, "aria-describedby": "df-slug-error" } : {})} className={`${inputClass} max-w-sm lowercase ${problem ? "!border-sale ring-2 ring-sale/30 !bg-sale/5" : ""}`} maxLength={30} value={slug} placeholder={`e.g. ${suggestion || "apex-motors"}`} onChange={(e) => onSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))} />
         {problem && <p id="df-slug-error" role="alert" className="mt-1 text-[12.5px] font-medium text-sale">{problem}</p>}
-        {!slug && <p className="mt-1.5 text-[12px] text-steel-500">Leave empty to use the shared portal, {plain(PORTAL_SITES.delite.base)}. {suggestion && <button type="button" className="underline" onClick={() => onSlug(suggestion)}>Use “{suggestion}”</button>}</p>}
+        {!slug && <p className="mt-1.5 text-[12px] text-steel-500">Leave empty to use the shared portal, {plain(PORTAL_SITES.delite.base)}. {suggestion && <button type="button" className={`underline ${phoneButton}`} onClick={() => onSlug(suggestion)}>Use “{suggestion}”</button>}</p>}
       </div>
       <div role="radiogroup" aria-label="Website for this address" className="grid gap-3 sm:grid-cols-2">
         {PORTAL_SITE_IDS.map((id) => {

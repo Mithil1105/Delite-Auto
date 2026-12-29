@@ -39,7 +39,7 @@ export default function Blog() {
                   setCategory(c);
                   setShown(PAGE);
                 }}
-                className={clsx("rounded-full border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors", category === c ? "border-ink bg-ink text-white" : "border-line bg-white text-ink/75 hover:border-ink")}
+                className={clsx("rounded-full border px-3.5 py-2.5 sm:py-1.5 text-[12.5px] font-semibold transition-colors", category === c ? "border-ink bg-ink text-white" : "border-line bg-white text-ink/75 hover:border-ink")}
               >
                 {c === "all" ? t("faq.all") : c}
               </button>
@@ -48,7 +48,7 @@ export default function Blog() {
         )}
 
         {posts === null ? (
-          <p className="py-10 text-[14px] text-steel-500">…</p>
+          <p data-page-loading className="py-10 text-[14px] text-steel-500">…</p>
         ) : filtered.length === 0 ? (
           <p className="py-10 text-[14px] text-steel-500">{t("blog.noPosts")}</p>
         ) : (

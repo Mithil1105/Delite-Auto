@@ -10,6 +10,7 @@ import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { Footer as RealFooter } from "../../../components/Footer";
 import { PageLoader } from "../../../components/ui/Loader";
+import { phoneButton, phoneIcon } from "../../components/phone";
 
 interface FooterLink {
   label: string;
@@ -39,15 +40,15 @@ function LinkListEditor({ title, links, onChange }: { title: string; links: Foot
       <div className="flex flex-col gap-2 mb-2">
         {links.map((l, i) => (
           <div key={i} className="flex items-center gap-2">
-            <input value={l.label} onChange={(e) => patch(i, { label: e.target.value })} placeholder="Label" className="h-9 px-2.5 border border-line text-[12.5px] flex-1 focus:outline-none focus:border-ink" />
-            <input value={l.url} onChange={(e) => patch(i, { url: e.target.value })} placeholder="/terms" className="h-9 px-2.5 border border-line text-[12.5px] flex-1 focus:outline-none focus:border-ink" />
-            <button type="button" onClick={() => onChange(links.filter((_, idx) => idx !== i))} aria-label="Remove" className="text-steel-500 hover:text-ink shrink-0">
+            <input value={l.label} onChange={(e) => patch(i, { label: e.target.value })} placeholder="Label" className="h-9 px-2.5 border border-line text-[12.5px] flex-1 min-w-0 focus:outline-none focus:border-ink" />
+            <input value={l.url} onChange={(e) => patch(i, { url: e.target.value })} placeholder="/terms" className="h-9 px-2.5 border border-line text-[12.5px] flex-1 min-w-0 focus:outline-none focus:border-ink" />
+            <button type="button" onClick={() => onChange(links.filter((_, idx) => idx !== i))} aria-label="Remove" className={`text-steel-500 hover:text-ink shrink-0 ${phoneIcon}`}>
               <Trash2 className="w-4 h-4" />
             </button>
           </div>
         ))}
       </div>
-      <button type="button" onClick={() => onChange([...links, { label: "", url: "" }])} className="flex items-center gap-1.5 text-[12px] font-semibold text-brand-700 hover:underline">
+      <button type="button" onClick={() => onChange([...links, { label: "", url: "" }])} className={`flex items-center gap-1.5 text-[12px] font-semibold text-brand-700 hover:underline ${phoneButton}`}>
         <Plus className="w-3.5 h-3.5" /> Add link
       </button>
     </div>
@@ -110,8 +111,8 @@ export default function Footer() {
   if (!section) return <PageLoader />;
 
   return (
-    <div className="p-6 lg:p-10 max-w-3xl">
-      <div className="flex items-center justify-between mb-2">
+    <div className="p-4 sm:p-6 lg:p-10 max-w-3xl">
+      <div className="flex items-center justify-between mb-2 max-lg:flex-wrap max-lg:gap-3">
         <h2 className="font-display uppercase text-[13.5px]">Footer</h2>
         <EditorToolbar dirty={dirty} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo}>
           <button type="button" onClick={onSaveDraft} disabled={saving || !dirty} className="btn-outline disabled:opacity-50">
@@ -128,7 +129,7 @@ export default function Footer() {
       </p>
 
       <div className="flex flex-col gap-6">
-        <div className="grid sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label htmlFor="footer-phone" className={labelClass}>Phone</label>
             <input id="footer-phone" className={inputClass} value={form.contactPhone ?? ""} onChange={(e) => update({ contactPhone: e.target.value })} />
@@ -143,7 +144,7 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="grid sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label htmlFor="footer-instagram" className={labelClass}>Instagram URL</label>
             <input id="footer-instagram" className={inputClass} value={form.socialInstagram ?? ""} onChange={(e) => update({ socialInstagram: e.target.value })} />
@@ -158,7 +159,7 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="grid sm:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
           <LinkListEditor title="Quick Links" links={form.quickLinks ?? []} onChange={(quickLinks) => update({ quickLinks })} />
           <LinkListEditor title="Links" links={form.links ?? []} onChange={(links) => update({ links })} />
         </div>

@@ -7,6 +7,7 @@ import { useActivityLog } from "../../hooks/useActivityLog";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { useConfirmDialog } from "../../hooks/useConfirmDialog";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneButton } from "../../components/phone";
 
 function statusOf(p: BlogPost): { label: string; cls: string } {
   if (p.status === "draft") return { label: "Draft", cls: "bg-steel-100 text-steel-700" };
@@ -39,7 +40,7 @@ export default function BlogList() {
   };
 
   return (
-    <div className="max-w-4xl p-6 lg:p-10">
+    <div className="max-w-4xl p-4 sm:p-6 lg:p-10">
       <div className="mb-2 flex items-center justify-between gap-3">
         <h2 className="font-display text-[13.5px] uppercase">Blog</h2>
         <button type="button" onClick={() => navigate("/admin/website/blog/new")} className="btn-dark inline-flex items-center gap-1.5 text-sm">
@@ -58,17 +59,17 @@ export default function BlogList() {
             const s = statusOf(p);
             return (
               <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
-                <div className="min-w-0 flex-1">
-                  <Link to={`/admin/website/blog/${p.id}`} className="block truncate text-[14.5px] font-semibold hover:text-brand-700">{pickText(p.title, "en")}</Link>
-                  <div className="mt-0.5 text-[12px] text-steel-500">
+                <div className="min-w-0 flex-1 max-sm:basis-full">
+                  <Link to={`/admin/website/blog/${p.id}`} className="block truncate max-sm:whitespace-normal text-[14.5px] font-semibold hover:text-brand-700">{pickText(p.title, "en")}</Link>
+                  <div className="mt-0.5 break-words text-[12px] text-steel-500">
                     {p.category} · /blog/{p.slug} · updated {new Date(p.updatedAt).toLocaleDateString()}
                   </div>
                 </div>
                 <span className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${s.cls}`}>{s.label}</span>
-                <div className="flex items-center gap-3 text-[13px]">
-                  <Link to={`/admin/website/blog/${p.id}`} className="font-semibold text-brand-700 hover:underline">Edit</Link>
-                  <a href={`/blog/${p.slug}`} target="_blank" rel="noreferrer" className="text-steel-700 hover:underline">View</a>
-                  <button type="button" onClick={() => remove(p)} className="text-sale hover:underline">Delete</button>
+                <div className="flex items-center gap-3 text-[13px] max-lg:gap-2 max-sm:ml-auto">
+                  <Link to={`/admin/website/blog/${p.id}`} className={`font-semibold text-brand-700 hover:underline ${phoneButton}`}>Edit</Link>
+                  <a href={`/blog/${p.slug}`} target="_blank" rel="noreferrer" className={`text-steel-700 hover:underline ${phoneButton}`}>View</a>
+                  <button type="button" onClick={() => remove(p)} className={`text-sale hover:underline ${phoneButton}`}>Delete</button>
                 </div>
               </li>
             );

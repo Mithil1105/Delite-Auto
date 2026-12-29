@@ -107,8 +107,16 @@ async function fetchPromotions(): Promise<PublishedPromotion[]> {
   }));
 }
 
+/**
+ * Pictures uploaded before uploads were made smaller (300 KB to 1.9 MB each), by the number their name starts with.
+ * The website shows the small copy in public/images/uploads; the uploaded original stays as it is.
+ */
+const SMALL_COPIES = new Set(["1791721013720", "1791721176847", "1791721519974", "1791721915088", "1791722151438", "1797970858152", "1796620863897", "1798198809816"]);
+
 /** Builds a public URL for a marketing-media Storage object from its stored path. */
 export function mediaPublicUrl(storagePath: string): string {
+  const upload = /\/(\d{13})-[^/]+$/.exec(storagePath)?.[1];
+  if (upload && SMALL_COPIES.has(upload)) return `/images/uploads/${upload}.webp`;
   const base = import.meta.env.VITE_SUPABASE_URL ?? "";
   return `${base.replace(/\/$/, "")}/storage/v1/object/public/marketing-media/${storagePath}`;
 }

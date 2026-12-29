@@ -53,7 +53,7 @@ export default function Products() {
         <div className="flex flex-wrap gap-1.5 mb-4" role="group" aria-label="Rank by">
           {RANKS.map((r) => (
             <button key={r.key} type="button" onClick={() => setRank(r.key)} aria-pressed={rank === r.key}
-              className={`px-2.5 py-1 text-[12px] font-semibold border ${rank === r.key ? "bg-ink text-white border-ink" : "border-line text-steel-700 hover:bg-steel-50"}`}>{r.label}</button>
+              className={`px-2.5 py-1 max-lg:min-h-10 text-[12px] font-semibold border ${rank === r.key ? "bg-ink text-white border-ink" : "border-line text-steel-700 hover:bg-steel-50"}`}>{r.label}</button>
           ))}
         </div>
         <Async state={state} empty={(d) => d.length === 0} rows={6}>

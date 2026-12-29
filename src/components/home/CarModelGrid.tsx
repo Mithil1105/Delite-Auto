@@ -11,7 +11,7 @@ export function CarModelGrid({ models = carModels }: { models?: CarModel[] }) {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 lg:gap-5">
       {models.map((m, i) => (
-        <Reveal key={m.slug} delay={staggerDelay(i, 50, 4)} className="h-full">
+        <Reveal key={m.slug} delay={staggerDelay(i, 4)} className="h-full">
           <Link
             to={`/cars/${m.slug}`}
             className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-1 hover:border-brand-600 hover:shadow-card motion-reduce:hover:translate-y-0"

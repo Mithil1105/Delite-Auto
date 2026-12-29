@@ -10,6 +10,7 @@ import { EditorToolbar } from "../../components/EditorToolbar";
 import { AnnouncementBar, ANNOUNCEMENT_DEFAULT_BG, ANNOUNCEMENT_DEFAULT_TEXT, type AnnouncementContentOverride, type AnnouncementIcon, type AnnouncementItem } from "../../../components/AnnouncementBar";
 import { AdminColorPicker, contrastRatio, suggestedTextColor } from "../../components/AdminColorPicker";
 import { PageLoader } from "../../../components/ui/Loader";
+import { phoneButton, phoneIcon } from "../../components/phone";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -106,8 +107,8 @@ export default function AnnouncementEditor() {
   if (!section) return <PageLoader />;
 
   return (
-    <div className="p-6 lg:p-10 max-w-3xl">
-      <div className="flex items-center justify-between mb-4">
+    <div className="p-4 sm:p-6 lg:p-10 max-w-3xl">
+      <div className="flex items-center justify-between mb-4 max-lg:flex-wrap max-lg:gap-3">
         <h2 className="font-display uppercase text-[13.5px]">Announcement Bar</h2>
         <EditorToolbar dirty={dirty} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo} />
       </div>
@@ -116,12 +117,12 @@ export default function AnnouncementEditor() {
         <div className="flex items-center justify-between"><h3 className={labelClass}>Messages ({items.length})</h3><button type="button" className="btn-outline text-sm" onClick={() => update({ items: [...items, newItem()] })}>Add message</button></div>
         {items.map((item, index) => <div key={item.id} className="card-surface p-4 space-y-3">
           <div className="flex items-center justify-between"><strong className="text-sm">Message {index + 1}</strong><div className="flex gap-2">
-            <button type="button" disabled={index === 0} onClick={() => moveItem(index, -1)} aria-label={`Move message ${index + 1} up`} className="text-sm disabled:opacity-30">↑</button>
-            <button type="button" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)} aria-label={`Move message ${index + 1} down`} className="text-sm disabled:opacity-30">↓</button>
-            <button type="button" disabled={items.length === 1} onClick={() => update({ items: items.filter((entry) => entry.id !== item.id) })} className="text-sm text-red-600 disabled:opacity-30">Remove</button>
+            <button type="button" disabled={index === 0} onClick={() => moveItem(index, -1)} aria-label={`Move message ${index + 1} up`} className={`text-sm disabled:opacity-30 ${phoneIcon}`}>↑</button>
+            <button type="button" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)} aria-label={`Move message ${index + 1} down`} className={`text-sm disabled:opacity-30 ${phoneIcon}`}>↓</button>
+            <button type="button" disabled={items.length === 1} onClick={() => update({ items: items.filter((entry) => entry.id !== item.id) })} className={`text-sm text-red-600 disabled:opacity-30 ${phoneButton}`}>Remove</button>
           </div></div>
           <label className={labelClass}>Message text<input className={inputClass} value={item.text} onChange={(e) => updateItem(item.id, { text: e.target.value })} placeholder="Free delivery on orders above ₹999" /></label>
-          <div className="grid sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <label className={labelClass}>Link label (optional)<input className={inputClass} value={item.linkLabel ?? ""} onChange={(e) => updateItem(item.id, { linkLabel: e.target.value })} placeholder="Shop now" /></label>
             <label className={labelClass}>Link URL (optional)<input className={inputClass} value={item.linkUrl ?? ""} onChange={(e) => updateItem(item.id, { linkUrl: e.target.value })} placeholder="/shop" /></label>
           </div>
@@ -129,12 +130,12 @@ export default function AnnouncementEditor() {
         </div>)}
         <div className="flex flex-wrap items-center gap-5">
           <label className="text-sm">Rotate every <input type="number" min="1" max="60" step="0.5" className="w-20 rounded border border-line px-2 py-1" value={(form.intervalMs ?? 3200) / 1000} onChange={(e) => update({ intervalMs: Math.min(60000, Math.max(1000, Number(e.target.value) * 1000 || 1000)) })} /> seconds</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.showIcons ?? true} onChange={(e) => update({ showIcons: e.target.checked })} />Show icons</label>
+          <label className="flex items-center gap-2 max-lg:min-h-10 text-sm"><input type="checkbox" checked={form.showIcons ?? true} onChange={(e) => update({ showIcons: e.target.checked })} />Show icons</label>
         </div>
         <div><h3 className={labelClass}>Color presets</h3><div className="flex flex-wrap gap-2">{colorPresets.map((preset) => <button type="button" key={preset.name} title={preset.name} aria-label={`${preset.name} colors`} onClick={() => update({ bgColor: preset.bg, textColor: preset.text })} className={`flex items-center gap-2 rounded border px-3 py-2 text-xs ${background.toUpperCase() === preset.bg && foreground.toUpperCase() === preset.text ? "border-brand-600" : "border-line"}`}><span className="h-5 w-5 rounded-full border border-black/10" style={{ backgroundColor: preset.bg }} />{preset.name}</button>)}</div></div>
         <div className="flex flex-wrap gap-5"><AdminColorPicker label="Background color" value={background} onChange={(bgColor) => update({ bgColor })} /><AdminColorPicker label="Text color" value={foreground} onChange={(textColor) => update({ textColor })} /></div>
-        <div className="text-xs text-steel-500">Contrast {contrast.toFixed(1)}:1{contrast < 4.5 && <> — text may be hard to read. <button type="button" className="text-brand-700 underline" onClick={() => update({ textColor: suggestedTextColor(background) })}>Use suggested text color</button></>}</div>
-        <label className="flex items-center gap-2 text-[13.5px]">
+        <div className="text-xs text-steel-500">Contrast {contrast.toFixed(1)}:1{contrast < 4.5 && <> — text may be hard to read. <button type="button" className={`text-brand-700 underline ${phoneButton}`} onClick={() => update({ textColor: suggestedTextColor(background) })}>Use suggested text color</button></>}</div>
+        <label className="flex items-center gap-2 max-lg:min-h-10 text-[13.5px]">
           <input type="checkbox" checked={visible} onChange={(e) => { setVisible(e.target.checked); setDirty(true); }} />
           Visible
         </label>

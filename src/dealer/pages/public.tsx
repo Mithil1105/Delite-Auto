@@ -54,18 +54,18 @@ function PublicFrame({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen bg-paper text-ink flex flex-col" style={brand ? ({ "--dealer-accent": brand.accentColor } as CSSProperties) : DEFAULT_ACCENT}>
       <header className="bg-white border-b border-line">
-        <div className="container-page h-16 flex items-center justify-between">
+        <div className="container-page h-16 flex items-center justify-between gap-3">
           {brand ? (
             <Link to="/" className="flex items-center gap-3 min-w-0">
               {logo ? <img src={logo} alt="" className="h-9 w-auto max-w-[140px] object-contain" /> : <span className="h-9 w-9 shrink-0 grid place-items-center rounded-md text-white font-display text-lg" style={{ background: brand.accentColor }} aria-hidden>{brand.displayName.charAt(0)}</span>}
               <span className="font-display uppercase text-[16px] tracking-tightish truncate">{brand.displayName}</span>
             </Link>
           ) : (
-            <Link to="/" className="font-display uppercase text-[17px] tracking-tightish">
+            <Link to="/" className="font-display uppercase text-[17px] tracking-tightish max-sm:py-2">
               Delite Auto <span className="text-steel-500 normal-case text-[13px] ml-1">Exclusive Partners</span>
             </Link>
           )}
-          <nav aria-label="Main" className="flex items-center gap-5 text-[13.5px]">
+          <nav aria-label="Main" className="shrink-0 flex items-center gap-5 text-[13.5px]">
             <Link to={{ pathname: "/", hash: "#benefits" }} className="hidden sm:inline text-steel-700 hover:text-ink">Benefits</Link>
             <Link to={{ pathname: "/", hash: "#faq" }} className="hidden sm:inline text-steel-700 hover:text-ink">FAQ</Link>
             <Link to="/support-public" className="hidden sm:inline text-steel-700 hover:text-ink">Contact</Link>
@@ -77,10 +77,10 @@ function PublicFrame({ children }: { children: ReactNode }) {
       <footer className="border-t border-line bg-white">
         <div className="container-page py-6 text-[12.5px] text-steel-500 flex flex-wrap gap-x-6 gap-y-2 justify-between">
           <span>{brand ? `${brand.displayName} partner portal, powered by Delite Auto. ` : ""}Invitation-only dealer access. Need an account? Contact your Delite representative.</span>
-          <span className="flex gap-4">
-            <a href={`mailto:${site.email}`} className="hover:text-ink">{site.email}</a>
-            <a href="https://www.deliteauto.com/terms" target="_blank" rel="noreferrer" className="hover:text-ink">Terms</a>
-            <a href="https://www.deliteauto.com/policies/privacy" target="_blank" rel="noreferrer" className="hover:text-ink">Privacy</a>
+          <span className="flex flex-wrap gap-x-4">
+            <a href={`mailto:${site.email}`} className="hover:text-ink max-sm:py-2">{site.email}</a>
+            <a href="https://www.deliteauto.com/terms" target="_blank" rel="noreferrer" className="hover:text-ink max-sm:py-2">Terms</a>
+            <a href="https://www.deliteauto.com/policies/privacy" target="_blank" rel="noreferrer" className="hover:text-ink max-sm:py-2">Privacy</a>
           </span>
         </div>
       </footer>
@@ -112,7 +112,7 @@ export function Landing() {
       <section className="relative text-white bg-charcoal-deep overflow-hidden">
         <img src={hero} alt="" aria-hidden className="absolute inset-0 w-full h-full object-cover opacity-45" />
         <div className="absolute inset-0 bg-gradient-to-r from-charcoal-deep via-charcoal-deep/85 to-transparent" aria-hidden />
-        <div className="container-page relative py-20 sm:py-28 max-w-3xl">
+        <div className="container-page relative py-14 sm:py-28 max-w-3xl">
           <p className="font-mono text-[11px] uppercase tracking-widish text-gold mb-4">{brand ? "Exclusive partner portal · powered by Delite Auto" : "Exclusive partner portal"}</p>
           <h1 className="font-display uppercase text-[34px] sm:text-[52px] leading-[1.05] tracking-tightish mb-5">{brand ? `Welcome, ${brand.displayName}` : "A better way to buy, built for our partners."}</h1>
           <p className="text-[16px] text-white/80 max-w-[52ch] mb-8">{brand ? (brand.welcomeText ?? brand.tagline ?? "Your private catalogue, your agreed prices, one seamless ordering experience.") : "Exclusive product access. Agreed pricing. One seamless ordering experience."}</p>
@@ -120,7 +120,7 @@ export function Landing() {
         </div>
       </section>
       <section id="benefits" className="container-page py-14">
-        <div className="grid sm:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
           {cards.map((c) => (
             <div key={c.title} className="card-surface rounded-lg p-6">
               <c.icon className="w-6 h-6 mb-3 text-brand-500" aria-hidden />
@@ -152,11 +152,11 @@ export function Landing() {
 export function PublicContact() {
   return (
     <PublicFrame>
-      <div className="container-page py-16 max-w-xl">
+      <div className="container-page py-10 sm:py-16 max-w-xl">
         <h1 className="text-2xl font-semibold mb-3">Contact Delite</h1>
         <p className="text-[14px] text-steel-500 mb-6">Interested in becoming an exclusive partner, or need help with your account? Reach our dealer team.</p>
-        <p className="text-[14px]"><a className="underline" href={`mailto:${site.email}`}>{site.email}</a></p>
-        <p className="text-[14px]"><a className="underline" href={`tel:${site.phone.replace(/\s/g, "")}`}>{site.phone}</a></p>
+        <p className="text-[14px]"><a className="inline-block underline max-sm:py-2" href={`mailto:${site.email}`}>{site.email}</a></p>
+        <p className="text-[14px]"><a className="inline-block underline max-sm:py-2" href={`tel:${site.phone.replace(/\s/g, "")}`}>{site.phone}</a></p>
       </div>
     </PublicFrame>
   );
@@ -220,14 +220,14 @@ export function Login() {
 
   return (
     <PublicFrame>
-      <div className="container-page py-14 max-w-md">
+      <div className="container-page py-8 sm:py-14 max-w-md">
         <h1 className="text-2xl font-semibold mb-1">{brandName ? `Sign in to ${brandName}` : "Dealer sign in"}</h1>
         <p className="text-[13.5px] text-steel-500 mb-6">Use the credentials from your Delite invitation. There is no public sign-up.</p>
         {expired && <p role="status" className="mb-4 text-[13px] rounded-md border border-amber-300 bg-amber-50 px-3 py-2">Your session has ended. Please sign in again.</p>}
-        <form onSubmit={submit} className="card-surface rounded-lg p-6 space-y-4" noValidate>
+        <form onSubmit={submit} className="card-surface rounded-lg p-4 sm:p-6 space-y-4" noValidate>
           <fieldset>
             <legend className="mb-2 text-[14px] font-semibold">Sign in with</legend>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:gap-3">
               {([["mobile", "Mobile number", Smartphone], ["email", "Email", Mail]] as const).map(([key, text, Icon]) => (
                 <button
                   key={key}
@@ -273,7 +273,7 @@ export function Login() {
             {busy && <Spinner />} Sign in
           </button>
           {method === "email" ? (
-            <p className="text-center text-[13px]"><Link to="/forgot-password" className="underline text-steel-700">Forgot your password?</Link></p>
+            <p className="text-center text-[13px]"><Link to="/forgot-password" className="inline-block underline text-steel-700 max-sm:py-2">Forgot your password?</Link></p>
           ) : (
             <p className="text-center text-[13px] text-steel-500">Forgot your password? Ask Delite to send you a reset link on WhatsApp.</p>
           )}
@@ -299,12 +299,12 @@ export function ForgotPassword() {
   };
   return (
     <PublicFrame>
-      <div className="container-page py-14 max-w-md">
+      <div className="container-page py-8 sm:py-14 max-w-md">
         <h1 className="text-2xl font-semibold mb-6">Reset your password</h1>
         {sent ? (
           <p role="status" className="card-surface rounded-lg p-6 text-[14px]">If an account exists for that email, a reset link is on its way. The link works once and expires soon.</p>
         ) : (
-          <form onSubmit={submit} className="card-surface rounded-lg p-6 space-y-4">
+          <form onSubmit={submit} className="card-surface rounded-lg p-4 sm:p-6 space-y-4">
             <div>
               <label htmlFor="fp-email" className={labelClass}>Email</label>
               <input id="fp-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={inputClass} />
@@ -313,7 +313,7 @@ export function ForgotPassword() {
             <button type="submit" disabled={busy || !email || !captcha.ready} className={`${btnPrimary} w-full`}>{busy && <Spinner />} Send reset link</button>
           </form>
         )}
-        <p className="mt-4 text-[13px]"><Link to="/login" className="underline">Back to sign in</Link></p>
+        <p className="mt-4 text-[13px]"><Link to="/login" className="inline-block underline max-sm:py-2">Back to sign in</Link></p>
       </div>
     </PublicFrame>
   );
@@ -350,7 +350,7 @@ export function SetPassword({ mode }: { mode: "invite" | "reset" | "change" }) {
 
   return (
     <PublicFrame>
-      <div className="container-page py-14 max-w-md">
+      <div className="container-page py-8 sm:py-14 max-w-md">
         <h1 className="text-2xl font-semibold mb-1">{mode === "invite" ? "Welcome — set your password" : mode === "change" ? "Choose your own password" : "Choose a new password"}</h1>
         {mode === "change" && signedIn && <p className="text-[13.5px] text-steel-500 mt-1">You signed in with a temporary password. Choose your own now to continue.</p>}
         {!signedIn ? (

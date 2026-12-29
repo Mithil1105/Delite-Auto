@@ -4,6 +4,7 @@ import { Table2, LineChart as LineIcon } from "lucide-react";
 import clsx from "clsx";
 import { formatBucket, type Bucket } from "./dateRange";
 import { fmtNumber, fmtPercent } from "./format";
+import { phoneButton } from "../components/phone";
 
 /**
  * Chart conventions (dataviz skill): one y-axis, thin 2px lines with no dots, recessive grid,
@@ -35,7 +36,7 @@ export function TrendChart<T extends { bucket: string }>({ data, series, bucket,
             const color = s.color ?? SERIES_COLORS[i % SERIES_COLORS.length];
             return (
               <li key={s.key}>
-                <button type="button" onClick={() => toggle(s.key)} aria-pressed={on} className={clsx("inline-flex items-center gap-1.5 text-[12px]", on ? "text-ink" : "text-steel-300 line-through")}>
+                <button type="button" onClick={() => toggle(s.key)} aria-pressed={on} className={clsx("inline-flex items-center gap-1.5 max-lg:min-h-10 text-[12px]", on ? "text-ink" : "text-steel-300 line-through")}>
                   <span className="inline-block w-3 h-[3px]" style={{ background: on ? color : "#c9d3d8" }} aria-hidden />
                   {s.label}
                 </button>
@@ -43,7 +44,7 @@ export function TrendChart<T extends { bucket: string }>({ data, series, bucket,
             );
           })}
         </ul>
-        <button type="button" onClick={() => setTable((t) => !t)} className="inline-flex items-center gap-1 text-[12px] font-semibold text-brand-500 hover:underline" aria-pressed={table}>
+        <button type="button" onClick={() => setTable((t) => !t)} className={`inline-flex items-center gap-1 text-[12px] font-semibold text-brand-500 hover:underline ${phoneButton}`} aria-pressed={table}>
           {table ? <LineIcon className="w-3.5 h-3.5" /> : <Table2 className="w-3.5 h-3.5" />}
           {table ? "View chart" : "View as table"}
         </button>
@@ -126,7 +127,7 @@ export function RankedBars({ rows, format = fmtNumber, empty = "No data for this
             <div className="h-1.5 bg-steel-50 mt-1"><div className="h-full" style={{ width: `${Math.max(2, (r.value / max) * 100)}%`, background: SERIES_COLORS[0] }} /></div>
           </>
         );
-        return <li key={r.label}>{r.onClick ? <button type="button" onClick={r.onClick} className="block w-full text-left hover:opacity-80">{inner}</button> : inner}</li>;
+        return <li key={r.label}>{r.onClick ? <button type="button" onClick={r.onClick} className="block w-full max-lg:py-1.5 text-left hover:opacity-80">{inner}</button> : inner}</li>;
       })}
     </ul>
   );

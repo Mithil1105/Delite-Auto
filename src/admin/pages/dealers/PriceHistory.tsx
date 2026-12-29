@@ -4,6 +4,7 @@ import { ArrowDownRight, ArrowUpRight } from "lucide-react";
 import { btnOutline, formatDateTime, money, Spinner } from "../../../dealer/ui";
 import { SERIES_COLORS } from "../../analytics/charts";
 import { historyRows, priceTicks, trendPoints, type HistoryRow, type HistoryRule, type HistoryState, type TrendPoint } from "./priceHistoryData";
+import { phoneCards } from "../../components/phone";
 
 const STATE: Record<HistoryState, { label: string; cls: string }> = {
   current: { label: "In use now", cls: "bg-emerald-100 text-emerald-800" },
@@ -120,22 +121,22 @@ export function PriceHistory({ rules, busyId, onRestore, now = Date.now() }: { r
         <p className="border border-line rounded-lg p-3 mb-4 text-[13px] text-steel-500">The graph appears once a price has been published.</p>
       )}
 
-      <table className="w-full text-[12.5px]">
+      <table className={`w-full text-[12.5px] ${phoneCards} max-md:[&_tbody_tr]:!px-0`}>
         <thead className="text-left text-[11px] uppercase tracking-wide text-steel-500 border-b border-line">
           <tr><th className="py-2 pr-3 font-medium">Price</th><th className="py-2 pr-3 font-medium">Change</th><th className="py-2 pr-3 font-medium">When it applied</th><th className="py-2 pr-3 font-medium">Status</th><th className="py-2" /></tr>
         </thead>
         <tbody className="divide-y divide-line align-top">
           {rows.map((row) => (
             <tr key={row.rule.id}>
-              <td className="py-2.5 pr-3">
+              <td className="py-2.5 pr-3 max-md:!block max-md:!text-left">
                 <div className="font-semibold">{money(row.rule.pricePaise)} <span className="font-normal text-steel-500">{taxWords(row.rule.taxBasis)}</span></div>
                 <div className="text-[11.5px] text-steel-500">{row.rule.minQty > 1 ? `Volume price, ${row.rule.minQty} units or more` : "Standard price"}</div>
                 {row.rule.note && <div className="text-[11.5px] text-steel-500">Note: {row.rule.note}</div>}
               </td>
-              <td className="py-2.5 pr-3"><Change row={row} /></td>
-              <td className="py-2.5 pr-3 text-steel-700">{period(row)}</td>
-              <td className="py-2.5 pr-3"><span className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${STATE[row.state].cls}`}>{STATE[row.state].label}</span></td>
-              <td className="py-2.5 text-right">
+              <td data-label="Change" className="py-2.5 pr-3"><Change row={row} /></td>
+              <td data-label="When it applied" className="py-2.5 pr-3 text-steel-700">{period(row)}</td>
+              <td data-label="Status" className="py-2.5 pr-3"><span className={`inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap ${STATE[row.state].cls}`}>{STATE[row.state].label}</span></td>
+              <td className="py-2.5 text-right max-md:!justify-end max-md:empty:hidden">
                 {(row.state === "replaced" || row.state === "ended") && (
                   <button type="button" className={btnOutline} disabled={busyId !== null} onClick={() => onRestore(row.rule.id)}>{busyId === row.rule.id && <Spinner />} Use again</button>
                 )}

@@ -9,6 +9,7 @@ import { supabase } from "../../../lib/supabaseClient";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { Badge } from "../../analytics/ui";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneCards, tabletActions, phoneFilters } from "../../components/phone";
 
 type StatusFilter = "all" | "sent" | "failed" | "queued";
 
@@ -138,39 +139,39 @@ export default function EmailDelivery() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="p-6 lg:p-10">
+    <div className="p-4 sm:p-6 lg:p-10">
       <div className="flex items-center justify-between mb-4 gap-4 flex-wrap">
         <h2 className="font-display uppercase text-[13.5px]">Email Delivery</h2>
-        <button type="button" onClick={exportCsv} disabled={exporting} className="btn-outline !px-3 !py-1.5 text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-50">
+        <button type="button" onClick={exportCsv} disabled={exporting} className="btn-outline !px-3 !py-1.5 max-lg:min-h-10 text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-50">
           <Download className="w-3.5 h-3.5" /> {exporting ? "Exporting…" : "Export CSV"}
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-3 mb-4">
-        <div className="inline-flex border border-line bg-white">
+      <div className={`flex flex-wrap gap-3 mb-4 ${phoneFilters}`}>
+        <div className="inline-flex border border-line bg-white max-sm:col-span-2 max-sm:[&>button]:flex-1">
           {(["all", "sent", "failed", "queued"] as const).map((s) => (
-            <button key={s} type="button" onClick={() => setStatus(s)} className={`px-3 py-1.5 text-[12px] font-semibold capitalize ${status === s ? "bg-ink text-white" : "text-steel-700 hover:bg-steel-50"}`}>
+            <button key={s} type="button" onClick={() => setStatus(s)} className={`px-3 py-1.5 max-lg:min-h-10 text-[12px] font-semibold capitalize ${status === s ? "bg-ink text-white" : "text-steel-700 hover:bg-steel-50"}`}>
               {s}
             </button>
           ))}
         </div>
         <div>
           <label className="block text-[10.5px] uppercase tracking-wide text-steel-500 mb-1">From</label>
-          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-9 px-2.5 border border-line text-[12.5px]" />
+          <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="max-sm:w-full h-9 px-2.5 border border-line text-[12.5px]" />
         </div>
         <div>
           <label className="block text-[10.5px] uppercase tracking-wide text-steel-500 mb-1">To</label>
-          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9 px-2.5 border border-line text-[12.5px]" />
+          <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="max-sm:w-full h-9 px-2.5 border border-line text-[12.5px]" />
         </div>
-        <div>
+        <div className="max-sm:col-span-2">
           <label className="block text-[10.5px] uppercase tracking-wide text-steel-500 mb-1">Type</label>
-          <input value={typed} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. order_confirmation" className="h-9 px-2.5 border border-line text-[12.5px]" />
+          <input value={typed} onChange={(e) => setSearch(e.target.value)} placeholder="e.g. order_confirmation" className="max-sm:w-full h-9 px-2.5 border border-line text-[12.5px]" />
         </div>
       </div>
 
       <Pager className="mb-3" page={page + 1} totalPages={totalPages} onPage={(n) => setPage(n - 1)} summary={`${total} entries · page ${page + 1} of ${totalPages}`} />
       <div className={`border border-line overflow-x-auto transition-opacity duration-150 ${busy ? STALE_LIST : ""}`} aria-busy={busy}>
-        <table className="w-full text-[13px]">
+        <table className={`w-full text-[13px] ${phoneCards} ${tabletActions}`}>
           <thead>
             <tr className="border-b border-line bg-steel-50 text-left text-[11px] uppercase tracking-wide text-steel-500">
               <th className="p-3 font-semibold">Type</th>
@@ -192,22 +193,22 @@ export default function EmailDelivery() {
             )}
             {rowsOnPage(rows ?? []).map((row) => (
               <tr key={row.id} className="border-b border-line last:border-b-0">
-                <td className="p-3 font-medium">{row.email_type}</td>
-                <td className="p-3 text-steel-500">{orderName(row)}</td>
-                <td className="p-3">
+                <td data-title className="p-3 font-medium">{row.email_type}</td>
+                <td data-label="Related order" className="p-3 text-steel-500">{orderName(row)}</td>
+                <td data-label="Status" className="p-3">
                   <Badge tone={row.status === "sent" ? "good" : row.status === "failed" ? "bad" : "neutral"}>{row.status}</Badge>
                 </td>
-                <td className="p-3 text-steel-500">{row.attempt_number}{row.retry_of ? " (retry)" : ""}</td>
-                <td className="p-3 text-steel-500 max-w-[200px] truncate" title={row.safe_failure_reason ?? ""}>{row.safe_failure_reason ?? "—"}</td>
-                <td className="p-3 text-steel-500">{new Date(row.created_at).toLocaleString()}</td>
-                <td className="p-3 text-steel-500">{row.sent_at ? new Date(row.sent_at).toLocaleString() : "—"}</td>
-                <td className="p-3">
+                <td data-label="Attempt" className="p-3 text-steel-500">{row.attempt_number}{row.retry_of ? " (retry)" : ""}</td>
+                <td data-label="Failure" className="p-3 text-steel-500 max-w-[200px] md:max-lg:max-w-[120px] truncate max-md:whitespace-normal" title={row.safe_failure_reason ?? ""}>{row.safe_failure_reason ?? "—"}</td>
+                <td data-label="Created" className="p-3 text-steel-500">{new Date(row.created_at).toLocaleString()}</td>
+                <td data-label="Sent" className="p-3 text-steel-500">{row.sent_at ? new Date(row.sent_at).toLocaleString() : "—"}</td>
+                <td className="p-3 max-md:!justify-end">
                   {row.status === "failed" && RETRYABLE_TYPES.has(row.email_type) ? (
-                    <button type="button" disabled={retryingId === row.id} onClick={() => retry(row)} className="btn-outline !px-3 !py-1.5 text-[12px] disabled:opacity-50">
+                    <button type="button" disabled={retryingId === row.id} onClick={() => retry(row)} className="btn-outline !px-3 !py-1.5 max-lg:min-h-10 text-[12px] disabled:opacity-50">
                       {retryingId === row.id ? "Retrying…" : "Retry"}
                     </button>
                   ) : (
-                    <span className="text-steel-300">—</span>
+                    <span className="text-steel-300 max-md:hidden">—</span>
                   )}
                 </td>
               </tr>

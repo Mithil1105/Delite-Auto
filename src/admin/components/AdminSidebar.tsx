@@ -40,6 +40,16 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
   }, [dealersVisible, loadPendingCount]);
   useAdminPendingOrdersRealtime(dealersVisible, loadPendingCount);
 
+  // The page behind the open menu stays still.
+  useEffect(() => {
+    if (!mobileOpen || window.innerWidth >= 1024) return;
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = before;
+    };
+  }, [mobileOpen]);
+
   return (
     <>
       {mobileOpen && <div className="fixed inset-0 bg-black/40 z-40 lg:hidden" onClick={onCloseMobile} aria-hidden />}
@@ -49,7 +59,7 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
           // Desktop: as tall as the window and fixed in place, so a long page never carries the menu away with it.
           "fixed inset-y-0 left-0 lg:sticky lg:inset-auto lg:top-0 lg:h-screen lg:self-start",
           collapsed ? "lg:w-[68px]" : "lg:w-64",
-          mobileOpen ? "translate-x-0 w-72" : "-translate-x-full lg:translate-x-0 w-72"
+          mobileOpen ? "translate-x-0 w-72 max-w-[85vw]" : "-translate-x-full lg:translate-x-0 w-72"
         )}
       >
         <div className="h-16 flex items-center justify-between gap-2 px-4 border-b border-white/10 shrink-0">
@@ -57,7 +67,7 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
           <button type="button" onClick={onToggleCollapsed} className="hidden lg:grid place-items-center w-9 h-9 -mr-1 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors shrink-0" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"}>
             {collapsed ? <PanelLeft className="w-5 h-5" /> : <PanelLeftClose className="w-5 h-5" />}
           </button>
-          <button type="button" onClick={onCloseMobile} className="lg:hidden p-1 -mr-1" aria-label="Close menu">
+          <button type="button" onClick={onCloseMobile} className="lg:hidden grid h-10 w-10 shrink-0 place-items-center -mr-2" aria-label="Close menu">
             <X className="w-5 h-5" />
           </button>
         </div>
@@ -76,7 +86,7 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
                     onClick={onCloseMobile}
                     aria-current={active ? "page" : undefined}
                     className={clsx(
-                      "relative flex items-center gap-3 px-4 py-2 text-[13.5px] transition-colors",
+                      "relative flex items-center gap-3 px-4 py-2 max-lg:py-3 text-[13.5px] transition-colors",
                       active ? "bg-white/10 text-white font-semibold" : "text-white/70 hover:bg-white/5 hover:text-white"
                     )}
                     title={collapsed ? item.label : undefined}

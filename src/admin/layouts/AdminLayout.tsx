@@ -7,6 +7,7 @@ import { AdminTabs } from "../components/AdminTabs";
 import { AdminAppearanceProvider, useAdminAppearance } from "../appearance/AdminAppearance";
 import { PageLoader } from "../../components/ui/Loader";
 import { prefetchIdle } from "../../lib/progress";
+import { phoneFields } from "../components/phone";
 
 // Downloaded quietly once the first screen shows, so moving between them never waits. The charts stay out: they are heavy.
 const COMMON_PAGES = [
@@ -37,7 +38,7 @@ function AdminLayoutContent() {
   if (!adminRole) return <Outlet />; // RequireAdminRole already renders the denial state above this
 
   return (
-    <div className={`admin-shell min-h-screen flex bg-paper ${appearance === "glass" ? "admin-glass" : "admin-legacy"}`}>
+    <div className={`admin-shell min-h-screen flex bg-paper ${phoneFields} ${appearance === "glass" ? "admin-glass" : "admin-legacy"}`}>
       <AdminSidebar role={adminRole} collapsed={collapsed} mobileOpen={mobileOpen} onCloseMobile={() => setMobileOpen(false)} onToggleCollapsed={() => setCollapsed((v) => !v)} />
       <div className="flex-1 min-w-0 flex flex-col">
         <AdminTopBar onOpenMobileMenu={() => setMobileOpen(true)} />

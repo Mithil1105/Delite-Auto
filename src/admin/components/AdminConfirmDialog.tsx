@@ -76,7 +76,7 @@ export function AdminConfirmDialog({
         aria-modal="true"
         aria-labelledby="admin-confirm-dialog-title"
         aria-describedby="admin-confirm-dialog-message"
-        className="relative w-full max-w-sm bg-white shadow-lift p-5"
+        className="relative w-full max-w-sm bg-white shadow-lift p-5 max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
         <h2 id="admin-confirm-dialog-title" className="font-display text-[15px] uppercase tracking-wide mb-2">
           {title}
@@ -84,11 +84,11 @@ export function AdminConfirmDialog({
         <p id="admin-confirm-dialog-message" className="text-[13.5px] text-steel-600 mb-5">
           {message}
         </p>
-        <div className="flex items-center justify-end gap-3">
-          <button ref={cancelButton} type="button" onClick={onCancel} className="btn-outline">
+        <div className="flex flex-wrap items-center justify-end gap-3 max-sm:gap-2">
+          <button ref={cancelButton} type="button" onClick={onCancel} className="btn-outline max-sm:flex-1 max-sm:!px-4">
             {cancelLabel}
           </button>
-          <button type="button" onClick={onConfirm} className="btn-dark">
+          <button type="button" onClick={onConfirm} className="btn-dark max-sm:flex-1 max-sm:!px-4">
             {confirmLabel}
           </button>
         </div>

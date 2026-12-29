@@ -17,6 +17,7 @@ import { supabase } from "../../lib/supabaseClient";
 import type { Breakpoint } from "./PreviewFrame";
 import type { ImagePositionByDevice } from "../../lib/media/imagePosition";
 import { Loader } from "../../components/ui/Loader";
+import { phoneButton } from "./phone";
 
 /**
  * Real rendered preview for every Homepage section — reuses the ACTUAL storefront components
@@ -122,7 +123,7 @@ function ProductCatalogUnavailable({ onRetry }: { onRetry: () => void }) {
   return (
     <div className="p-6 text-center">
       <p className="text-[13px] text-sale font-semibold mb-2">Product catalog unavailable</p>
-      <button type="button" onClick={onRetry} className="btn-outline !px-3 !py-1.5 text-[12px]">Retry</button>
+      <button type="button" onClick={onRetry} className="btn-outline !px-3 !py-1.5 max-lg:min-h-10 text-[12px]">Retry</button>
     </div>
   );
 }
@@ -298,7 +299,7 @@ function PromoBannersPreview({ content, previewBreakpoint }: { content: Record<s
           }))}
         />
       )}
-      <Link to="/admin/website/promotions" className="block mt-3 text-[12px] text-brand-700 hover:underline">Edit promotions →</Link>
+      <Link to="/admin/website/promotions" className={`block mt-3 text-[12px] text-brand-700 hover:underline ${phoneButton}`}>Edit promotions →</Link>
     </div>
   );
 }

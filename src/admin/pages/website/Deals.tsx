@@ -15,6 +15,7 @@ import type { Category } from "../../../data/types";
 import { DEALS_SECTIONS, DEALS_SETTINGS_KEY, dealsSectionDef, type DealsField } from "../../../data/dealsSections";
 import { asIdList } from "../../../lib/deals/helpers";
 import { PageLoader } from "../../../components/ui/Loader";
+import { phoneButton } from "../../components/phone";
 
 const MIGRATION_FILE = "supabase/migrations/20261022120000_deals_page_cms.sql";
 const inputClass = "w-full rounded-xl border border-line bg-white px-3 py-2 text-sm focus:border-brand-600 focus:outline-none";
@@ -37,7 +38,7 @@ function Switch({ checked, onChange, disabled, label }: { checked: boolean; onCh
       disabled={disabled}
       onClick={() => onChange(!checked)}
       className={clsx(
-        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-40",
+        "relative inline-flex h-6 w-11 shrink-0 max-lg:after:absolute max-lg:after:-inset-2 max-lg:after:content-[''] items-center rounded-full transition-colors disabled:opacity-40",
         checked ? "bg-emerald-500" : "bg-steel-300"
       )}
     >
@@ -310,7 +311,7 @@ export default function DealsAdmin() {
 
   if (rows.length === 0) {
     return (
-      <div className="max-w-3xl p-6 lg:p-10">
+      <div className="max-w-3xl p-4 sm:p-6 lg:p-10">
         <h1 className="font-display text-2xl">Deals &amp; Offers</h1>
         <div className="mt-6 rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm">
           <div className="mb-2 flex items-center gap-2 font-semibold text-amber-900"><TriangleAlert className="h-4 w-4" /> One-time setup needed</div>
@@ -323,7 +324,7 @@ export default function DealsAdmin() {
   }
 
   return (
-    <div className="max-w-5xl space-y-6 p-6 lg:p-10">
+    <div className="max-w-5xl space-y-6 p-4 sm:p-6 lg:p-10">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="font-display text-2xl">Deals &amp; Offers</h1>
@@ -332,7 +333,7 @@ export default function DealsAdmin() {
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <Link to="/deals" target="_blank" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:underline">
+          <Link to="/deals" target="_blank" className={`inline-flex items-center gap-1.5 text-sm font-semibold text-brand-700 hover:underline ${phoneButton}`}>
             View page <ExternalLink className="h-3.5 w-3.5" />
           </Link>
           <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">
@@ -361,20 +362,20 @@ export default function DealsAdmin() {
           const isDirty = !!edits[row.sectionKey];
           return (
             <div key={row.sectionId} className={clsx("rounded-2xl border bg-white", row.visible ? "border-line" : "border-line/70 bg-steel-50/60")}>
-              <div className="flex items-center gap-3 p-4">
+              <div className="flex items-center gap-3 p-4 max-sm:flex-wrap">
                 <Switch checked={row.visible} onChange={(v) => setVisible(row, v)} label={`${def.label} on or off`} />
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 font-semibold">
+                  <div className="flex flex-wrap items-center gap-2 font-semibold">
                     {def.label}
                     <span className={clsx("rounded-full px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide", row.visible ? "bg-emerald-100 text-emerald-800" : "bg-steel-100 text-steel-600")}>{row.visible ? "On" : "Off"}</span>
                     {isDirty && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10.5px] font-semibold uppercase tracking-wide text-amber-800">Unsaved</span>}
                   </div>
                   <p className="text-[12.5px] text-steel-500">{def.description}</p>
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="rounded p-1.5 text-steel-500 hover:bg-steel-50 hover:text-ink disabled:opacity-30"><ChevronUp className="h-4 w-4" /></button>
-                  <button type="button" onClick={() => move(i, 1)} disabled={i === listRows.length - 1} aria-label="Move down" className="rounded p-1.5 text-steel-500 hover:bg-steel-50 hover:text-ink disabled:opacity-30"><ChevronDown className="h-4 w-4" /></button>
-                  <button type="button" onClick={() => setOpenKey(open ? null : row.sectionKey)} aria-expanded={open} className="ml-1 inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 text-[12.5px] font-semibold hover:border-ink">
+                <div className="flex shrink-0 items-center gap-1 max-sm:w-full max-sm:justify-end">
+                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="rounded p-1.5 max-lg:grid max-lg:h-10 max-lg:w-10 max-lg:place-items-center text-steel-500 hover:bg-steel-50 hover:text-ink disabled:opacity-30"><ChevronUp className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => move(i, 1)} disabled={i === listRows.length - 1} aria-label="Move down" className="rounded p-1.5 max-lg:grid max-lg:h-10 max-lg:w-10 max-lg:place-items-center text-steel-500 hover:bg-steel-50 hover:text-ink disabled:opacity-30"><ChevronDown className="h-4 w-4" /></button>
+                  <button type="button" onClick={() => setOpenKey(open ? null : row.sectionKey)} aria-expanded={open} className="ml-1 inline-flex items-center gap-1.5 rounded-lg border border-line px-3 py-1.5 max-lg:min-h-10 text-[12.5px] font-semibold hover:border-ink">
                     <Pencil className="h-3.5 w-3.5" /> {open ? "Close" : "Edit"}
                   </button>
                 </div>

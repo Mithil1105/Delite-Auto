@@ -19,7 +19,7 @@ function FilterBar() {
 
   return (
     <div className="card-surface p-3.5 mb-5" data-testid="analytics-filters">
-      <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+      <div className="flex flex-wrap items-end gap-x-4 gap-y-3 max-sm:grid max-sm:grid-cols-2 max-sm:gap-x-3 max-sm:[&_select]:w-full max-sm:[&_input[type=date]]:w-full max-sm:[&>*]:min-w-0">
         <label className="text-[11px] uppercase tracking-wide text-steel-500">
           Date range
           <select aria-label="Date range" className={`${selectClass} block mt-1`} value={filters.preset} onChange={(e) => setFilters({ preset: e.target.value as RangePreset })}>
@@ -27,7 +27,7 @@ function FilterBar() {
           </select>
         </label>
         {filters.preset === "custom" && (
-          <div className="flex items-end gap-2">
+          <div className="flex items-end gap-2 max-sm:col-span-2 max-sm:[&>label]:min-w-0 max-sm:[&>label]:flex-1">
             <label className="text-[11px] uppercase tracking-wide text-steel-500">From<input type="date" aria-label="From date" className={`${selectClass} block mt-1`} value={filters.from} onChange={(e) => setFilters({ from: e.target.value })} /></label>
             <label className="text-[11px] uppercase tracking-wide text-steel-500">To<input type="date" aria-label="To date" className={`${selectClass} block mt-1`} value={filters.to} onChange={(e) => setFilters({ to: e.target.value })} /></label>
           </div>
@@ -64,13 +64,13 @@ function FilterBar() {
             {["Direct", "Google Organic", "Search", "Instagram", "Facebook", "WhatsApp", "Referral", "Campaign", "Other"].map((s) => <option key={s} value={s}>{s}</option>)}
           </select>
         </label>
-        <div className="flex items-center gap-4 pb-1.5">
-          <label className="flex items-center gap-1.5 text-[12px]"><input type="checkbox" checked={filters.includeInternal} onChange={(e) => setFilters({ includeInternal: e.target.checked })} />Include internal
+        <div className="flex items-center gap-4 pb-1.5 max-sm:col-span-2 max-sm:flex-wrap max-sm:gap-y-0 max-sm:pb-0">
+          <label className="flex items-center gap-1.5 max-lg:min-h-10 text-[12px]"><input type="checkbox" checked={filters.includeInternal} onChange={(e) => setFilters({ includeInternal: e.target.checked })} />Include internal
             <InfoTip text="Sessions from signed-in staff (any admin role) and visitors you've marked as internal are excluded by default." /></label>
-          <label className="flex items-center gap-1.5 text-[12px]"><input type="checkbox" checked={filters.includeTest} onChange={(e) => setFilters({ includeTest: e.target.checked })} />Include test data
+          <label className="flex items-center gap-1.5 max-lg:min-h-10 text-[12px]"><input type="checkbox" checked={filters.includeTest} onChange={(e) => setFilters({ includeTest: e.target.checked })} />Include test data
             <InfoTip text="Automated-test and developer traffic is stored separately and excluded by default. Turn on only to verify the collection pipeline." /></label>
         </div>
-        <button type="button" onClick={refresh} className="btn-outline !px-3 !py-2 ml-auto flex items-center gap-1.5" aria-label="Refresh data"><RefreshCw className="w-3.5 h-3.5" />Refresh</button>
+        <button type="button" onClick={refresh} className="btn-outline !px-3 !py-2 ml-auto max-lg:min-h-10 max-sm:col-span-2 max-sm:ml-0 flex items-center gap-1.5" aria-label="Refresh data"><RefreshCw className="w-3.5 h-3.5" />Refresh</button>
       </div>
       <p className="text-[12px] text-steel-500 mt-3" data-testid="range-summary">
         Showing {describeRange(range)} (IST){prevRange ? ` · compared with ${describeRange(prevRange)}` : ""}
@@ -101,7 +101,7 @@ export function AnalyticsShell() {
   const canRead = adminRole === "owner" || adminRole === "admin" || adminRole === "analytics" || adminRole === "support";
   return (
     <AnalyticsFilterProvider>
-      <div className="p-5 lg:p-8 max-w-[1500px] mx-auto">
+      <div className="p-4 sm:p-5 lg:p-8 max-w-[1500px] mx-auto">
         {canRead && <FilterBar />}
         <Outlet />
       </div>

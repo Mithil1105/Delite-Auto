@@ -94,7 +94,7 @@ export function BulkPricingModal({ dealerId, initial, priceOf, onClose, onApply 
   return (
     <Modal title="Bulk pricing" onClose={onClose} wide>
       <div className="space-y-4">
-        <div className="grid sm:grid-cols-[1fr_12rem] gap-3 items-end">
+        <div className="grid grid-cols-1 sm:grid-cols-[1fr_12rem] gap-3 items-end">
           <fieldset>
             <legend className={labelClass}>Change</legend>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">

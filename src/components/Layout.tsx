@@ -16,7 +16,8 @@ export function Layout() {
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
-      <main className="flex-1">
+      {/* While a page loads the footer waits below the screen, so arriving content never pushes it down. */}
+      <main className="flex-1 has-[[data-page-loading]]:min-h-screen">
         {/* Keyed by pathname only, so filter/query changes on the same page don't replay the fade. */}
         <div key={pathname} className="page-in">
           <Suspense fallback={<PageLoader />}>

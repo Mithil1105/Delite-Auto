@@ -4,6 +4,7 @@ import { listAllPosts } from "../../services/blog/blogService";
 import { pickText, type BlogPost } from "../../lib/blog";
 import { AdminProductPicker } from "./AdminProductPicker";
 import { AdminMediaField, mediaPublicUrl } from "./AdminMediaPicker";
+import { phoneButton } from "./phone";
 
 type Field = { key: string; label: string; kind?: "textarea" | "url" | "image" | "post" | "select" | "toggle"; hint?: string; options?: { value: string; label: string }[] };
 
@@ -139,7 +140,7 @@ export function SectionInspector({
                 aria-checked={on}
                 aria-label={field.label}
                 onClick={() => onChange(field.key, !on)}
-                className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors ${on ? "bg-emerald-600" : "bg-steel-300"}`}
+                className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full max-lg:after:absolute max-lg:after:-inset-2 max-lg:after:content-[''] transition-colors ${on ? "bg-emerald-600" : "bg-steel-300"}`}
               >
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left] ${on ? "left-[22px]" : "left-0.5"}`} />
               </button>
@@ -186,7 +187,7 @@ export function SectionInspector({
                   />
                 </label>
               ))}
-              <button className="text-xs text-sale" onClick={() => onChange("items", items.filter((_, i) => i !== index))}>Remove</button>
+              <button className={`text-xs text-sale ${phoneButton}`} onClick={() => onChange("items", items.filter((_, i) => i !== index))}>Remove</button>
             </div>
           ))}
           <button className="btn-outline text-sm" onClick={() => onChange("items", [...items, { quote: "", name: "", productLabel: "" }])}>Add testimonial</button>
@@ -203,8 +204,8 @@ export function SectionInspector({
           />
         </div>
       ))}
-      {config.related && <Link to={config.related} className="block text-sm text-brand-700 hover:underline">Edit section items and products →</Link>}
-      {sectionKey === "perfect-vehicle" && <Link to="/admin/merchandising/new-arrivals" className="block text-sm text-brand-700 hover:underline">Edit New Arrivals products →</Link>}
+      {config.related && <Link to={config.related} className={`block text-sm text-brand-700 hover:underline ${phoneButton}`}>Edit section items and products →</Link>}
+      {sectionKey === "perfect-vehicle" && <Link to="/admin/merchandising/new-arrivals" className={`block text-sm text-brand-700 hover:underline ${phoneButton}`}>Edit New Arrivals products →</Link>}
     </div>
   );
 }

@@ -74,7 +74,7 @@ export function Catalog() {
         <div className={staleList(loading)} aria-busy={loading}>
           {listTop}
           <Pager className="mb-4" page={page} totalPages={totalPages} onPage={goPage} />
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {rowsOnPage(data.items).map((p) => <ProductCard key={p.templateId} product={p} />)}
           </div>
           <Pager className="mt-6" page={page} totalPages={totalPages} onPage={goPage} />
@@ -86,9 +86,9 @@ export function Catalog() {
 
 function FilterSelect({ label, allLabel, options, selected, onSelect }: { label: string; allLabel: string; options: { id: number; name: string; count: number }[]; selected: number | undefined; onSelect: (id: string | undefined) => void }) {
   return (
-    <label className="flex items-center gap-2 text-[12.5px] font-medium text-steel-500">
-      {label}
-      <select value={selected ?? ""} onChange={(e) => onSelect(e.target.value || undefined)} className="h-10 min-w-[200px] max-w-[280px] rounded-md border border-line bg-white px-3 text-[14px] font-normal text-ink focus:outline-none focus:border-ink">
+    <label className="flex items-center gap-2 max-sm:w-full text-[12.5px] font-medium text-steel-500">
+      <span className="max-sm:w-16 max-sm:shrink-0">{label}</span>
+      <select value={selected ?? ""} onChange={(e) => onSelect(e.target.value || undefined)} className="h-10 min-w-0 flex-1 sm:flex-none sm:min-w-[200px] sm:max-w-[280px] rounded-md border border-line bg-white px-3 text-[14px] font-normal text-ink focus:outline-none focus:border-ink">
         <option value="">{allLabel}</option>
         {options.map((o) => <option key={o.id} value={o.id}>{o.name} ({o.count})</option>)}
       </select>
@@ -109,7 +109,7 @@ export function ProductCard({ product, onSelect }: { product: CatalogProduct; on
     <>
       <ProductThumb url={product.imageUrl} name={product.name} className="w-full h-36" />
       <div>
-        <div className="text-[14px] font-medium leading-snug line-clamp-2">{product.name}</div>
+        <div className="text-[14px] font-medium leading-snug line-clamp-2 break-words">{product.name}</div>
         <div className="text-[12px] text-steel-500 mt-0.5">{product.sku ? `SKU ${product.sku}` : product.categories[0]}{product.variants.length > 1 ? ` · ${product.variants.length} variants` : ""}</div>
       </div>
       <div className="mt-auto">

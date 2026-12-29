@@ -55,7 +55,7 @@ export function DataTable<T>({ columns, rows, rowKey, defaultSort, onRowClick, p
                     className={clsx("py-2 px-3 font-semibold whitespace-nowrap", c.align === "right" ? "text-right" : "text-left")}>
                     <span className="inline-flex items-center gap-1">
                       {c.sort ? (
-                        <button type="button" onClick={() => toggle(c.key)} className="inline-flex items-center gap-1 uppercase tracking-wide hover:text-ink">
+                        <button type="button" onClick={() => toggle(c.key)} className="inline-flex items-center gap-1 max-lg:min-h-10 uppercase tracking-wide hover:text-ink">
                           {c.label}
                           {active ? (sort!.dir === "asc" ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />) : <ChevronsUpDown className="w-3 h-3 opacity-40" />}
                         </button>
@@ -89,7 +89,7 @@ export function DataTable<T>({ columns, rows, rowKey, defaultSort, onRowClick, p
       {sorted.length > shown && (
         <div className="flex items-center justify-between mt-3 text-[12px] text-steel-500">
           <span>Showing {shown} of {sorted.length}</span>
-          <button type="button" className="btn-ghost !px-3 !py-1.5" onClick={() => setShown((n) => n + pageSize * 2)}>Show more</button>
+          <button type="button" className="btn-ghost !px-3 !py-1.5 max-lg:min-h-10" onClick={() => setShown((n) => n + pageSize * 2)}>Show more</button>
         </div>
       )}
     </div>

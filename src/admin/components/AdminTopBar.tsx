@@ -36,11 +36,11 @@ export function AdminTopBar({ onOpenMobileMenu }: AdminTopBarProps) {
   return (
     <header className="h-16 border-b border-line bg-white flex items-center justify-between px-4 lg:px-6 sticky top-0 z-30">
       <div className="flex items-center gap-3 min-w-0">
-        <button type="button" onClick={onOpenMobileMenu} className="lg:hidden p-1.5 -ml-1.5" aria-label="Open menu">
+        <button type="button" onClick={onOpenMobileMenu} className="lg:hidden grid h-10 w-10 shrink-0 place-items-center -ml-2.5" aria-label="Open menu">
           <Menu className="w-5 h-5" />
         </button>
         {!hasOwnBackLink && (
-          <button type="button" onClick={onBack} className="grid place-items-center w-9 h-9 rounded-lg text-steel-600 hover:text-ink hover:bg-steel-100 transition-colors" aria-label="Go back" title="Go back">
+          <button type="button" onClick={onBack} className="grid place-items-center w-9 h-9 max-lg:h-10 max-lg:w-10 max-lg:-ml-2 shrink-0 rounded-lg text-steel-600 hover:text-ink hover:bg-steel-100 transition-colors" aria-label="Go back" title="Go back">
             <ArrowLeft className="w-5 h-5" />
           </button>
         )}
@@ -62,8 +62,10 @@ export function AdminTopBar({ onOpenMobileMenu }: AdminTopBarProps) {
         <div className="relative">
           <button
             type="button"
+            aria-label="Your account"
+            aria-expanded={accountOpen}
             onClick={() => setAccountOpen((v) => !v)}
-            className="flex items-center gap-2 text-[13px] font-semibold hover:bg-steel-50 px-2.5 py-1.5 rounded-full"
+            className="flex items-center gap-2 max-lg:min-h-10 text-[13px] font-semibold hover:bg-steel-50 px-2.5 py-1.5 rounded-full"
           >
             <span className="w-7 h-7 rounded-full bg-brand-700 text-white grid place-items-center text-[11px] uppercase">
               {(profile?.full_name ?? user?.email ?? "?").charAt(0)}
@@ -80,10 +82,10 @@ export function AdminTopBar({ onOpenMobileMenu }: AdminTopBarProps) {
                   <div className="text-[12px] text-steel-500 truncate">{user?.email}</div>
                   <div className="text-[11px] text-steel-500 mt-1 uppercase tracking-wide">{profile?.admin_role}</div>
                 </div>
-                <Link to="/" className="block px-3.5 py-2.5 text-[13px] hover:bg-steel-50">
+                <Link to="/" className="block px-3.5 py-2.5 max-lg:py-3 text-[13px] hover:bg-steel-50">
                   View storefront ↗
                 </Link>
-                <button type="button" onClick={onSignOut} className="w-full flex items-center gap-2 px-3.5 py-2.5 text-[13px] text-sale hover:bg-steel-50 text-left">
+                <button type="button" onClick={onSignOut} className="w-full flex items-center gap-2 px-3.5 py-2.5 max-lg:py-3 text-[13px] text-sale hover:bg-steel-50 text-left">
                   <LogOut className="w-3.5 h-3.5" /> Sign out
                 </button>
               </div>

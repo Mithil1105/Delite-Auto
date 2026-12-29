@@ -80,7 +80,7 @@ export default function ProductBrowser() {
   const pager = (className: string) => data && data.total > 0 && <Pager className={className} page={page} totalPages={pages} onPage={setPage} summary={`${data.total} ${data.total === 1 ? "product" : "products"} · page ${page} of ${pages}`} />;
 
   return (
-    <div className="p-6 lg:p-10" style={ADMIN_ACCENT_STYLE}>
+    <div className="p-4 sm:p-6 lg:p-10" style={ADMIN_ACCENT_STYLE}>
       <h2 className="font-display uppercase text-[15px] mb-1">Products</h2>
       <p className="text-[12.5px] text-steel-500 mb-5">{canChange ? "Click a product to hide, show or archive it." : "Click a product to see it."} Names, prices and photos are changed in Odoo.</p>
       <div className="mb-4 flex flex-wrap gap-3">

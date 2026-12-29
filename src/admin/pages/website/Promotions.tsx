@@ -24,6 +24,7 @@ import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { PromoBannerPair } from "../../../components/home/PromoBannerPair";
 import { PageLoader } from "../../../components/ui/Loader";
+import { phoneArrow, phoneButton, phoneIcon } from "../../components/phone";
 
 const inputClass = "w-full h-10 px-3 border border-line text-[13.5px] focus:outline-none focus:border-ink";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -178,8 +179,8 @@ export default function Promotions() {
   if (!rows) return <PageLoader />;
 
   return (
-    <div className="p-6 lg:p-10 max-w-4xl">
-      <div className="flex items-center justify-between mb-2">
+    <div className="p-4 sm:p-6 lg:p-10 max-w-4xl">
+      <div className="flex items-center justify-between mb-2 max-lg:flex-wrap max-lg:gap-3">
         <h2 className="font-display uppercase text-[13.5px]">Promotions</h2>
         <button type="button" onClick={startNew} className="btn-dark flex items-center gap-1.5">
           <Plus className="w-4 h-4" /> New Promotion
@@ -193,22 +194,22 @@ export default function Promotions() {
       <div className="border border-line divide-y divide-line mb-8">
         {rows.length === 0 && <div className="p-6 text-[13px] text-steel-500 text-center">No promotions yet.</div>}
         {rows.map((row, i) => (
-          <div key={row.id} className="flex items-center gap-3 p-3">
+          <div key={row.id} className="flex items-center gap-3 p-3 max-sm:flex-wrap max-sm:gap-2">
             <div className="flex flex-col shrink-0">
-              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="text-steel-500 hover:text-ink disabled:opacity-30">
+              <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className={`text-steel-500 hover:text-ink disabled:opacity-30 ${phoneArrow}`}>
                 <ChevronUp className="w-3.5 h-3.5" />
               </button>
-              <button type="button" onClick={() => move(i, 1)} disabled={i === rows.length - 1} aria-label="Move down" className="text-steel-500 hover:text-ink disabled:opacity-30">
+              <button type="button" onClick={() => move(i, 1)} disabled={i === rows.length - 1} aria-label="Move down" className={`text-steel-500 hover:text-ink disabled:opacity-30 ${phoneArrow}`}>
                 <ChevronDown className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="flex-1 min-w-0">
+            <div className="flex-1 min-w-0 max-sm:basis-[calc(100%-7rem)]">
               <div className="text-[13.5px] font-semibold line-clamp-1">{row.internalName}</div>
               <div className="text-[11.5px] text-steel-500 line-clamp-1">{row.heading}</div>
             </div>
             <span
               className={clsx(
-                "text-[10.5px] uppercase font-semibold px-2 py-1 shrink-0",
+                "text-[10.5px] uppercase font-semibold px-2 py-1 shrink-0 max-sm:order-1",
                 row.status === "published" ? "bg-emerald-50 text-emerald-700" : "bg-steel-50 text-steel-500"
               )}
             >
@@ -221,25 +222,25 @@ export default function Promotions() {
               aria-label={`Show "${row.internalName}" on the website`}
               title={row.enabled ? "On — click to hide from the website" : "Off — click to show on the website"}
               onClick={() => onToggleEnabled(row)}
-              className="flex shrink-0 items-center gap-2"
+              className="flex shrink-0 items-center gap-2 max-lg:min-h-10 max-sm:order-1 max-sm:mr-auto"
             >
               <span className={clsx("relative h-6 w-11 rounded-full transition-colors", row.enabled ? "bg-emerald-600" : "bg-steel-300")}>
                 <span className={clsx("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left]", row.enabled ? "left-[22px]" : "left-0.5")} />
               </span>
               <span className={clsx("w-7 text-left text-[11px] font-semibold uppercase", row.enabled ? "text-emerald-700" : "text-steel-500")}>{row.enabled ? "On" : "Off"}</span>
             </button>
-            <button type="button" onClick={() => startEdit(row)} className="text-[12px] font-semibold text-brand-700 hover:underline shrink-0">
+            <button type="button" onClick={() => startEdit(row)} className={`text-[12px] font-semibold text-brand-700 hover:underline shrink-0 max-sm:order-1 ${phoneButton}`}>
               Edit
             </button>
             <button
               type="button"
               onClick={() => onPublish(row.id)}
               disabled={publishing}
-              className="text-[12px] font-semibold text-brand-700 hover:underline shrink-0 disabled:opacity-50"
+              className={`text-[12px] font-semibold text-brand-700 hover:underline shrink-0 max-sm:order-1 disabled:opacity-50 ${phoneButton}`}
             >
               Publish
             </button>
-            <button type="button" onClick={() => onDelete(row.id)} aria-label="Delete" className="text-steel-500 hover:text-ink shrink-0">
+            <button type="button" onClick={() => onDelete(row.id)} aria-label="Delete" className={`text-steel-500 hover:text-ink shrink-0 ${phoneIcon}`}>
               <Trash2 className="w-4 h-4" />
             </button>
           </div>
@@ -247,8 +248,8 @@ export default function Promotions() {
       </div>
 
       {editingId && (
-        <div className="border border-line p-6">
-          <div className="flex items-center justify-between mb-4">
+        <div className="border border-line p-6 max-sm:p-4">
+          <div className="flex items-center justify-between mb-4 max-lg:flex-wrap max-lg:gap-3">
             <h3 className="font-display uppercase text-[12.5px]">{editingId === "new" ? "New promotion" : "Edit promotion"}</h3>
             <div className="flex items-center gap-2">
               <EditorToolbar dirty={dirty} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo} />
@@ -257,8 +258,8 @@ export default function Promotions() {
               </button>
             </div>
           </div>
-          <div className="grid lg:grid-cols-[1fr_1fr] gap-6">
-          <div className="grid sm:grid-cols-2 gap-4 mb-4">
+          <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr] gap-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
             <div>
               <label htmlFor="promo-name" className={labelClass}>Internal name</label>
               <input id="promo-name" className={inputClass} value={form.internalName} onChange={(e) => update({ internalName: e.target.value })} placeholder="Diwali combo banner" />

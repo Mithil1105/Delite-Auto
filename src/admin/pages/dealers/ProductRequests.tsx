@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Trash2 } from "lucide-react";
 import { Link, useSearchParams } from "react-router-dom";
 import { rupeesToPaise } from "../../../../supabase/functions/_shared/dealer/pricing";
 import { PRODUCT_REQUEST_STATUSES } from "../../../../supabase/functions/_shared/dealer/types";
@@ -13,6 +12,7 @@ import { ApiError } from "../../../dealer/lib/transport";
 import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, inputClass, labelClass, money, PageLoading, ProductThumb, Spinner, staleList, useWarm, useApi } from "../../../dealer/ui";
 import { showFieldProblem } from "../../../lib/fieldProblem";
 import { supabase } from "../../../lib/supabaseClient";
+import { FloatingNotice } from "../../components/FloatingNotice";
 import { adminDealers, type AdminProductRequest } from "./adminDealerApi";
 import { ADMIN_ACCENT_STYLE, Modal } from "./dealerAdminUi";
 import { useDealerDetail } from "./DealerDetail";
@@ -61,14 +61,14 @@ export function ProductRequests({ dealer }: { dealer?: string }) {
   const [open, setOpen] = useState<{ kind: Act; request: AdminProductRequest } | null>(null);
   const { block, rowsOnPage } = blockFor(page, undefined, BLOCK_SIZE);
   const load = (wanted: string) => () => adminDealers.productRequests({ dealerId: dealer, page: block, pageSize: BLOCK_SIZE, ...(wanted === REMOVALS ? { askedRemoval: true } : { status: wanted || undefined }) });
-  const { data, error, loading, reload } = useApi(load(status), [dealer, status, block]);
+  const { data, error, loading, reload, refresh: reloadQuietly } = useApi(load(status), [dealer, status, block]);
   useWarm(!!data && view === "requests", FILTERS.map((f) => load(f.value)));
   const waiting = useApi(() => adminDealers.openProductCount(dealer), [dealer]);
   const removals = waiting.data?.removals ?? 0;
   const refresh = () => {
     setVersion((n) => n + 1);
-    reload();
-    waiting.reload();
+    reloadQuietly();
+    waiting.refresh();
   };
   useAdminPendingOrdersRealtime(true, refresh);
   const totalPages = data ? pagesFor(data.total) : 1;
@@ -86,7 +86,7 @@ export function ProductRequests({ dealer }: { dealer?: string }) {
   };
 
   return (
-    <div className={dealer ? "max-w-5xl" : "p-6 lg:p-10 max-w-5xl"} style={ADMIN_ACCENT_STYLE}>
+    <div className={dealer ? "max-w-5xl" : "p-4 sm:p-6 lg:p-10 max-w-5xl"} style={ADMIN_ACCENT_STYLE}>
       <h2 className="font-display uppercase text-[15px] mb-1">Product requests</h2>
       <p className="text-[12.5px] text-steel-500 mb-5">{dealer ? "Products this dealer wants to sell on Delite." : "Products dealers want to sell on Delite."} Approving one creates it in Odoo.</p>
       <div role="tablist" aria-label="Product requests" className="mb-5 inline-flex gap-1 rounded-xl bg-steel-100 p-1">
@@ -95,17 +95,10 @@ export function ProductRequests({ dealer }: { dealer?: string }) {
         ))}
       </div>
       {deleted && (
-        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-sale/40 bg-sale/10 px-4 py-3 text-[13px] font-semibold text-sale">
-          <Trash2 className="h-5 w-5 shrink-0" aria-hidden />
-          <span className="min-w-0 flex-1 basis-[200px]">{deleted} was deleted from History. You can restore it from the recycle bin.</span>
-          <Link to="/admin/recycle-bin" className={btnDanger}>Open recycle bin</Link>
-        </div>
+        <FloatingNotice tone="bad" onClose={() => setDeleted(null)} action={<Link to="/admin/recycle-bin" className={btnDanger}>Open Recycle bin</Link>}>{`${deleted} deleted. It is in the Recycle bin.`}</FloatingNotice>
       )}
       {notice && (
-        <div role="status" className="mb-4 flex flex-wrap items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800">
-          <span className="min-w-0 flex-1 basis-[220px]">{notice}</span>
-          {view !== "history" && <button type="button" className={btnOutline} onClick={() => go("history")}>View history</button>}
-        </div>
+        <FloatingNotice tone="good" onClose={() => setNotice(null)} action={view !== "history" && <button type="button" className={btnOutline} onClick={() => go("history")}>View history</button>}>{notice}</FloatingNotice>
       )}
       {view === "history" ? <ProductHistory dealer={dealer} version={version} onDeleted={(name) => { setNotice(null); setDeleted(name); refresh(); }} onView={(r) => setViewing({ title: r.product?.number ?? "Deleted product", product: r.product })} /> : <>
       <label className="sr-only" htmlFor="pr-status">Show</label>

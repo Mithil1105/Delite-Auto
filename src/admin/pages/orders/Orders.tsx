@@ -12,6 +12,7 @@ import { useLang } from "../../../i18n/LanguageContext";
 import { useBinDelete } from "../../components/BinDelete";
 import { btnOutline } from "../../../dealer/ui";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneFilters } from "../../components/phone";
 
 /** Rows asked for at once. */
 const BLOCK_SIZE = 100;
@@ -56,7 +57,7 @@ export default function AdminOrders() {
   const [sort, setSort] = useState<"newest" | "oldest" | "amount_desc" | "amount_asc">("newest");
 
   const { block, rowsOnPage } = blockFor(page + 1, PAGE_SIZE, BLOCK_SIZE);
-  const load = async () => {
+  const load = async (quiet = false) => {
     if (!supabase) return;
     // Show what this screen last held for these filters at once; the request below refreshes it.
     const cacheKey = `admin:orders:${JSON.stringify([block, paymentMethod, paymentStatus, dateFrom, dateTo, search, sort])}`;
@@ -65,7 +66,7 @@ export default function AdminOrders() {
       setOrders(hit.orders);
       setTotal(hit.total);
     }
-    const isLatest = begin(!!hit);
+    const isLatest = begin(!!hit, quiet);
     const orderColumn = sort === "amount_desc" || sort === "amount_asc" ? "subtotal" : "created_at";
     const ascending = sort === "oldest" || sort === "amount_asc";
     let query = supabase
@@ -90,13 +91,13 @@ export default function AdminOrders() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [block, paymentMethod, paymentStatus, dateFrom, dateTo, search, sort]);
 
-  const shown = rowsOnPage(orders ?? []);
   const latestLoad = useLatest(load);
   // The only row of its page: show the page before it.
   const bin = useBinDelete("order", () => {
     if (shown.length === 1 && page > 0) setPage(page - 1);
-    void latestLoad.current();
+    void latestLoad.current(true);
   });
+  const shown = rowsOnPage(bin.keep(orders ?? [], (o) => o.id));
   const { go, listTop } = usePaging({ page: page + 1, totalPages: total > 0 ? pagesFor(total) : null, setPage: (n) => setPage(n - 1) });
 
   useEffect(() => setPage(0), [paymentMethod, paymentStatus, dateFrom, dateTo, search, sort]);
@@ -116,11 +117,11 @@ export default function AdminOrders() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="p-6 lg:p-10">
+    <div className="p-4 sm:p-6 lg:p-10">
       <h2 className="font-display uppercase text-[13.5px] mb-4">{t("admin.ordersTab")}</h2>
 
-      <div className="flex flex-wrap gap-3 mb-4">
-        <input value={typed} onChange={(e) => setSearch(e.target.value)} placeholder="Search order / customer" className="h-9 px-2.5 border border-line text-[12.5px] min-w-[220px]" />
+      <div className={`flex flex-wrap gap-3 max-sm:gap-2 mb-4 ${phoneFilters}`}>
+        <input value={typed} onChange={(e) => setSearch(e.target.value)} placeholder="Search order / customer" className="h-9 px-2.5 border border-line text-[12.5px] sm:min-w-[220px] max-sm:col-span-2" />
         <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value as typeof paymentMethod)} className="h-9 px-2.5 border border-line text-[12.5px]">
           <option value="all">All methods</option>
           <option value="online">Online</option>
@@ -135,9 +136,9 @@ export default function AdminOrders() {
           <option value="failed">Failed</option>
           <option value="refunded">Refunded</option>
         </select>
-        <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-9 px-2.5 border border-line text-[12.5px]" />
-        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9 px-2.5 border border-line text-[12.5px]" />
-        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} className="h-9 px-2.5 border border-line text-[12.5px]">
+        <label className="contents text-[11px] text-steel-500 max-sm:block"><span className="sm:hidden">From</span><input type="date" aria-label="From date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-9 px-2.5 border border-line text-[12.5px] max-sm:w-full" /></label>
+        <label className="contents text-[11px] text-steel-500 max-sm:block"><span className="sm:hidden">To</span><input type="date" aria-label="To date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9 px-2.5 border border-line text-[12.5px] max-sm:w-full" /></label>
+        <select value={sort} onChange={(e) => setSort(e.target.value as typeof sort)} aria-label="Sort" className="max-sm:col-span-2 h-9 px-2.5 border border-line text-[12.5px]">
           <option value="newest">Newest first</option>
           <option value="oldest">Oldest first</option>
           <option value="amount_desc">Total high → low</option>
@@ -156,7 +157,7 @@ export default function AdminOrders() {
           {shown.map((o) => (
             <div key={o.id} onClick={() => navigate(`/admin/orders/${o.id}`)} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3 py-4 text-[13.5px] cursor-pointer hover:bg-steel-50/50">
               <div>
-                <div className="font-semibold flex items-center gap-2">
+                <div className="font-semibold flex flex-wrap items-center gap-2">
                   {o.odoo_order_name ?? o.id.slice(0, 8)}
                   <PaymentBadge method={o.payment_method} status={o.payment_status} />
                 </div>
@@ -164,14 +165,14 @@ export default function AdminOrders() {
                   {o.shipping_name} · {new Date(o.created_at).toLocaleString()} · order: {o.status}
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-3">
-                <span className="font-semibold price">{formatINR(o.subtotal)}</span>
+              <div className="flex flex-wrap items-center gap-3 max-sm:w-full">
+                <span className="font-semibold price max-sm:mr-auto">{formatINR(o.subtotal)}</span>
                 {o.odoo_sale_order_id && (
                   <button
                     type="button"
                     disabled={openingId === o.id}
                     onClick={(e) => openInOdoo(o, e)}
-                    className={`${btnOutline} !h-9 !px-3`}
+                    className={`${btnOutline} !h-9 !px-3 max-lg:!h-10`}
                   >
                     {t("admin.openInOdoo")}
                   </button>

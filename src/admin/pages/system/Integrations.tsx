@@ -5,6 +5,7 @@ import { supabase } from "../../../lib/supabaseClient";
 import { useOdooHealth } from "../../hooks/useOdooHealth";
 import { Panel, Badge } from "../../analytics/ui";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneButton } from "../../components/phone";
 
 interface Issue {
   key: string;
@@ -58,7 +59,7 @@ function ProviderStatusBadge({ configured, hasEvidence, evidenceLabel }: { confi
 
 function ChecklistRow({ label, ok }: { label: string; ok: boolean | "unknown" }) {
   return (
-    <div className="flex items-center justify-between py-2 border-b border-line last:border-b-0 text-[13px]">
+    <div className="flex items-center justify-between gap-3 py-2 border-b border-line last:border-b-0 text-[13px]">
       <span className="text-steel-500">{label}</span>
       {ok === "unknown" ? <Badge tone="neutral">Unknown / manual check</Badge> : <Badge tone={ok ? "good" : "bad"}>{ok ? "✓" : "✗"}</Badge>}
     </div>
@@ -91,7 +92,7 @@ export default function Integrations() {
   const odooOk = odooHealth ? odooHealth.reachable && (odooHealth.legacyRpcAuthenticated || !!odooHealth.json2Authenticated) : null;
 
   return (
-    <div className="p-6 lg:p-10 max-w-4xl space-y-5">
+    <div className="p-4 sm:p-6 lg:p-10 max-w-4xl space-y-5">
       <div className="flex items-center justify-between">
         <h2 className="font-display uppercase text-[13.5px]">Integrations Health</h2>
         <button
@@ -101,7 +102,7 @@ export default function Integrations() {
             refresh();
           }}
           disabled={loading || odooLoading}
-          className="btn-ghost !px-3 !py-1.5 text-[12.5px] gap-1.5"
+          className="btn-ghost !px-3 !py-1.5 max-lg:min-h-10 text-[12.5px] gap-1.5"
         >
           <RefreshCw className={loading || odooLoading ? "w-3.5 h-3.5 animate-spin" : "w-3.5 h-3.5"} /> Refresh
         </button>
@@ -115,14 +116,14 @@ export default function Integrations() {
         ) : (
           <div className="divide-y divide-line">
             {health.issues.map((issue) => (
-              <div key={issue.key} className="flex items-center justify-between py-2.5 text-[13px]">
+              <div key={issue.key} className="flex items-center justify-between gap-3 py-2.5 text-[13px]">
                 <div>
                   <span className="font-semibold">{issue.count}</span> <span>{issue.label}</span>
                   <div className="text-[11.5px] text-steel-500">
                     Oldest {new Date(issue.oldest).toLocaleString()} · Latest {new Date(issue.latest).toLocaleString()}
                   </div>
                 </div>
-                <Link to={issue.href} className="text-[12.5px] font-semibold text-brand-700 hover:underline shrink-0 ml-4">View →</Link>
+                <Link to={issue.href} className={`text-[12.5px] font-semibold text-brand-700 hover:underline shrink-0 ml-4 ${phoneButton}`}>View →</Link>
               </div>
             ))}
           </div>
@@ -130,11 +131,11 @@ export default function Integrations() {
       </Panel>
 
       <Panel title="Odoo" subtitle={`Last checked: ${checkedAt ? checkedAt.toLocaleString() : "—"}`}>
-        <div className="flex items-center justify-between py-2 border-b border-line text-[13px]">
+        <div className="flex items-center justify-between gap-3 py-2 border-b border-line text-[13px]">
           <span className="text-steel-500">Status</span>
           <Badge tone={odooOk === null ? "neutral" : odooOk ? "good" : "bad"}>{odooOk === null ? "Checking…" : odooOk ? "Connected" : "Error"}</Badge>
         </div>
-        <div className="flex items-center justify-between py-2 border-b border-line text-[13px]">
+        <div className="flex items-center justify-between gap-3 py-2 border-b border-line text-[13px]">
           <span className="text-steel-500">Version</span>
           <span className="font-medium">{odooHealth?.odooServerVersion ?? "—"}</span>
         </div>
@@ -142,45 +143,45 @@ export default function Integrations() {
       </Panel>
 
       <Panel title="Razorpay" subtitle="Online payments">
-        <div className="flex items-center justify-between py-2 border-b border-line text-[13px]">
+        <div className="flex items-center justify-between gap-3 py-2 border-b border-line text-[13px]">
           <span className="text-steel-500">Status</span>
           <ProviderStatusBadge configured={health?.razorpay.configured ?? false} hasEvidence={!!health?.razorpay.lastAuthorizedPaymentAt} evidenceLabel="verified payment" />
         </div>
-        <div className="flex items-center justify-between py-2 border-b border-line text-[13px]">
+        <div className="flex items-center justify-between gap-3 py-2 border-b border-line text-[13px]">
           <span className="text-steel-500">Mode</span>
           <span className="font-medium uppercase">{health?.razorpay.mode ?? "unknown"}</span>
         </div>
-        <div className="flex items-center justify-between py-2 border-b border-line text-[13px]">
+        <div className="flex items-center justify-between gap-3 py-2 border-b border-line text-[13px]">
           <span className="text-steel-500">Last successful verified payment</span>
           <span className="font-medium">{fmt(health?.razorpay.lastAuthorizedPaymentAt ?? null)}</span>
         </div>
-        <div className="flex items-center justify-between py-2 border-b border-line text-[13px]">
+        <div className="flex items-center justify-between gap-3 py-2 border-b border-line text-[13px]">
           <span className="text-steel-500">Last webhook received</span>
           <span className="font-medium">{fmt(health?.razorpay.lastWebhookReceivedAt ?? null)}</span>
         </div>
-        <div className="flex items-center justify-between py-2 text-[13px]">
+        <div className="flex items-center justify-between gap-3 py-2 text-[13px]">
           <span className="text-steel-500">Recent webhook failures (24h)</span>
           <Badge tone={(health?.razorpay.recentWebhookFailureCount ?? 0) > 0 ? "bad" : "good"}>{health?.razorpay.recentWebhookFailureCount ?? 0}</Badge>
         </div>
       </Panel>
 
       <Panel title="Resend" subtitle="Transactional email">
-        <div className="flex items-center justify-between py-2 border-b border-line text-[13px]">
+        <div className="flex items-center justify-between gap-3 py-2 border-b border-line text-[13px]">
           <span className="text-steel-500">Status</span>
           <ProviderStatusBadge configured={health?.resend.configured ?? false} hasEvidence={!!health?.resend.lastSuccessfulEmailAt} evidenceLabel="successful sends" />
         </div>
-        <div className="flex items-center justify-between py-2 border-b border-line text-[13px]">
+        <div className="flex items-center justify-between gap-3 py-2 border-b border-line text-[13px]">
           <span className="text-steel-500">Last successful email</span>
           <span className="font-medium">{fmt(health?.resend.lastSuccessfulEmailAt ?? null)}</span>
         </div>
-        <div className="flex items-center justify-between py-2 text-[13px]">
+        <div className="flex items-center justify-between gap-3 py-2 text-[13px]">
           <span className="text-steel-500">Failed emails (24h)</span>
           <Badge tone={(health?.resend.failedEmailCount24h ?? 0) > 0 ? "bad" : "good"}>{health?.resend.failedEmailCount24h ?? 0}</Badge>
         </div>
       </Panel>
 
       <Panel title="Analytics">
-        <div className="flex items-center justify-between py-2 text-[13px]">
+        <div className="flex items-center justify-between gap-3 py-2 text-[13px]">
           <span className="text-steel-500">Last event received</span>
           <span className="font-medium">{health?.analytics.lastEventAt ? fmt(health.analytics.lastEventAt) : "No recent events"}</span>
         </div>

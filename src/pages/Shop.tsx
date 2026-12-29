@@ -8,7 +8,7 @@ import { brands as mockBrands } from "../data/brands";
 import { ProductCard } from "../components/product/ProductCard";
 import { TrustBadgesRow } from "../components/home/TrustBadgesRow";
 import { buildPriceBands } from "../lib/listing/priceBands";
-import { Chip, ChipGroup, FilterCard, FilterGroup, ListingToolbar, Segmented, SortSelect, ViewToggle } from "../components/listing/ListingKit";
+import { Chip, ChipGroup, FilterCard, FilterGroup, FilterSheet, ListingToolbar, Segmented, SortSelect, ViewToggle } from "../components/listing/ListingKit";
 import { sentenceCase } from "../lib/listing/format";
 import { useCart } from "../context/CartContext";
 import { useLang } from "../i18n/LanguageContext";
@@ -522,7 +522,7 @@ export default function Shop() {
                     type="button"
                     onClick={c.onRemove}
                     aria-label={`${t("shop.removeFilter")}: ${c.label}`}
-                    className="inline-flex items-center gap-1.5 h-8 pl-3 pr-2 rounded-full bg-steel-100 text-ink text-[12.5px] font-medium hover:bg-steel-200 transition-colors"
+                    className="inline-flex items-center gap-1.5 h-10 sm:h-8 pl-3 pr-2 rounded-full bg-steel-100 text-ink text-[12.5px] font-medium hover:bg-steel-200 transition-colors"
                   >
                     {c.label}
                     <X className="w-3.5 h-3.5" />
@@ -594,7 +594,7 @@ export default function Shop() {
                 {/* Mobile + tablet: accumulated pages + Load More */}
                 <div className={clsx("grid lg:hidden", view === "list" ? "grid-cols-1 gap-3 md:grid-cols-2" : "grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3")}>
                   {mobileItems.map((p, i) => (
-                    <Reveal key={p.id} delay={staggerDelay(i, 55, 3)} className="h-full">
+                    <Reveal key={p.id} delay={staggerDelay(i, 3)} className="h-full">
                       <ProductCard product={p} layout={view} className="h-full" onView={() => trackSearchClick(p)} />
                     </Reveal>
                   ))}
@@ -618,26 +618,15 @@ export default function Shop() {
       </div>
 
       {mobileFiltersOpen && (
-        <div className="fixed inset-0 z-[90] lg:hidden">
-          <div className="absolute inset-0 bg-ink/50" onClick={() => setMobileFiltersOpen(false)} />
-          <div className="absolute right-0 top-0 bottom-0 w-[85%] max-w-sm bg-white p-6 overflow-y-auto">
-            <div className="flex items-center justify-between mb-4">
-              <h2 className="font-display uppercase text-lg">{t("shop.filtersHeading")}</h2>
-              <button onClick={() => setMobileFiltersOpen(false)} aria-label="Close filters">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <div className="divide-y divide-line rounded-2xl border border-line">{FiltersPanel}</div>
-            {(activeCount > 0 || q) && (
-              <button type="button" onClick={clearAllAndSearch} className="mt-4 text-[13px] font-medium underline underline-offset-2 hover:text-brand-700">
-                {t("shop.resetAll")}
-              </button>
-            )}
-            <button onClick={() => setMobileFiltersOpen(false)} className="btn-pill-dark w-full mt-6 justify-center">
-              {t("shop.showResults", { count: total })}
-            </button>
-          </div>
-        </div>
+        <FilterSheet
+          title={t("shop.filtersHeading")}
+          resetLabel={t("shop.resetAll")}
+          onReset={activeCount > 0 || q ? clearAllAndSearch : undefined}
+          showLabel={t("shop.showResults", { count: total })}
+          onClose={() => setMobileFiltersOpen(false)}
+        >
+          {FiltersPanel}
+        </FilterSheet>
       )}
     </div>
   );

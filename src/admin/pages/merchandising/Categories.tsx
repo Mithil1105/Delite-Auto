@@ -79,10 +79,10 @@ export default function Categories() {
   if (!section) return <PageLoader />;
 
   return (
-    <div className="p-6 lg:p-10 max-w-4xl">
-      <div className="flex items-center justify-between mb-2">
+    <div className="p-4 sm:p-6 lg:p-10 max-w-4xl">
+      <div className="flex items-center justify-between mb-2 max-lg:flex-wrap max-lg:gap-3">
         <h2 className="font-display uppercase text-[13.5px]">Homepage Categories</h2>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 max-lg:flex-wrap">
           <span className="text-[11.5px] text-steel-500">{dirty ? "Unsaved changes" : "Saved"}</span>
           <button type="button" onClick={onSaveDraft} disabled={saving || !dirty} className="btn-outline disabled:opacity-50">
             {saving ? "Saving…" : "Save Draft"}

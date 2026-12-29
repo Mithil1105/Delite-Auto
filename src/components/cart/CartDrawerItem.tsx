@@ -71,7 +71,7 @@ export const CartDrawerItem = forwardRef<HTMLDivElement, CartDrawerItemProps>(
                   type="button"
                   onClick={() => setQuantity(product.id, Math.max(0, lower), variantId)}
                   disabled={cannotLower}
-                  className="w-7 h-7 grid place-items-center hover:bg-steel-50 disabled:opacity-40"
+                  className="w-9 h-9 sm:w-7 sm:h-7 grid place-items-center hover:bg-steel-50 disabled:opacity-40"
                   aria-label="Decrease quantity"
                 >
                   <Minus className="w-3 h-3" />
@@ -80,13 +80,13 @@ export const CartDrawerItem = forwardRef<HTMLDivElement, CartDrawerItemProps>(
                 <button
                   type="button"
                   onClick={() => setQuantity(product.id, qty + qtyStep, variantId)}
-                  className="w-7 h-7 grid place-items-center hover:bg-steel-50"
+                  className="w-9 h-9 sm:w-7 sm:h-7 grid place-items-center hover:bg-steel-50"
                   aria-label="Increase quantity"
                 >
                   <Plus className="w-3 h-3" />
                 </button>
               </div>
-              <button type="button" onClick={() => removeLine(product.id, variantId)} className="text-[11.5px] font-medium text-steel-500 hover:text-sale transition-colors text-left">
+              <button type="button" onClick={() => removeLine(product.id, variantId)} className="tap w-fit text-[11.5px] font-medium text-steel-500 hover:text-sale transition-colors text-left">
                 {t("cart.remove")}
               </button>
             </div>

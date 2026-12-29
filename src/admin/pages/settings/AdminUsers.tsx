@@ -5,6 +5,7 @@ import { supabase } from "../../../lib/supabaseClient";
 import { useAuth, type AdminRole } from "../../../context/AuthContext";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneButton, phoneCards, tabletActions } from "../../components/phone";
 
 const ROLES: AdminRole[] = ["owner", "admin", "content", "merchandising", "support", "analytics", "dealer_manager"];
 
@@ -91,19 +92,19 @@ export default function AdminUsers() {
   };
 
   return (
-    <div className="p-6 lg:p-10">
+    <div className="p-4 sm:p-6 lg:p-10">
       <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
         <div>
           <h2 className="font-display uppercase text-[13.5px]">Admin Users</h2>
           <p className="text-[12px] text-steel-500 mt-1">Owner-only. Manage who has access to Delite Admin and at what role.</p>
         </div>
-        <button type="button" onClick={() => setInviteOpen((v) => !v)} className="btn-dark !px-4 !py-2 text-[12.5px] inline-flex items-center gap-1.5">
+        <button type="button" onClick={() => setInviteOpen((v) => !v)} className="btn-dark !px-4 !py-2 max-lg:min-h-10 text-[12.5px] inline-flex items-center gap-1.5">
           <UserPlus className="w-4 h-4" /> Invite Admin
         </button>
       </div>
 
       {inviteOpen && (
-        <div className="card-surface p-5 mb-6 grid sm:grid-cols-4 gap-3 items-end">
+        <div className="card-surface p-5 mb-6 grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
           <div className="sm:col-span-2">
             <label className="block text-[11px] uppercase tracking-wide text-steel-500 mb-1">Email</label>
             <input type="email" value={inviteEmail} onChange={(e) => setInviteEmail(e.target.value)} className="w-full h-10 px-3 border border-line text-[13.5px]" />
@@ -121,7 +122,7 @@ export default function AdminUsers() {
             </select>
           </div>
           <div className="sm:col-span-4">
-            <button type="button" disabled={busy || !inviteEmail.trim()} onClick={onInvite} className="btn-dark !px-4 !py-2 text-[12.5px] disabled:opacity-50">
+            <button type="button" disabled={busy || !inviteEmail.trim()} onClick={onInvite} className="btn-dark !px-4 !py-2 max-lg:min-h-10 text-[12.5px] disabled:opacity-50">
               Send Invitation
             </button>
           </div>
@@ -131,7 +132,7 @@ export default function AdminUsers() {
       {error && <p className="text-[13px] text-sale mb-4">{error}</p>}
 
       <div className="border border-line overflow-x-auto">
-        <table className="w-full text-[13px]">
+        <table className={`w-full text-[13px] ${phoneCards} ${tabletActions}`}>
           <thead>
             <tr className="border-b border-line bg-steel-50 text-left text-[11px] uppercase tracking-wide text-steel-500">
               <th className="p-3 font-semibold">Name</th>
@@ -153,9 +154,9 @@ export default function AdminUsers() {
             )}
             {rows?.map((row) => (
               <tr key={row.id} className="border-b border-line last:border-b-0">
-                <td className="p-3 font-medium">{row.fullName ?? "—"}</td>
-                <td className="p-3 text-steel-500">{row.email ?? "—"}</td>
-                <td className="p-3">
+                <td data-title className="p-3 font-medium">{row.fullName ?? "—"}</td>
+                <td data-label="Email" className="p-3 md:max-lg:break-all text-steel-500">{row.email ?? "—"}</td>
+                <td data-label="Role" className="p-3">
                   <select
                     value={row.role}
                     disabled={busy || row.id === user?.id}
@@ -167,15 +168,15 @@ export default function AdminUsers() {
                     ))}
                   </select>
                 </td>
-                <td className="p-3">
+                <td data-label="Status" className="p-3">
                   <span className={row.status === "active" ? "text-emerald-600 font-semibold" : "text-steel-400"}>{row.status === "active" ? "Active" : "Revoked"}</span>
                 </td>
-                <td className="p-3 text-steel-500">{new Date(row.createdAt).toLocaleDateString()}</td>
-                <td className="p-3 text-steel-500">{row.lastSignInAt ? new Date(row.lastSignInAt).toLocaleDateString() : "Never"}</td>
-                <td className="p-3 text-steel-500">{row.mfaEnabled === null ? "Unknown" : row.mfaEnabled ? "Enabled" : "Not enabled"}</td>
-                <td className="p-3">
+                <td data-label="Created" className="p-3 text-steel-500">{new Date(row.createdAt).toLocaleDateString()}</td>
+                <td data-label="Last sign-in" className="p-3 text-steel-500">{row.lastSignInAt ? new Date(row.lastSignInAt).toLocaleDateString() : "Never"}</td>
+                <td data-label="MFA" className="p-3 text-steel-500">{row.mfaEnabled === null ? "Unknown" : row.mfaEnabled ? "Enabled" : "Not enabled"}</td>
+                <td className="p-3 max-md:!justify-end">
                   {row.id !== user?.id && row.status === "active" && (
-                    <button type="button" disabled={busy} onClick={() => onRevoke(row.id)} className="text-[12px] font-semibold text-sale hover:underline disabled:opacity-50">
+                    <button type="button" disabled={busy} onClick={() => onRevoke(row.id)} className={`text-[12px] font-semibold text-sale hover:underline disabled:opacity-50 ${phoneButton}`}>
                       Revoke
                     </button>
                   )}

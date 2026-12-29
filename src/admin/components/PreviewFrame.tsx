@@ -30,12 +30,12 @@ function neutralizeSubmit(e: FormEvent<HTMLElement>) {
  * every width, only the viewport constraint changes.
  */
 export function PreviewFrame({ children, label }: { children: ReactNode | ((breakpoint: Breakpoint) => ReactNode); label?: string }) {
-  const [breakpoint, setBreakpoint] = useState<Breakpoint>("desktop");
+  const [breakpoint, setBreakpoint] = useState<Breakpoint>(() => (window.innerWidth < 768 ? "mobile" : "desktop")) /* a phone is too narrow for the desktop view */;
   const width = WIDTHS[breakpoint];
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-2">
+    <div className="min-w-0">
+      <div className="flex items-center justify-between gap-3 mb-2">
         <h3 className="font-display uppercase text-[12px] text-steel-500">{label ?? "Live Preview (draft)"}</h3>
         <div className="inline-flex items-center rounded-full border border-line bg-white p-[3px]">
           {(Object.keys(WIDTHS) as Breakpoint[]).map((bp) => {
@@ -49,7 +49,7 @@ export function PreviewFrame({ children, label }: { children: ReactNode | ((brea
                 aria-pressed={active}
                 aria-label={bp}
                 title={`${bp[0].toUpperCase()}${bp.slice(1)} (${WIDTHS[bp]}px)`}
-                className={`grid place-items-center w-7 h-7 rounded-full transition-colors ${active ? "bg-ink text-white" : "text-steel-500 hover:text-ink"}`}
+                className={`grid place-items-center w-7 h-7 max-lg:h-10 max-lg:w-10 rounded-full transition-colors ${active ? "bg-ink text-white" : "text-steel-500 hover:text-ink"}`}
               >
                 <Icon className="w-3.5 h-3.5" />
               </button>

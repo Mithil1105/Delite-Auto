@@ -34,7 +34,7 @@ export function Orders() {
         <h1 className="text-2xl font-semibold">Orders</h1>
         <label className="text-[13px] flex items-center gap-2">
           <span className="text-steel-500">Status</span>
-          <select value={status} onChange={(e) => setParams(e.target.value ? { status: e.target.value } : {})} className="h-9 px-2.5 border border-line rounded-md bg-white text-[13px]">
+          <select value={status} onChange={(e) => setParams(e.target.value ? { status: e.target.value } : {})} className="h-10 sm:h-9 px-2.5 border border-line rounded-md bg-white text-[13px]">
             <option value="">All</option>
             <option value="pending_sync">Received</option>
             <option value="quotation">Awaiting confirmation</option>
@@ -54,17 +54,17 @@ export function Orders() {
           {listTop}
           <Pager className="mb-3" page={page} totalPages={totalPages} onPage={goPage} summary={`${data.total} orders · page ${page} of ${totalPages}`} />
           <div className={`card-surface rounded-lg overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`}>
-            <table className="w-full text-[13.5px]">
-              <thead className="text-left text-[12px] uppercase tracking-wide text-steel-500 border-b border-line">
+            <table className="w-full text-[13.5px] max-sm:block">
+              <thead className="max-sm:hidden text-left text-[12px] uppercase tracking-wide text-steel-500 border-b border-line">
                 <tr><th className="p-4 font-medium">Order</th><th className="p-4 font-medium">Placed</th><th className="p-4 font-medium">Status</th><th className="p-4 font-medium text-right">Total</th></tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody className="divide-y divide-line max-sm:block">
                 {rowsOnPage(data.rows).map((o) => (
-                  <tr key={o.id} className="hover:bg-steel-50/60">
-                    <td className="p-4"><Link to={`/orders/${o.id}`} className="font-semibold underline">{o.orderNumber}</Link>{o.poReference && <div className="text-[12px] text-steel-500">PO {o.poReference}</div>}</td>
-                    <td className="p-4 text-steel-700">{formatDateTime(o.createdAt)}</td>
-                    <td className="p-4"><OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} /></td>
-                    <td className="p-4 text-right price font-semibold">{money(o.totalPaise)}</td>
+                  <tr key={o.id} className="hover:bg-steel-50/60 max-sm:relative max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:p-4">
+                    <td className="p-4 max-sm:p-0"><Link to={`/orders/${o.id}`} className="font-semibold underline max-sm:after:absolute max-sm:after:inset-0">{o.orderNumber}</Link>{o.poReference && <div className="text-[12px] text-steel-500 break-words">PO {o.poReference}</div>}</td>
+                    <td className="p-4 text-steel-700 max-sm:order-3 max-sm:p-0 max-sm:text-[12.5px]">{formatDateTime(o.createdAt)}</td>
+                    <td className="p-4 max-sm:order-4 max-sm:p-0 max-sm:text-right max-sm:whitespace-nowrap"><OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} /></td>
+                    <td className="p-4 text-right price font-semibold max-sm:order-2 max-sm:self-start max-sm:p-0">{money(o.totalPaise)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -106,7 +106,7 @@ export function OrderDetail() {
 
   return (
     <div className="max-w-4xl">
-      <Link to="/orders" className="inline-flex items-center gap-1 text-[13px] text-steel-700 hover:underline mb-4"><ArrowLeft className="w-4 h-4" aria-hidden /> All orders</Link>
+      <Link to="/orders" className="inline-flex items-center gap-1 text-[13px] text-steel-700 hover:underline mb-4 max-sm:mb-1 max-sm:min-h-10"><ArrowLeft className="w-4 h-4" aria-hidden /> All orders</Link>
       {loading && <PageLoading />}
       {error && (error.code === "NOT_FOUND" ? <EmptyState title="Order not found" action={<Link to="/orders" className={btnPrimary}>Back to orders</Link>}>This order doesn't exist or isn't on your account.</EmptyState> : <ErrorState error={error} onRetry={reload} />)}
       {data && (
@@ -137,23 +137,23 @@ export function OrderDetail() {
           )}
 
           <div className="card-surface rounded-lg overflow-x-auto mb-5">
-            <table className="w-full text-[13.5px]">
-              <thead className="text-left text-[12px] uppercase tracking-wide text-steel-500 border-b border-line">
+            <table className="w-full text-[13.5px] max-sm:block">
+              <thead className="max-sm:hidden text-left text-[12px] uppercase tracking-wide text-steel-500 border-b border-line">
                 <tr><th className="p-4 font-medium">Product</th><th className="p-4 font-medium text-right">Qty</th><th className="p-4 font-medium text-right">Unit price</th><th className="p-4 font-medium text-right">Total</th></tr>
               </thead>
-              <tbody className="divide-y divide-line">
+              <tbody className="divide-y divide-line max-sm:block">
                 {data.items.map((i) => (
-                  <tr key={i.variantId}>
-                    <td className="p-4"><OrderItemImages name={i.name} imageUrl={i.imageUrl} media={i.media}>{i.name}{i.sku && <span className="block text-[12px] text-steel-500">SKU {i.sku}</span>}</OrderItemImages></td>
-                    <td className="p-4 text-right tabular-nums">{i.quantity}</td>
-                    <td className="p-4 text-right price">{money(i.unitPricePaise)}</td>
-                    <td className="p-4 text-right price font-semibold">{money(i.totalPaise)}</td>
+                  <tr key={i.variantId} className="max-sm:grid max-sm:grid-cols-[auto_minmax(0,1fr)_auto] max-sm:items-baseline max-sm:gap-x-3 max-sm:gap-y-2 max-sm:p-4">
+                    <td className="p-4 max-sm:col-span-3 max-sm:p-0 max-sm:break-words"><OrderItemImages name={i.name} imageUrl={i.imageUrl} media={i.media}>{i.name}{i.sku && <span className="block text-[12px] text-steel-500">SKU {i.sku}</span>}</OrderItemImages></td>
+                    <td className="p-4 text-right tabular-nums max-sm:p-0"><span className="text-steel-500 sm:hidden">Qty </span>{i.quantity}</td>
+                    <td className="p-4 text-right price max-sm:p-0 max-sm:text-left max-sm:text-[12.5px]">{money(i.unitPricePaise)}<span className="font-sans text-steel-500 sm:hidden"> each</span></td>
+                    <td className="p-4 text-right price font-semibold max-sm:p-0">{money(i.totalPaise)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-          <div className="grid sm:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <section className="card-surface rounded-lg p-5 text-[13.5px]">
               <h2 className="font-semibold mb-2">Delivery address</h2>
               <p className="text-steel-700">{[data.order.shippingAddress.name, data.order.shippingAddress.phone].filter(Boolean).join(" · ")}<br />{[data.order.shippingAddress.line1, data.order.shippingAddress.line2].filter(Boolean).join(", ")}<br />{[data.order.shippingAddress.city, data.order.shippingAddress.state, data.order.shippingAddress.pincode].filter(Boolean).join(", ")}</p>
@@ -176,7 +176,7 @@ export function OrderDetail() {
               {data.order.tracking && (
                 <div className="text-steel-700 space-y-1 mb-2">
                   {data.order.tracking.carrier && <p>Carrier: {data.order.tracking.carrier}</p>}
-                  {data.order.tracking.ref && <p>Tracking: {data.order.tracking.url ? <a href={data.order.tracking.url} target="_blank" rel="noreferrer" className="underline">{data.order.tracking.ref}</a> : data.order.tracking.ref}</p>}
+                  {data.order.tracking.ref && <p>Tracking: {data.order.tracking.url ? <a href={data.order.tracking.url} target="_blank" rel="noreferrer" className="break-all underline">{data.order.tracking.ref}</a> : data.order.tracking.ref}</p>}
                   {data.order.tracking.eta && <p>Estimated delivery: {data.order.tracking.eta}</p>}
                   {data.order.tracking.note && <p className="text-steel-500">{data.order.tracking.note}</p>}
                 </div>
@@ -185,7 +185,7 @@ export function OrderDetail() {
                 <div className="space-y-1">
                   <p className="text-[11.5px] uppercase tracking-wide text-steel-500">{data.deliveries.length > 1 ? "Shipments" : "From our order system"}</p>
                   {data.deliveries.map((dv, i) => (
-                    <p key={i} className="text-steel-500 capitalize">
+                    <p key={i} className="text-steel-500 capitalize break-words">
                       {data.deliveries.length > 1 ? `Shipment ${i + 1}: ` : ""}{dv.state.replace(/_/g, " ")}
                       {dv.doneAt && ` · ${formatDateTime(dv.doneAt)}`}
                       {dv.trackingRef && <> · {dv.trackingUrl ? <a href={dv.trackingUrl} target="_blank" rel="noreferrer" className="underline">{dv.trackingRef}</a> : dv.trackingRef}</>}
@@ -222,7 +222,7 @@ function PaymentDue({ totalPaise }: { totalPaise: number }) {
     <div className="mb-3 flex flex-wrap items-center gap-3 rounded-lg border border-amber-300 bg-amber-50 p-3">
       <Lock className="h-4 w-4 shrink-0 text-amber-800" aria-hidden />
       <p className="min-w-[180px] flex-1 text-amber-900"><strong className="block">Payment is not done yet</strong>The next steps open after payment.</p>
-      <button type="button" className={btnPrimary} onClick={() => setTold(true)}><CreditCard className="h-4 w-4" aria-hidden /> Make payment · {money(totalPaise)}</button>
+      <button type="button" className={`${btnPrimary} max-sm:w-full max-sm:px-3`} onClick={() => setTold(true)}><CreditCard className="h-4 w-4" aria-hidden /> Make payment · {money(totalPaise)}</button>
       {told && <p role="status" className="w-full text-amber-900">Online payment is coming soon. Please contact Delite to pay for this order.</p>}
     </div>
   );

@@ -7,6 +7,7 @@ import { blockFor } from "../../../components/ui/usePaging";
 import { Download } from "lucide-react";
 import { supabase } from "../../../lib/supabaseClient";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneFilters } from "../../components/phone";
 
 interface ActivityRow {
   id: string;
@@ -127,30 +128,30 @@ export default function ActivityLog() {
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   return (
-    <div className="p-6 lg:p-10 max-w-4xl">
+    <div className="p-4 sm:p-6 lg:p-10 max-w-4xl">
       <div className="flex items-center justify-between mb-4 gap-4 flex-wrap">
         <h2 className="font-display uppercase text-[13.5px]">Activity Log</h2>
-        <button type="button" onClick={exportCsv} disabled={exporting} className="btn-outline !px-3 !py-1.5 text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-50">
+        <button type="button" onClick={exportCsv} disabled={exporting} className="btn-outline !px-3 !py-1.5 max-lg:min-h-10 text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-50">
           <Download className="w-3.5 h-3.5" /> {exporting ? "Exporting…" : "Export CSV"}
         </button>
       </div>
 
-      <div className="flex flex-wrap gap-3 mb-4">
+      <div className={`flex flex-wrap gap-3 mb-4 ${phoneFilters}`}>
         <div>
           <label className="block text-[10.5px] uppercase tracking-wide text-steel-500 mb-1">From</label>
-          <input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(0); }} className="h-9 px-2.5 border border-line text-[12.5px]" />
+          <input type="date" value={dateFrom} onChange={(e) => { setDateFrom(e.target.value); setPage(0); }} className="h-9 max-sm:w-full px-2.5 border border-line text-[12.5px]" />
         </div>
         <div>
           <label className="block text-[10.5px] uppercase tracking-wide text-steel-500 mb-1">To</label>
-          <input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(0); }} className="h-9 px-2.5 border border-line text-[12.5px]" />
+          <input type="date" value={dateTo} onChange={(e) => { setDateTo(e.target.value); setPage(0); }} className="h-9 max-sm:w-full px-2.5 border border-line text-[12.5px]" />
         </div>
         <div>
           <label className="block text-[10.5px] uppercase tracking-wide text-steel-500 mb-1">Actor</label>
-          <input value={actorTyped} onChange={(e) => { setActorTyped(e.target.value); setPage(0); }} placeholder="Name" className="h-9 px-2.5 border border-line text-[12.5px]" />
+          <input value={actorTyped} onChange={(e) => { setActorTyped(e.target.value); setPage(0); }} placeholder="Name" className="h-9 max-sm:w-full px-2.5 border border-line text-[12.5px]" />
         </div>
         <div>
           <label className="block text-[10.5px] uppercase tracking-wide text-steel-500 mb-1">Action</label>
-          <input value={actionTyped} onChange={(e) => { setActionTyped(e.target.value); setPage(0); }} placeholder="e.g. media.removed" className="h-9 px-2.5 border border-line text-[12.5px]" />
+          <input value={actionTyped} onChange={(e) => { setActionTyped(e.target.value); setPage(0); }} placeholder="e.g. media.removed" className="h-9 max-sm:w-full px-2.5 border border-line text-[12.5px]" />
         </div>
       </div>
 
@@ -160,13 +161,13 @@ export default function ActivityLog() {
       {rows !== null && rows.length > 0 && (
         <div className={`border border-line divide-y divide-line transition-opacity duration-150 ${busy ? STALE_LIST : ""}`} aria-busy={busy}>
           {rowsOnPage(rows).map((r) => (
-            <div key={r.id} className="flex items-center justify-between px-4 py-3 text-[13px]">
-              <div>
+            <div key={r.id} className="flex items-center justify-between gap-x-4 px-4 py-3 text-[13px] max-sm:flex-col max-sm:items-start max-sm:gap-y-1">
+              <div className="min-w-0 max-w-full break-words">
                 <span className="font-semibold">{r.action}</span>
                 <span className="text-steel-500"> · {actorName(r)}</span>
                 {r.target_type && <span className="text-steel-500"> · {r.target_type}{r.target_id ? ` #${r.target_id.slice(0, 8)}` : ""}</span>}
               </div>
-              <span className="text-steel-500 text-[12px]">{new Date(r.created_at).toLocaleString()}</span>
+              <span className="shrink-0 text-steel-500 text-[12px]">{new Date(r.created_at).toLocaleString()}</span>
             </div>
           ))}
         </div>

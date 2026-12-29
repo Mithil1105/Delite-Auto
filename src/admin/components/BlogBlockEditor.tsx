@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Heading2, Image as ImageIcon, Images, Plus, Quote, Trash2, Type } from "lucide-react";
 import type { BlogBlock } from "../../lib/blog";
 import { AdminMediaField, mediaPublicUrl } from "./AdminMediaPicker";
+import { phoneButton } from "./phone";
 
 const inputClass = "w-full px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -53,9 +54,9 @@ export function BlogBlockEditor({ blocks, onChange }: { blocks: BlogBlock[]; onC
           <div className="flex items-center justify-between">
             <strong className="text-[13px]">{BLOCK_LABEL[b.type]}</strong>
             <div className="flex items-center gap-1">
-              <button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up" className="grid h-8 w-8 place-items-center rounded hover:bg-steel-100 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
-              <button type="button" disabled={i === blocks.length - 1} onClick={() => move(i, 1)} aria-label="Move down" className="grid h-8 w-8 place-items-center rounded hover:bg-steel-100 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
-              <button type="button" onClick={() => onChange(blocks.filter((_, idx) => idx !== i))} aria-label="Remove block" className="grid h-8 w-8 place-items-center rounded text-sale hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
+              <button type="button" disabled={i === 0} onClick={() => move(i, -1)} aria-label="Move up" className="grid h-8 w-8 max-lg:h-10 max-lg:w-10 place-items-center rounded hover:bg-steel-100 disabled:opacity-30"><ArrowUp className="h-4 w-4" /></button>
+              <button type="button" disabled={i === blocks.length - 1} onClick={() => move(i, 1)} aria-label="Move down" className="grid h-8 w-8 max-lg:h-10 max-lg:w-10 place-items-center rounded hover:bg-steel-100 disabled:opacity-30"><ArrowDown className="h-4 w-4" /></button>
+              <button type="button" onClick={() => onChange(blocks.filter((_, idx) => idx !== i))} aria-label="Remove block" className="grid h-8 w-8 max-lg:h-10 max-lg:w-10 place-items-center rounded text-sale hover:bg-red-50"><Trash2 className="h-4 w-4" /></button>
             </div>
           </div>
 
@@ -83,15 +84,15 @@ export function BlogBlockEditor({ blocks, onChange }: { blocks: BlogBlock[]; onC
           {b.type === "gallery" && (
             <div className="space-y-3">
               {b.images.map((img, j) => (
-                <div key={j} className="flex items-start gap-3 rounded-lg border border-line p-3">
+                <div key={j} className="flex items-start gap-3 max-sm:flex-wrap rounded-lg border border-line p-3">
                   <div className="flex-1">
                     <AdminMediaField label={`Photo ${j + 1}`} value={img.src || undefined} onChange={(path) => update(i, { ...b, images: b.images.map((x, k) => (k === j ? { ...x, src: urlFromPath(path) } : x)) })} />
                   </div>
-                  <button type="button" onClick={() => update(i, { ...b, images: b.images.filter((_, k) => k !== j) })} aria-label={`Remove photo ${j + 1}`} className="mt-5 text-[12px] text-sale hover:underline">Remove</button>
+                  <button type="button" onClick={() => update(i, { ...b, images: b.images.filter((_, k) => k !== j) })} aria-label={`Remove photo ${j + 1}`} className={`mt-5 text-[12px] text-sale hover:underline ${phoneButton}`}>Remove</button>
                 </div>
               ))}
               {b.images.length < 24 && (
-                <button type="button" onClick={() => update(i, { ...b, images: [...b.images, { src: "", alt: "" }] })} className="btn-outline !px-3 !py-1.5 text-[12.5px]">Add a photo</button>
+                <button type="button" onClick={() => update(i, { ...b, images: [...b.images, { src: "", alt: "" }] })} className="btn-outline !px-3 !py-1.5 max-lg:min-h-10 text-[12.5px]">Add a photo</button>
               )}
             </div>
           )}
@@ -101,7 +102,7 @@ export function BlogBlockEditor({ blocks, onChange }: { blocks: BlogBlock[]; onC
       <div className="flex flex-wrap items-center gap-2 rounded-xl bg-steel-50 p-3">
         <span className="mr-1 inline-flex items-center gap-1 text-[12px] font-semibold uppercase tracking-wide text-steel-500"><Plus className="h-3.5 w-3.5" /> Add</span>
         {ADD_BUTTONS.map(({ type, label, Icon }) => (
-          <button key={type} type="button" onClick={() => onChange([...blocks, blank(type)])} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors hover:border-ink">
+          <button key={type} type="button" onClick={() => onChange([...blocks, blank(type)])} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3.5 py-1.5 max-lg:min-h-10 text-[12.5px] font-semibold transition-colors hover:border-ink">
             <Icon className="h-3.5 w-3.5" /> {label}
           </button>
         ))}

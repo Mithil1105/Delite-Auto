@@ -10,6 +10,7 @@ import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { Header } from "../../../components/Header";
 import { PageLoader } from "../../../components/ui/Loader";
+import { phoneArrow, phoneButton, phoneIcon } from "../../components/phone";
 
 export interface NavItem {
   label: string;
@@ -98,8 +99,8 @@ export default function Navigation() {
   if (!section) return <PageLoader />;
 
   return (
-    <div className="p-6 lg:p-10 max-w-2xl">
-      <div className="flex items-center justify-between mb-2">
+    <div className="p-4 sm:p-6 lg:p-10 max-w-2xl">
+      <div className="flex items-center justify-between mb-2 max-lg:flex-wrap max-lg:gap-3">
         <h2 className="font-display uppercase text-[13.5px]">Navigation</h2>
         <EditorToolbar dirty={dirty} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo}>
           <button type="button" onClick={onSaveDraft} disabled={saving || !dirty || hasUnsafeUrl} className="btn-outline disabled:opacity-50">
@@ -119,21 +120,21 @@ export default function Navigation() {
           const unsafe = item.url !== "" && !isSafeUrl(item.url);
           return (
             <div key={i} className="border border-line p-3 flex flex-col gap-2">
-              <div className="flex items-center gap-2">
-                <div className="flex flex-col shrink-0">
-                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="text-steel-500 hover:text-ink disabled:opacity-30">
+              <div className="flex items-center gap-2 max-sm:flex-wrap">
+                <div className="flex flex-col shrink-0 max-sm:mr-auto max-sm:flex-row">
+                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className={`text-steel-500 hover:text-ink disabled:opacity-30 ${phoneArrow}`}>
                     <ChevronUp className="w-3.5 h-3.5" />
                   </button>
-                  <button type="button" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label="Move down" className="text-steel-500 hover:text-ink disabled:opacity-30">
+                  <button type="button" onClick={() => move(i, 1)} disabled={i === items.length - 1} aria-label="Move down" className={`text-steel-500 hover:text-ink disabled:opacity-30 ${phoneArrow}`}>
                     <ChevronDown className="w-3.5 h-3.5" />
                   </button>
                 </div>
-                <input value={item.label} onChange={(e) => patch(i, { label: e.target.value })} placeholder="Label" className={`${inputClass} flex-1`} />
-                <input value={item.url} onChange={(e) => patch(i, { url: e.target.value })} placeholder="/shop?vehicle=car" className={`${inputClass} flex-1`} />
-                <button type="button" onClick={() => patch(i, { visible: !item.visible })} className="text-steel-500 hover:text-ink shrink-0" title={item.visible ? "Hide" : "Show"}>
+                <input value={item.label} onChange={(e) => patch(i, { label: e.target.value })} placeholder="Label" className={`${inputClass} flex-1 max-sm:order-first max-sm:basis-full`} />
+                <input value={item.url} onChange={(e) => patch(i, { url: e.target.value })} placeholder="/shop?vehicle=car" className={`${inputClass} flex-1 max-sm:order-first max-sm:basis-full`} />
+                <button type="button" onClick={() => patch(i, { visible: !item.visible })} className={`text-steel-500 hover:text-ink shrink-0 ${phoneIcon}`} title={item.visible ? "Hide" : "Show"}>
                   {item.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                 </button>
-                <button type="button" onClick={() => remove(i)} aria-label="Remove" className="text-steel-500 hover:text-ink shrink-0">
+                <button type="button" onClick={() => remove(i)} aria-label="Remove" className={`text-steel-500 hover:text-ink shrink-0 ${phoneIcon}`}>
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
@@ -144,7 +145,7 @@ export default function Navigation() {
         {items.length === 0 && <p className="text-[12.5px] text-steel-500 p-3 border border-dashed border-line">No custom links yet.</p>}
       </div>
 
-      <button type="button" onClick={add} className="flex items-center gap-1.5 text-[12.5px] font-semibold text-brand-700 hover:underline mb-8">
+      <button type="button" onClick={add} className={`flex items-center gap-1.5 text-[12.5px] font-semibold text-brand-700 hover:underline mb-8 ${phoneButton}`}>
         <Plus className="w-4 h-4" /> Add link
       </button>
 
@@ -152,7 +153,7 @@ export default function Navigation() {
         <button
           type="button"
           onClick={() => setPreviewMenuOpen((v) => !v)}
-          className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-steel-600 hover:text-ink"
+          className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-steel-600 hover:text-ink max-lg:min-h-10"
         >
           <Menu className="w-3.5 h-3.5" /> {previewMenuOpen ? "Hide" : "Preview"} open menu
         </button>

@@ -7,6 +7,7 @@ import { AdminMediaPicker, mediaPublicUrl } from "./AdminMediaPicker";
 import { Loader } from "../../components/ui/Loader";
 import { OptionLogo } from "../../components/ui/SelectMenu";
 import { logoSources } from "../../dealer/lib/productSelectOptions";
+import { phoneArrow, phoneButton, phoneIcon } from "./phone";
 
 /** The company's own logo from Odoo, the same one the Brands page shows; its first letter if there is none. */
 function CategoryLogo({ name, imageUrl }: { name: string; imageUrl?: string }) {
@@ -64,7 +65,7 @@ export function AdminCategoryPicker({
   const nameFor = (categoryId: number) => categoryOf(categoryId)?.name ?? `Category #${categoryId}`;
 
   return (
-    <div className="grid md:grid-cols-2 gap-6">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
       <div>
         <h3 className="font-display uppercase text-[12px] text-steel-500 mb-2">Add categories</h3>
         <div className="relative mb-3">
@@ -89,7 +90,7 @@ export function AdminCategoryPicker({
                   {c.productCount !== undefined ? ` · ${c.productCount} products` : ""}
                 </div>
               </div>
-              <button type="button" onClick={() => add(c)} className="text-[12px] font-semibold text-brand-700 hover:underline shrink-0">
+              <button type="button" onClick={() => add(c)} className={`text-[12px] font-semibold text-brand-700 hover:underline shrink-0 ${phoneButton}`}>
                 Add
               </button>
             </div>
@@ -105,7 +106,7 @@ export function AdminCategoryPicker({
             <div key={s.categoryId} className="p-2.5 flex flex-col gap-2">
               <div className="flex items-center gap-2.5">
                 <div className="flex flex-col shrink-0">
-                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="text-steel-500 hover:text-ink disabled:opacity-30">
+                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className={`text-steel-500 hover:text-ink disabled:opacity-30 ${phoneArrow}`}>
                     <ChevronUp className="w-3.5 h-3.5" />
                   </button>
                   <button
@@ -113,7 +114,7 @@ export function AdminCategoryPicker({
                     onClick={() => move(i, 1)}
                     disabled={i === selections.length - 1}
                     aria-label="Move down"
-                    className="text-steel-500 hover:text-ink disabled:opacity-30"
+                    className={`text-steel-500 hover:text-ink disabled:opacity-30 ${phoneArrow}`}
                   >
                     <ChevronDown className="w-3.5 h-3.5" />
                   </button>
@@ -123,16 +124,17 @@ export function AdminCategoryPicker({
                 <button
                   type="button"
                   onClick={() => patch(s.categoryId, { visible: !s.visible })}
-                  className="text-steel-500 hover:text-ink shrink-0"
+                  className={`text-steel-500 hover:text-ink shrink-0 ${phoneIcon}`}
                   title={s.visible ? "Hide" : "Show"}
+                  aria-label={s.visible ? "Hide" : "Show"}
                 >
                   {s.visible ? <Eye className="w-4 h-4" /> : <EyeOff className="w-4 h-4" />}
                 </button>
-                <button type="button" onClick={() => remove(s.categoryId)} aria-label="Remove" className="text-steel-500 hover:text-ink shrink-0">
+                <button type="button" onClick={() => remove(s.categoryId)} aria-label="Remove" className={`text-steel-500 hover:text-ink shrink-0 ${phoneIcon}`}>
                   <X className="w-4 h-4" />
                 </button>
               </div>
-              <div className="grid grid-cols-2 gap-2 pl-[26px]">
+              <div className="grid grid-cols-2 gap-2 pl-[26px] max-lg:pl-0 [&>*]:min-w-0">
                 <input
                   value={s.heading ?? ""}
                   onChange={(e) => patch(s.categoryId, { heading: e.target.value || undefined })}

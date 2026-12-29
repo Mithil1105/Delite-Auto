@@ -52,7 +52,7 @@ export default function Conversion() {
           <Async state={funnel} empty={(d) => d.steps[0].sessions === 0} rows={6}>{(d) => <FunnelBars steps={d.steps.map((s) => ({ label: s.label, value: s[unit] }))} />}</Async>
         </Panel>
 
-        <div className="grid lg:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <Panel title="Checkout" subtitle="What happened once customers reached checkout">
             <Async state={funnel} rows={4}>
               {(d) => d.checkout.started === 0 ? <p className="text-[12.5px] text-steel-500">No checkouts started in this period.</p> : (

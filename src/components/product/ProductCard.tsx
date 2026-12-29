@@ -109,7 +109,7 @@ export function ProductCard({ product, className = "", variant = "default", onQu
         onClick={() => toggleWishlist(product.id)}
         aria-pressed={wishlisted}
         aria-label={wishlisted ? "Remove from wishlist" : "Add to wishlist"}
-        className="absolute top-3 right-3 z-10 grid place-items-center w-8 h-8 rounded-full bg-white/90 backdrop-blur hover:bg-white transition-colors"
+        className="absolute top-2 right-2 sm:top-3 sm:right-3 z-10 grid place-items-center w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-white/90 backdrop-blur hover:bg-white transition-colors"
       >
         <Heart className={clsx("w-4 h-4", wishlisted ? "fill-sale text-sale" : "text-ink")} />
       </button>

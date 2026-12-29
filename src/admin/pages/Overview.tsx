@@ -5,6 +5,7 @@ import { supabase } from "../../lib/supabaseClient";
 import { useOdooHealth } from "../hooks/useOdooHealth";
 import { getLastPublication, getPageSections } from "../services/cmsService";
 import { Loader } from "../../components/ui/Loader";
+import { phoneButton } from "../components/phone";
 
 interface Stats {
   sectionsVisible: number;
@@ -31,9 +32,9 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className="flex items-center justify-between py-1.5 text-[13.5px]">
+    <div className="flex items-center justify-between gap-3 py-1.5 text-[13.5px]">
       <span className="text-steel-500">{label}</span>
-      <span className="font-semibold">{value}</span>
+      <span className="min-w-0 break-words text-right font-semibold">{value}</span>
     </div>
   );
 }
@@ -99,21 +100,21 @@ export default function Overview() {
   const odooOk = health?.reachable && (health.legacyRpcAuthenticated || health.json2Authenticated);
 
   return (
-    <div className="p-6 lg:p-10 max-w-6xl">
-      <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-5">
+    <div className="p-4 sm:p-6 lg:p-10 max-w-6xl">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-5">
         {attention && (attention.odooSyncPending > 0 || attention.failedEmails > 0 || attention.openEnquiries > 0 || attention.paymentFailuresToday > 0) && (
           <Card title="⚠ Attention Required">
             {attention.odooSyncPending > 0 && (
-              <Row label="Orders awaiting Odoo sync" value={<Link to="/admin/payments" className="text-brand-700 hover:underline">{attention.odooSyncPending} →</Link>} />
+              <Row label="Orders awaiting Odoo sync" value={<Link to="/admin/payments" className={`text-brand-700 hover:underline ${phoneButton}`}>{attention.odooSyncPending} →</Link>} />
             )}
             {attention.failedEmails > 0 && (
-              <Row label="Failed emails" value={<Link to="/admin/system/email" className="text-brand-700 hover:underline">{attention.failedEmails} →</Link>} />
+              <Row label="Failed emails" value={<Link to="/admin/system/email" className={`text-brand-700 hover:underline ${phoneButton}`}>{attention.failedEmails} →</Link>} />
             )}
             {attention.openEnquiries > 0 && (
-              <Row label="Open contact enquiries" value={<Link to="/admin/contact" className="text-brand-700 hover:underline">{attention.openEnquiries} →</Link>} />
+              <Row label="Open contact enquiries" value={<Link to="/admin/contact" className={`text-brand-700 hover:underline ${phoneButton}`}>{attention.openEnquiries} →</Link>} />
             )}
             {attention.paymentFailuresToday > 0 && (
-              <Row label="Payment failures today" value={<Link to="/admin/payments" className="text-brand-700 hover:underline">{attention.paymentFailuresToday} →</Link>} />
+              <Row label="Payment failures today" value={<Link to="/admin/payments" className={`text-brand-700 hover:underline ${phoneButton}`}>{attention.paymentFailuresToday} →</Link>} />
             )}
           </Card>
         )}
@@ -127,7 +128,7 @@ export default function Overview() {
           ) : (
             <Loader />
           )}
-          <Link to="/admin/website/homepage" className="text-[12.5px] font-semibold text-brand-700 hover:underline mt-3 inline-block">
+          <Link to="/admin/website/homepage" className={`text-[12.5px] font-semibold text-brand-700 hover:underline mt-3 inline-block ${phoneButton}`}>
             Open Homepage CMS →
           </Link>
         </Card>
@@ -142,7 +143,7 @@ export default function Overview() {
               <Row label="Last checked" value={checkedAt ? checkedAt.toLocaleTimeString() : "—"} />
             </>
           )}
-          <Link to="/admin/system/integrations" className="text-[12.5px] font-semibold text-brand-700 hover:underline mt-3 inline-block">
+          <Link to="/admin/system/integrations" className={`text-[12.5px] font-semibold text-brand-700 hover:underline mt-3 inline-block ${phoneButton}`}>
             Open Odoo status →
           </Link>
         </Card>
@@ -153,7 +154,7 @@ export default function Overview() {
           ) : (
             <Loader />
           )}
-          <Link to="/admin/orders" className="text-[12.5px] font-semibold text-brand-700 hover:underline mt-3 inline-block">
+          <Link to="/admin/orders" className={`text-[12.5px] font-semibold text-brand-700 hover:underline mt-3 inline-block ${phoneButton}`}>
             Open Orders →
           </Link>
         </Card>
@@ -173,7 +174,7 @@ export default function Overview() {
               </div>
             ))}
           </div>
-          <Link to="/admin/settings/activity" className="text-[12.5px] font-semibold text-brand-700 hover:underline mt-3 inline-block">
+          <Link to="/admin/settings/activity" className={`text-[12.5px] font-semibold text-brand-700 hover:underline mt-3 inline-block ${phoneButton}`}>
             Open Activity Log →
           </Link>
         </Card>

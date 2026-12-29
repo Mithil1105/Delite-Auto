@@ -1,4 +1,5 @@
 import { uploadMedia } from "../../lib/uploadMedia";
+import { shrinkPhoto } from "../../lib/shrinkPhoto";
 import { useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { Star, Upload, X } from "lucide-react";
@@ -101,7 +102,7 @@ export function ReviewsSection({ odooTemplateId }: { odooTemplateId?: number }) 
 
     const photoPaths: string[] = [];
     for (const file of photos) {
-      const path = await uploadMedia("review-media", file);
+      const path = await uploadMedia("review-media", await shrinkPhoto(file));
       if (!path) {
         setSubmitting(false);
         setError(t("reviews.photoUploadFailed"));
@@ -172,7 +173,7 @@ export function ReviewsSection({ odooTemplateId }: { odooTemplateId?: number }) 
         ) : !user ? (
           <Link
             to={`/login?returnTo=${encodeURIComponent(window.location.pathname)}`}
-            className="text-[13px] font-semibold text-brand-700 hover:underline"
+            className="tap text-[13px] font-semibold text-brand-700 hover:underline"
           >
             {t("reviews.signInToReview")}
           </Link>
@@ -180,9 +181,9 @@ export function ReviewsSection({ odooTemplateId }: { odooTemplateId?: number }) 
           <p className="text-[13.5px] text-steel-500">{t("reviews.submittedPending")}</p>
         ) : (
           <form onSubmit={onSubmit} className="flex flex-col gap-3">
-            <div className="flex items-center gap-1">
+            <div className="-ml-2.5 flex items-center sm:ml-0 sm:gap-1">
               {[1, 2, 3, 4, 5].map((n) => (
-                <button key={n} type="button" onClick={() => setRating(n)} aria-label={`${n} star`}>
+                <button key={n} type="button" onClick={() => setRating(n)} aria-label={`${n} star`} className="p-2.5 sm:p-0">
                   <Star className={clsx("w-5 h-5", n <= rating ? "fill-gold text-gold" : "text-line")} />
                 </button>
               ))}
@@ -211,7 +212,7 @@ export function ReviewsSection({ odooTemplateId }: { odooTemplateId?: number }) 
                       type="button"
                       onClick={() => setPhotos((prev) => prev.filter((_, idx) => idx !== i))}
                       aria-label="Remove photo"
-                      className="absolute top-0.5 right-0.5 grid place-items-center w-4 h-4 rounded-full bg-ink/70 text-white"
+                      className="absolute top-0.5 right-0.5 grid place-items-center w-6 h-6 sm:w-4 sm:h-4 rounded-full bg-ink/70 text-white"
                     >
                       <X className="w-2.5 h-2.5" />
                     </button>

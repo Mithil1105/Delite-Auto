@@ -9,12 +9,12 @@ import type { RpcState } from "./hooks";
 export function InfoTip({ text, label = "Definition" }: { text: string; label?: string }) {
   return (
     <span className="group relative inline-flex align-middle">
-      <button type="button" aria-label={`${label}: ${text}`} className="text-steel-300 hover:text-steel-700 focus:text-steel-700 focus:outline-none">
+      <button type="button" aria-label={`${label}: ${text}`} className="relative max-lg:after:absolute max-lg:after:-inset-2 max-lg:after:content-[''] text-steel-300 hover:text-steel-700 focus:text-steel-700 focus:outline-none">
         <Info className="w-3.5 h-3.5" />
       </button>
       <span
         role="tooltip"
-        className="pointer-events-none absolute z-30 left-1/2 -translate-x-1/2 top-full mt-1.5 w-64 hidden group-hover:block group-focus-within:block bg-ink text-white text-[11.5px] leading-snug font-normal normal-case tracking-normal p-2.5 shadow-lift"
+        className="pointer-events-none absolute z-30 left-1/2 -translate-x-1/2 top-full mt-1.5 w-64 hidden group-hover:block group-focus-within:block bg-ink text-white text-[11.5px] leading-snug font-normal normal-case tracking-normal p-2.5 shadow-lift max-sm:fixed max-sm:inset-x-4 max-sm:bottom-4 max-sm:top-auto max-sm:w-auto max-sm:translate-x-0"
       >
         {text}
       </span>
@@ -24,8 +24,8 @@ export function InfoTip({ text, label = "Definition" }: { text: string; label?: 
 
 export function Panel({ title, subtitle, actions, children, className, help }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode; className?: string; help?: string }) {
   return (
-    <section className={clsx("card-surface p-5 min-w-0", className)}>
-      <div className="flex items-start justify-between gap-3 mb-4">
+    <section className={clsx("card-surface p-5 max-sm:p-4 min-w-0", className)}>
+      <div className="flex items-start justify-between gap-3 mb-4 max-sm:flex-wrap">
         <div className="min-w-0">
           <h2 className="font-display text-[15px] uppercase tracking-wide flex items-center gap-1.5">
             {title}
@@ -33,7 +33,7 @@ export function Panel({ title, subtitle, actions, children, className, help }: {
           </h2>
           {subtitle && <p className="text-[12px] text-steel-500 mt-0.5">{subtitle}</p>}
         </div>
-        {actions && <div className="shrink-0 flex items-center gap-2">{actions}</div>}
+        {actions && <div className="shrink-0 flex items-center gap-2 max-sm:shrink max-sm:flex-wrap">{actions}</div>}
       </div>
       {children}
     </section>
@@ -63,7 +63,7 @@ export function MetricCard({ label, value, help, current, previous, goodWhenDown
   return (
     <div className="card-surface p-4 min-w-0" data-testid="metric-card">
       <div className="flex items-center gap-1 text-[11px] uppercase tracking-wide text-steel-500">
-        <span className="truncate">{label}</span>
+        <span className="truncate max-sm:whitespace-normal">{label}</span>
         <InfoTip text={help} />
       </div>
       <div className="font-display text-[26px] leading-tight mt-1.5 tabular-nums">{value}</div>
@@ -127,7 +127,7 @@ export function Segmented<T extends string>({ value, onChange, options, label }:
           role="tab"
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
-          className={clsx("px-3 py-1.5 text-[12px] font-semibold transition-colors", value === o.value ? "bg-ink text-white" : "text-steel-700 hover:bg-steel-50")}
+          className={clsx("px-3 py-1.5 max-lg:min-h-10 text-[12px] font-semibold transition-colors", value === o.value ? "bg-ink text-white" : "text-steel-700 hover:bg-steel-50")}
         >
           {o.label}
         </button>
@@ -195,16 +195,16 @@ export function Drawer({ open, onClose, title, subtitle, children }: { open: boo
       <div className="absolute inset-0 bg-ink/40" onClick={onClose} aria-hidden />
       <div ref={panel} tabIndex={-1} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : "Details"}
         className="absolute right-0 top-0 h-full w-[min(640px,100vw)] bg-paper shadow-lift overflow-y-auto focus:outline-none">
-        <div className="sticky top-0 z-10 bg-white border-b border-line px-5 py-4 flex items-start justify-between gap-3">
+        <div className="sticky top-0 z-10 bg-white border-b border-line px-5 max-sm:px-4 py-4 max-lg:py-3 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="font-display text-[17px] uppercase tracking-wide truncate">{title}</h2>
             {subtitle && <p className="text-[12px] text-steel-500 mt-0.5">{subtitle}</p>}
           </div>
-          <button type="button" onClick={onClose} aria-label="Close details" className="text-steel-500 hover:text-ink p-1">
+          <button type="button" onClick={onClose} aria-label="Close details" className="text-steel-500 hover:text-ink p-1 max-lg:grid max-lg:h-10 max-lg:w-10 max-lg:-mr-2 max-lg:shrink-0 max-lg:place-items-center">
             <X className="w-5 h-5" />
           </button>
         </div>
-        <div className="p-5 space-y-5">{children}</div>
+        <div className="p-5 max-sm:p-4 space-y-5">{children}</div>
       </div>
     </div>
   );
@@ -212,7 +212,7 @@ export function Drawer({ open, onClose, title, subtitle, children }: { open: boo
 
 export function KeyValue({ rows }: { rows: [string, ReactNode][] }) {
   return (
-    <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-1.5 text-[13px]">
+    <dl className="grid grid-cols-[max-content_1fr] max-sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-6 max-sm:gap-x-4 gap-y-1.5 text-[13px]">
       {rows.map(([k, v]) => (
         <div key={k} className="contents">
           <dt className="text-steel-500">{k}</dt>

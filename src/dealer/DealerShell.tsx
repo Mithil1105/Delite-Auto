@@ -317,7 +317,7 @@ export function DealerShell() {
           <NavLink
             key={item.to}
             to={item.to}
-            className={({ isActive }) => `flex items-center gap-3 px-5 py-2.5 text-[14px] border-l-[3px] transition-colors ${isActive ? "bg-white font-semibold border-[var(--dealer-accent)]" : "border-transparent text-steel-700 hover:bg-white/70"}`}
+            className={({ isActive }) => `flex items-center gap-3 px-5 py-3 lg:py-2.5 text-[14px] border-l-[3px] transition-colors ${isActive ? "bg-white font-semibold border-[var(--dealer-accent)]" : "border-transparent text-steel-700 hover:bg-white/70"}`}
           >
             <item.icon className="w-4 h-4" aria-hidden /> {item.label}
           </NavLink>
@@ -329,6 +329,8 @@ export function DealerShell() {
           <div className="mt-1.5 text-[11.5px] text-steel-500">Exclusive partner portal</div>
         </div>
       )}
+      {/* No room for it in a phone's top bar, so there it sits at the bottom of the menu. */}
+      {deliteMark === "header" && <div className="mt-auto border-t border-line px-5 py-4 sm:hidden"><img src="/images/brand/delite-logo.png" alt="Delite Auto" className="h-8 w-auto" /></div>}
     </div>
   );
 
@@ -340,15 +342,15 @@ export function DealerShell() {
         <CartScope preview={preview} lines={cartLines} onLines={setCartLines}>
         <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-white focus:p-3">Skip to content</a>
         <header className="bg-white border-b border-line sticky top-0 z-40 print:hidden">
-          <div className="h-16 px-4 lg:px-6 flex items-center gap-4">
-            <button type="button" className="lg:hidden p-2 -ml-2" aria-label="Open menu" onClick={() => setDrawer(true)}><Menu className="w-5 h-5" /></button>
-            <Link to="/" title="Go to the home page" className="flex items-center gap-3 min-w-0 rounded-md hover:opacity-80 transition-opacity">
+          <div className="h-16 px-4 lg:px-6 flex items-center gap-2 sm:gap-4">
+            <button type="button" className="lg:hidden shrink-0 p-2.5 -ml-2.5" aria-label="Open menu" onClick={() => setDrawer(true)}><Menu className="w-5 h-5" /></button>
+            <Link to="/" title="Go to the home page" className="flex min-h-10 items-center gap-2 sm:gap-3 min-w-0 rounded-md hover:opacity-80 transition-opacity">
               {logo ? <img src={logo} alt="" className="h-9 w-auto max-w-[120px] object-contain" /> : <span className="h-9 w-9 shrink-0 grid place-items-center rounded-md text-white font-display text-lg" style={{ background: accent }} aria-hidden>{me.dealer.displayName.charAt(0)}</span>}
               <span className="font-semibold truncate">{me.dealer.displayName}</span>
             </Link>
             <SearchSuggest {...searchProps} className="hidden md:block w-52 lg:w-72 shrink-0 ml-4" panelClassName="left-0 w-[420px]" />
-            <div className="ml-auto flex items-center gap-1">
-              {deliteMark === "header" && <img data-testid="delite-header-branding" src="/images/brand/delite-logo.png" alt="Delite Auto" className="mr-2 h-7 w-auto" />}
+            <div className="ml-auto flex shrink-0 items-center sm:gap-1">
+              {deliteMark === "header" && <img data-testid="delite-header-branding" src="/images/brand/delite-logo.png" alt="Delite Auto" className="mr-2 h-7 w-auto max-sm:hidden" />}
               {preview ? (
                 <>
                   <span className="relative p-2.5" aria-hidden><Bell className="w-5 h-5" /></span>
@@ -366,7 +368,7 @@ export function DealerShell() {
                 </>
               )}
               <div className="relative" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setMenu(false); }} onKeyDown={(e) => e.key === "Escape" && setMenu(false)}>
-                <button type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className="ml-1 py-1 pl-1 pr-2.5 rounded-full border border-line bg-white hover:bg-steel-50 flex items-center gap-2 text-[13px] font-medium">
+                <button type="button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className="ml-1 py-1 pl-1 pr-1.5 sm:pr-2.5 rounded-full border border-line bg-white hover:bg-steel-50 flex items-center gap-1 sm:gap-2 text-[13px] font-medium">
                   <span className="w-8 h-8 rounded-full grid place-items-center text-white text-[12px] font-semibold" style={{ background: accent }} aria-hidden>{initials}</span>
                   <span className="hidden sm:inline max-w-[160px] truncate">{myName}</span>
                   <ChevronDown className={`w-3.5 h-3.5 text-steel-500 transition-transform ${menu ? "rotate-180" : ""}`} aria-hidden />
@@ -374,9 +376,9 @@ export function DealerShell() {
                 {menu && (
                   <div role="menu" aria-label="Account" className="absolute right-0 mt-1 w-56 bg-white border border-line rounded-lg shadow-lift py-1 text-[13.5px] z-50">
                     <div className="px-3 py-2 border-b border-line"><div className="font-medium truncate">{myName}</div>{myName !== me.dealer.displayName && <div className="text-[12px] text-steel-500 truncate">{me.dealer.displayName}</div>}<div className="text-[12px] text-steel-500 truncate">{email}</div></div>
-                    <Link role="menuitem" to="/account" className="block px-3 py-2 hover:bg-steel-50" onClick={() => setMenu(false)}>Account &amp; team</Link>
-                    <Link role="menuitem" to="/support" className="block px-3 py-2 hover:bg-steel-50" onClick={() => setMenu(false)}>Support</Link>
-                    {!preview && <button role="menuitem" type="button" onClick={() => signOut()} className="w-full text-left px-3 py-2 hover:bg-steel-50 flex items-center gap-2"><LogOut className="w-4 h-4" aria-hidden /> Sign out</button>}
+                    <Link role="menuitem" to="/account" className="block px-3 py-3 sm:py-2 hover:bg-steel-50" onClick={() => setMenu(false)}>Account &amp; team</Link>
+                    <Link role="menuitem" to="/support" className="block px-3 py-3 sm:py-2 hover:bg-steel-50" onClick={() => setMenu(false)}>Support</Link>
+                    {!preview && <button role="menuitem" type="button" onClick={() => signOut()} className="w-full text-left px-3 py-3 sm:py-2 hover:bg-steel-50 flex items-center gap-2"><LogOut className="w-4 h-4" aria-hidden /> Sign out</button>}
                   </div>
                 )}
               </div>
@@ -391,9 +393,9 @@ export function DealerShell() {
             <div className="absolute inset-y-0 left-0 flex w-72 flex-col bg-paper shadow-lift">
               <div className="h-16 px-5 flex items-center justify-between border-b border-line bg-white">
                 <Link to="/" onClick={() => setDrawer(false)} className="font-semibold truncate">{me.dealer.displayName}</Link>
-                <button type="button" onClick={() => setDrawer(false)} aria-label="Close menu"><X className="w-5 h-5" /></button>
+                <button type="button" onClick={() => setDrawer(false)} aria-label="Close menu" className="-mr-2.5 shrink-0 p-2.5"><X className="w-5 h-5" /></button>
               </div>
-              <div className="min-h-0 flex-1 overflow-y-auto">{sidebar}</div>
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{sidebar}</div>
             </div>
           </div>
         )}

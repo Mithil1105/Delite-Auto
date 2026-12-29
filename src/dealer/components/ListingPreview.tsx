@@ -57,7 +57,7 @@ export const ListingPreview = memo(function ListingPreview({ data: d, onClose }:
     setView("shop");
   };
   const tab = (id: typeof view, text: string) => (
-    <button type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition-colors ${view === id ? "bg-ink text-white" : "text-steel-700 hover:text-ink"}`}>{text}</button>
+    <button type="button" aria-pressed={view === id} onClick={() => setView(id)} className={`rounded-full px-4 py-2.5 sm:py-1.5 text-[13px] font-semibold transition-colors ${view === id ? "bg-ink text-white" : "text-steel-700 hover:text-ink"}`}>{text}</button>
   );
   return (
     <Dialog open onClose={onClose} title="Preview on Delite" size="full">
@@ -94,9 +94,9 @@ function PageView({ d, actions, say, goToShop }: { d: ListingPreviewData; action
   const media = useMemo(() => d.photos.map((src, i) => ({ id: String(i), type: "image" as const, src, alt: nameOf(d) })), [d]);
   // Approval adds "Fits" to the end of the description in Odoo; see productRequests.ts on the server.
   const description = [d.description.trim(), d.fits?.trim() && `Fits: ${d.fits.trim()}`].filter(Boolean).join("\n\n");
-  const round = "grid h-9 w-9 place-items-center rounded-full border border-line transition hover:border-ink";
-  const step = "grid h-full w-9 place-items-center transition hover:bg-steel-100 disabled:opacity-40";
-  const crumb = "hover:text-ink hover:underline";
+  const round = "grid h-10 w-10 sm:h-9 sm:w-9 place-items-center rounded-full border border-line transition hover:border-ink";
+  const step = "grid h-full w-11 sm:w-9 place-items-center transition hover:bg-steel-100 disabled:opacity-40";
+  const crumb = "max-sm:py-2 hover:text-ink hover:underline";
   return (
     <div className="flex flex-col lg:min-h-0 lg:flex-1">
       <div className="mb-3 flex flex-wrap items-center gap-1.5 text-[12.5px] text-steel-500">
@@ -104,7 +104,7 @@ function PageView({ d, actions, say, goToShop }: { d: ListingPreviewData; action
         {category && <><button type="button" onClick={() => goToShop(d.vehicle ? { vehicle: d.vehicle === "both" ? "car" : d.vehicle } : { category: String(d.typeId ?? "") })} className={crumb}>{category}</button><ChevronRight className="h-3 w-3" aria-hidden /></>}
         <span className="text-ink">{nameOf(d)}</span>
       </div>
-      <div className="grid gap-8 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:gap-12">
+      <div className="grid grid-cols-1 gap-5 sm:gap-8 lg:min-h-0 lg:flex-1 lg:grid-cols-2 lg:gap-12">
         <div className="min-w-0">
           <ProductMediaGallery media={media} productName={nameOf(d)} frame={PHOTO_FRAME} fallback={<div className={`grid w-full place-items-center rounded-2xl border border-line bg-steel-50 text-steel-500 ${PHOTO_FRAME}`}><span className="grid place-items-center gap-2 text-[13px]"><ImageOff className="h-8 w-8" aria-hidden />No photo yet</span></div>} />
         </div>
@@ -120,7 +120,7 @@ function PageView({ d, actions, say, goToShop }: { d: ListingPreviewData; action
             </div>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-3"><PriceLater /><span className="text-[12.5px] text-steel-500">{t("product.noReviewsYet")}</span>
-            <div className="ml-auto flex h-9 w-fit items-center overflow-hidden rounded-full border border-line">
+            <div className="ml-auto flex h-11 sm:h-9 w-fit items-center overflow-hidden rounded-full border border-line">
               <button type="button" onClick={() => setQuantity((n) => n - 1)} disabled={quantity === 1} aria-label="Fewer" className={step}><Minus className="h-3 w-3" aria-hidden /></button>
               <span aria-live="polite" className="w-7 text-center font-mono text-[13px]">{quantity}</span>
               <button type="button" onClick={() => setQuantity((n) => n + 1)} disabled={quantity === 99} aria-label="More" className={step}><Plus className="h-3 w-3" aria-hidden /></button>
@@ -134,7 +134,7 @@ function PageView({ d, actions, say, goToShop }: { d: ListingPreviewData; action
           <div className="mt-4 border-t border-line pt-3">
             <h3 className="heading mb-2 text-[18px] font-semibold text-brand-700">{t("product.descriptionTab")}</h3>
             <p className={clsx("break-words text-[14px] leading-relaxed text-ink/75", !allText && "line-clamp-4")}>{description || "Your description will show here."}</p>
-            {description.length > LONG_TEXT && <button type="button" onClick={() => setAllText((v) => !v)} className="mt-1 text-[13px] font-semibold underline">{allText ? "Show less" : "Read more"}</button>}
+            {description.length > LONG_TEXT && <button type="button" onClick={() => setAllText((v) => !v)} className="mt-1 max-sm:py-2.5 text-[13px] font-semibold underline">{allText ? "Show less" : "Read more"}</button>}
           </div>
         </div>
       </div>

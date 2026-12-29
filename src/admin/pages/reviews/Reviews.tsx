@@ -13,6 +13,7 @@ import { Drawer, KeyValue, Badge } from "../../analytics/ui";
 import { StarRating } from "../../../components/ui/StarRating";
 import { reviewMediaPublicUrl } from "../../../lib/media/reviewMedia";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneButton, phoneFilters } from "../../components/phone";
 
 type StatusTab = "pending" | "approved" | "rejected" | "all";
 type Source = "real" | "demo" | "all";
@@ -195,7 +196,7 @@ export default function AdminReviews() {
         type="button"
         disabled={actingId === row.id}
         onClick={() => moderate(row, "approved")}
-        className={large ? "btn-dark !px-4 !py-2 text-[12.5px] disabled:opacity-50" : "inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-[12.5px] font-semibold text-emerald-700 hover:border-emerald-600 disabled:opacity-50"}
+        className={large ? "btn-dark !px-4 !py-2 max-lg:min-h-10 text-[12.5px] disabled:opacity-50" : "inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 max-lg:min-h-10 max-lg:px-3.5 text-[12.5px] font-semibold text-emerald-700 hover:border-emerald-600 disabled:opacity-50"}
       >
         <Check className="h-3.5 w-3.5" /> Approve
       </button>
@@ -203,7 +204,7 @@ export default function AdminReviews() {
         type="button"
         disabled={actingId === row.id}
         onClick={() => moderate(row, "rejected")}
-        className={large ? "btn-outline !px-4 !py-2 text-[12.5px] disabled:opacity-50" : "inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 text-[12.5px] font-semibold text-sale hover:border-sale disabled:opacity-50"}
+        className={large ? "btn-outline !px-4 !py-2 max-lg:min-h-10 text-[12.5px] disabled:opacity-50" : "inline-flex items-center gap-1 rounded-lg border border-line px-2.5 py-1.5 max-lg:min-h-10 max-lg:px-3.5 text-[12.5px] font-semibold text-sale hover:border-sale disabled:opacity-50"}
       >
         <X className="h-3.5 w-3.5" /> Reject
       </button>
@@ -211,7 +212,7 @@ export default function AdminReviews() {
   );
 
   return (
-    <div className="space-y-5 p-6 lg:p-8">
+    <div className="space-y-5 p-4 sm:p-6 lg:p-8">
       <p className="max-w-[70ch] text-[13px] text-steel-500">
         Approve or reject what customers write about products. Approved reviews appear on the product page. Demo reviews (sample content added for display) are hidden from this list unless you switch to them.
       </p>
@@ -229,7 +230,7 @@ export default function AdminReviews() {
                 role="tab"
                 aria-selected={active}
                 onClick={() => setTab(s.value)}
-                className={clsx("inline-flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] font-medium transition-all", active ? "bg-white text-ink shadow-card" : "text-steel-600 hover:text-ink")}
+                className={clsx("inline-flex h-9 max-lg:h-10 items-center gap-2 rounded-lg px-3 text-[13px] font-medium transition-all", active ? "bg-white text-ink shadow-card" : "text-steel-600 hover:text-ink")}
               >
                 {s.label}
                 {n !== undefined && (
@@ -249,7 +250,7 @@ export default function AdminReviews() {
                 type="button"
                 aria-pressed={active}
                 onClick={() => setSource(s.value)}
-                className={clsx("inline-flex h-9 items-center gap-2 rounded-lg px-3 text-[13px] font-medium transition-all", active ? "bg-white text-ink shadow-card" : "text-steel-600 hover:text-ink")}
+                className={clsx("inline-flex h-9 max-lg:h-10 items-center gap-2 rounded-lg px-3 text-[13px] font-medium transition-all", active ? "bg-white text-ink shadow-card" : "text-steel-600 hover:text-ink")}
               >
                 {s.label}
                 {n !== undefined && <span className="rounded-full bg-steel-200 px-1.5 text-[11px] font-semibold tabular-nums text-steel-700">{fmt(n)}</span>}
@@ -267,8 +268,8 @@ export default function AdminReviews() {
       )}
 
       {/* Filters */}
-      <div className="flex flex-wrap items-center gap-2">
-        <input value={typed} onChange={(e) => setSearch(e.target.value)} placeholder="Search text, name or email" aria-label="Search reviews" className={`${selectClass} min-w-[230px] flex-1 sm:flex-none`} />
+      <div className={`flex flex-wrap items-center gap-2 ${phoneFilters}`}>
+        <input value={typed} onChange={(e) => setSearch(e.target.value)} placeholder="Search text, name or email" aria-label="Search reviews" className={`${selectClass} sm:min-w-[230px] max-sm:col-span-2 flex-1 sm:flex-none`} />
         <select value={rating} onChange={(e) => setRating(e.target.value)} aria-label="Rating" className={selectClass}>
           <option value="all">Any rating</option>
           {RATING_OPTIONS.map((n) => (
@@ -284,7 +285,7 @@ export default function AdminReviews() {
         <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label="From date" className={selectClass} />
         <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label="To date" className={selectClass} />
         {filtersActive && (
-          <button type="button" onClick={clearFilters} className="text-[13px] font-medium underline underline-offset-2 hover:text-brand-700">
+          <button type="button" onClick={clearFilters} className={`text-[13px] font-medium underline underline-offset-2 hover:text-brand-700 ${phoneButton}`}>
             Clear filters
           </button>
         )}

@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { roleCanAccess } from "../services/adminAuth";
 import { SplashLoader } from "../../components/ui/Loader";
+import { phoneButton } from "./phone";
 
 /**
  * Session-level gate for the whole /admin/* shell: signed in AND has SOME admin role. This is a
@@ -69,7 +70,7 @@ export function RoleRoute({ path, children }: { path: string; children: ReactNod
           This admin panel requires two-factor authentication. Set it up (or complete verification
           by signing in again) from the Security page before continuing.
         </p>
-        <Link to={SECURITY_PATH} className="inline-block mt-4 text-[12.5px] font-semibold text-brand-700 hover:underline">
+        <Link to={SECURITY_PATH} className={`inline-block mt-4 text-[12.5px] font-semibold text-brand-700 hover:underline ${phoneButton}`}>
           Go to Security →
         </Link>
       </div>

@@ -70,7 +70,7 @@ export function NotificationBell({ dealerId }: { dealerId: string }) {
         {unreadCount > 0 && <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[11px] leading-[18px] text-center text-white font-semibold bg-sale">{unreadCount}</span>}
       </button>
       {open && (
-        <div role="menu" aria-label="Notifications" className="absolute right-0 mt-1 w-80 max-h-96 overflow-y-auto bg-white border border-line rounded-lg shadow-lift py-1 text-[13.5px] z-50">
+        <div role="menu" aria-label="Notifications" className="absolute right-0 mt-1 w-80 max-h-96 max-sm:fixed max-sm:inset-x-4 max-sm:top-16 max-sm:mt-0 max-sm:w-auto max-sm:max-h-[min(24rem,calc(100dvh-5rem))] overflow-y-auto overscroll-contain bg-white border border-line rounded-lg shadow-lift py-1 text-[13.5px] z-50">
           {items.length === 0 ? (
             <div className="px-3 py-6 text-center text-steel-500">No notifications yet</div>
           ) : (

@@ -3,6 +3,7 @@ import { Search, X, ChevronUp, ChevronDown, AlertTriangle, GripVertical } from "
 import { catalogService } from "../../services/catalog/catalogService";
 import type { Product } from "../../data/types";
 import { formatINR } from "../../lib/format";
+import { phoneArrow, phoneButton, phoneIcon } from "./phone";
 
 const SEARCH_PAGE_SIZE = 12;
 
@@ -130,7 +131,7 @@ export function AdminProductPicker({
   };
 
   return (
-    <div className="grid md:grid-cols-2 gap-6">
+    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
       <div>
         <h3 className="font-display uppercase text-[12px] text-steel-500 mb-2">Add products</h3>
         <div className="relative mb-3">
@@ -162,7 +163,7 @@ export function AdminProductPicker({
                     type="button"
                     onClick={() => add(p)}
                     disabled={already || selectedIds.length >= maxItems}
-                    className="text-[12px] font-semibold text-brand-700 hover:underline disabled:opacity-40 disabled:no-underline shrink-0"
+                    className={`text-[12px] font-semibold text-brand-700 hover:underline disabled:opacity-40 disabled:no-underline shrink-0 ${phoneButton}`}
                   >
                     {already ? "Added" : "Add"}
                   </button>
@@ -208,9 +209,9 @@ export function AdminProductPicker({
                   endDrag();
                 }}
                 onDragEnd={endDrag}
-                className={`flex items-center gap-2.5 p-2.5 ${dragFrom === i ? "opacity-50" : ""} ${dragOver === i && dragFrom !== i ? "bg-brand-700/10" : ""}`}
+                className={`flex items-center gap-2.5 max-lg:gap-1.5 p-2.5 max-lg:p-2 ${dragFrom === i ? "opacity-50" : ""} ${dragOver === i && dragFrom !== i ? "bg-brand-700/10" : ""}`}
               >
-                <GripVertical className="w-4 h-4 text-steel-500 shrink-0 cursor-grab" aria-hidden />
+                <GripVertical className="w-4 h-4 text-steel-500 shrink-0 cursor-grab max-md:hidden" aria-hidden />
                 <input
                   key={`${id}-${i}`}
                   type="number"
@@ -225,10 +226,10 @@ export function AdminProductPicker({
                     e.preventDefault();
                     applyPosition(i, e.currentTarget);
                   }}
-                  className="w-12 h-8 shrink-0 border border-line text-center text-[12.5px] focus:outline-none focus:border-ink"
+                  className="w-12 max-lg:w-10 h-8 shrink-0 border border-line text-center text-[12.5px] focus:outline-none focus:border-ink"
                 />
                 <div className="flex flex-col shrink-0">
-                  <button type="button" onClick={() => moveTo(i, i - 1)} disabled={i === 0} aria-label="Move up" className="text-steel-500 hover:text-ink disabled:opacity-30">
+                  <button type="button" onClick={() => moveTo(i, i - 1)} disabled={i === 0} aria-label="Move up" className={`text-steel-500 hover:text-ink disabled:opacity-30 ${phoneArrow}`}>
                     <ChevronUp className="w-3.5 h-3.5" />
                   </button>
                   <button
@@ -236,7 +237,7 @@ export function AdminProductPicker({
                     onClick={() => moveTo(i, i + 1)}
                     disabled={i === selectedIds.length - 1}
                     aria-label="Move down"
-                    className="text-steel-500 hover:text-ink disabled:opacity-30"
+                    className={`text-steel-500 hover:text-ink disabled:opacity-30 ${phoneArrow}`}
                   >
                     <ChevronDown className="w-3.5 h-3.5" />
                   </button>
@@ -252,12 +253,12 @@ export function AdminProductPicker({
                     </div>
                   ) : (
                     <>
-                      <div className="text-[12.5px] font-medium line-clamp-1">{product?.name ?? "Loading…"}</div>
+                      <div className="text-[12.5px] font-medium line-clamp-1 max-md:line-clamp-2">{product?.name ?? "Loading…"}</div>
                       <div className="text-[11px] text-steel-500">{product ? formatINR(product.price) : ""}</div>
                     </>
                   )}
                 </div>
-                <button type="button" onClick={() => remove(id)} aria-label="Remove" className="text-steel-500 hover:text-ink shrink-0">
+                <button type="button" onClick={() => remove(id)} aria-label="Remove" className={`text-steel-500 hover:text-ink shrink-0 ${phoneIcon}`}>
                   <X className="w-4 h-4" />
                 </button>
               </div>

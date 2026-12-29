@@ -11,6 +11,7 @@ import { AdminMediaField, mediaPublicUrl } from "../../components/AdminMediaPick
 import { AdminProductPicker } from "../../components/AdminProductPicker";
 import { BlogBlockEditor } from "../../components/BlogBlockEditor";
 import { PageLoader } from "../../../components/ui/Loader";
+import { phoneButton } from "../../components/phone";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -193,7 +194,7 @@ export default function BlogEditor() {
   if (missing) {
     return (
       <div className="p-10 text-[13.5px]">
-        That post doesn't exist (or was deleted). <Link to="/admin/website/blog" className="font-semibold text-brand-700 hover:underline">Back to all posts</Link>
+        That post doesn't exist (or was deleted). <Link to="/admin/website/blog" className={`font-semibold text-brand-700 hover:underline ${phoneButton}`}>Back to all posts</Link>
       </div>
     );
   }
@@ -203,10 +204,10 @@ export default function BlogEditor() {
   const english = lang === "en";
 
   return (
-    <div className="p-6 lg:p-10">
+    <div className="p-4 sm:p-6 lg:p-10">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <Link to="/admin/website/blog" className="text-[12.5px] text-steel-500 hover:underline">← All posts</Link>
+          <Link to="/admin/website/blog" className={`text-[12.5px] text-steel-500 hover:underline ${phoneButton}`}>← All posts</Link>
           <h2 className="font-display text-[13.5px] uppercase">{isNew ? "New post" : "Edit post"}</h2>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -229,7 +230,7 @@ export default function BlogEditor() {
                 role="tab"
                 aria-selected={lang === l.code}
                 onClick={() => setLang(l.code)}
-                className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 text-[13px] font-semibold transition-colors ${lang === l.code ? "border-ink bg-ink text-white" : "border-line bg-white text-ink/75 hover:border-ink"}`}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-4 py-1.5 max-lg:min-h-10 text-[13px] font-semibold transition-colors ${lang === l.code ? "border-ink bg-ink text-white" : "border-line bg-white text-ink/75 hover:border-ink"}`}
               >
                 {l.label}
                 <span className={`h-2 w-2 rounded-full ${hasContent(l.code) ? "bg-emerald-500" : "bg-steel-300"}`} aria-label={hasContent(l.code) ? "has content" : "empty"} />
@@ -239,7 +240,7 @@ export default function BlogEditor() {
           {!english && (
             <div className="flex flex-wrap items-center gap-3 rounded-lg bg-steel-50 p-3 text-[13px] text-steel-700">
               <span>Leave this language empty and visitors will see the English version.</span>
-              <button type="button" onClick={copyFromEnglish} className="btn-outline !px-3 !py-1.5 text-[12px]">Copy the English text here</button>
+              <button type="button" onClick={copyFromEnglish} className="btn-outline !px-3 !py-1.5 max-lg:min-h-10 text-[12px]">Copy the English text here</button>
             </div>
           )}
 
@@ -270,7 +271,7 @@ export default function BlogEditor() {
             </label>
             <p className="text-[12px] text-steel-500">Leave empty to publish as soon as you click Publish. Pick a future date to schedule it.</p>
             {!isNew && (
-              <button type="button" onClick={remove} className="text-[13px] text-sale hover:underline">Delete this post</button>
+              <button type="button" onClick={remove} className={`text-[13px] text-sale hover:underline ${phoneButton}`}>Delete this post</button>
             )}
           </section>
 

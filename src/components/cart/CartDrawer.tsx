@@ -131,10 +131,11 @@ export function CartDrawer({
         aria-modal="true"
         aria-labelledby="cart-drawer-heading"
         aria-hidden={!isCartDrawerOpen}
+        inert={!isCartDrawerOpen}
         className={clsx(
-          "fixed top-0 right-0 z-[96] h-[100dvh] w-[360px] min-[900px]:w-[420px] max-w-full bg-white shadow-lift flex flex-col",
+          "fixed top-0 right-0 z-[96] h-[100dvh] w-[360px] min-[900px]:w-[420px] max-w-full bg-white flex flex-col",
           "transition-transform duration-[260ms] ease-out motion-reduce:transition-none motion-reduce:duration-0",
-          isCartDrawerOpen ? "translate-x-0" : "translate-x-full pointer-events-none"
+          isCartDrawerOpen ? "translate-x-0 shadow-lift" : "translate-x-full pointer-events-none"
         )}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-line shrink-0">
@@ -149,7 +150,7 @@ export function CartDrawer({
             type="button"
             onClick={closeCartDrawer}
             aria-label={t("cart.closeCart")}
-            className="grid place-items-center w-9 h-9 rounded-full hover:bg-steel-50 shrink-0"
+            className="grid place-items-center w-10 h-10 sm:w-9 sm:h-9 rounded-full hover:bg-steel-50 shrink-0"
           >
             <X className="w-5 h-5" />
           </button>

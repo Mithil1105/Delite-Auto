@@ -18,7 +18,7 @@ export const btnDanger = `${btnBase} border border-sale/40 text-sale bg-white ho
 /** Loads data with explicit loading/error states and a reload handle. A request already answered in
  * this visit is shown at once and refreshed behind it (the top bar shows the refresh); anything new
  * flips `loading` true. After `dataChanged()` it refetches without any loader, keeping the screen. */
-export function useApi<T>(loader: () => Promise<T>, deps: unknown[]): { data: T | null; error: ApiError | null; loading: boolean; reload: () => void } {
+export function useApi<T>(loader: () => Promise<T>, deps: unknown[]): { data: T | null; error: ApiError | null; loading: boolean; reload: () => void; refresh: () => void } {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(true);
@@ -83,7 +83,12 @@ export function useApi<T>(loader: () => Promise<T>, deps: unknown[]): { data: T 
   }, [...deps, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
-  return { data, error, loading, reload };
+  /** The same, but the rows on screen stay as they are until the answer comes: no loader and no fading. */
+  const refresh = useCallback(() => {
+    quiet.current = true;
+    setTick((t) => t + 1);
+  }, []);
+  return { data, error, loading, reload, refresh };
 }
 
 /** Asks ahead of time and remembers the answer, so the screen that needs it opens with it. */
@@ -136,7 +141,7 @@ export function ErrorState({ error, onRetry }: { error: ApiError; onRetry?: () =
       <AlertTriangle className="w-6 h-6 mx-auto mb-2 text-sale" aria-hidden />
       <p className="text-[14px] font-medium mb-1">{error.message}</p>
       {onRetry && (
-        <button type="button" onClick={onRetry} className="mt-3 text-[13px] font-semibold underline">
+        <button type="button" onClick={onRetry} className="mt-3 max-sm:mt-1 max-sm:p-2.5 text-[13px] font-semibold underline">
           Try again
         </button>
       )}
@@ -146,7 +151,7 @@ export function ErrorState({ error, onRetry }: { error: ApiError; onRetry?: () =
 
 export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="border border-dashed border-line rounded-lg p-10 text-center bg-white">
+    <div className="border border-dashed border-line rounded-lg p-6 sm:p-10 text-center bg-white">
       <Inbox className="w-7 h-7 mx-auto mb-3 text-steel-300" aria-hidden />
       <h2 className="text-[15px] font-semibold mb-1">{title}</h2>
       {children && <p className="text-[13.5px] text-steel-500 max-w-[48ch] mx-auto">{children}</p>}

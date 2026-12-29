@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { ChevronDown, LayoutGrid, List, SlidersHorizontal, X } from "lucide-react";
 import clsx from "clsx";
 
@@ -135,10 +135,63 @@ export function ChipGroup({
         ))}
       </div>
       {overflow && (
-        <button type="button" onClick={() => setExpanded((e) => !e)} className="mt-3 text-[12.5px] font-semibold text-brand-700 hover:underline">
+        <button type="button" onClick={() => setExpanded((e) => !e)} className="tap mt-3 text-[12.5px] font-semibold text-brand-700 hover:underline">
           {expanded ? showLessLabel : showMoreLabel}
         </button>
       )}
+    </div>
+  );
+}
+
+/* ───────── Filters on a phone ───────── */
+
+/** The filters as a side sheet below `lg`. The page behind stays still, and the "show results" button is always in reach. */
+export function FilterSheet({
+  title,
+  resetLabel,
+  onReset,
+  showLabel,
+  onClose,
+  children,
+}: {
+  title: string;
+  resetLabel: string;
+  onReset?: () => void;
+  showLabel: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  useEffect(() => {
+    const before = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = before;
+    };
+  }, []);
+  return (
+    <div className="fixed inset-0 z-[90] lg:hidden">
+      <div className="absolute inset-0 bg-ink/50" onClick={onClose} />
+      <div className="absolute inset-y-0 right-0 flex w-[88%] max-w-sm flex-col bg-white">
+        <div className="flex shrink-0 items-center justify-between px-5 py-3">
+          <h2 className="font-display uppercase text-lg">{title}</h2>
+          <button type="button" onClick={onClose} aria-label="Close filters" className="-mr-2 grid h-10 w-10 place-items-center rounded-full hover:bg-steel-50">
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-5">
+          <div className="divide-y divide-line rounded-2xl border border-line">{children}</div>
+          {onReset && (
+            <button type="button" onClick={onReset} className="tap mt-4 text-[13px] font-medium underline underline-offset-2 hover:text-brand-700">
+              {resetLabel}
+            </button>
+          )}
+        </div>
+        <div className="shrink-0 border-t border-line px-5 py-3">
+          <button type="button" onClick={onClose} className="btn-pill-dark w-full justify-center">
+            {showLabel}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -175,7 +228,7 @@ export function SortSelect({ value, onChange, options, label, className }: { val
         value={value}
         onChange={(e) => onChange(e.target.value)}
         aria-label={label}
-        className="h-10 w-full min-w-0 cursor-pointer appearance-none rounded-lg border border-line bg-white pl-3.5 pr-9 text-[14px] transition-colors hover:border-ink focus:border-ink focus:outline-none sm:min-w-[9.5rem]"
+        className="h-10 w-full min-w-0 cursor-pointer appearance-none text-ellipsis rounded-lg border border-line bg-white pl-2.5 pr-7 sm:pl-3.5 sm:pr-9 text-[14px] transition-colors hover:border-ink focus:border-ink focus:outline-none sm:min-w-[9.5rem]"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -183,7 +236,7 @@ export function SortSelect({ value, onChange, options, label, className }: { val
           </option>
         ))}
       </select>
-      <ChevronDown className="pointer-events-none absolute right-3 h-4 w-4 text-steel-500" />
+      <ChevronDown className="pointer-events-none absolute right-2 sm:right-3 h-4 w-4 text-steel-500" />
     </label>
   );
 }
@@ -203,7 +256,7 @@ export function ViewToggle({ value, onChange, gridLabel, listLabel }: { value: "
           title={label}
           aria-pressed={value === v}
           onClick={() => onChange(v)}
-          className={clsx("grid h-8 w-9 place-items-center rounded-md transition-all", value === v ? "bg-white text-ink shadow-card" : "text-steel-500 hover:text-ink")}
+          className={clsx("tap grid h-8 w-8 sm:w-9 place-items-center rounded-md transition-all", value === v ? "bg-white text-ink shadow-card" : "text-steel-500 hover:text-ink")}
         >
           <Icon className="h-4 w-4" />
         </button>
@@ -242,7 +295,7 @@ export function ListingToolbar({
   viewSlot: ReactNode;
 }) {
   const badge = activeCount > 0 && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1 text-[11px] text-white">{activeCount}</span>;
-  const buttonBase = "h-10 items-center gap-1.5 rounded-lg border px-3.5 text-[14px] font-medium transition-colors";
+  const buttonBase = "h-10 items-center gap-1.5 rounded-lg border px-2.5 sm:px-3.5 text-[14px] font-medium transition-colors";
   return (
     <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div className="min-w-0">

@@ -37,11 +37,11 @@ export function AdminToastProvider({ children }: { children: ReactNode }) {
         <div
           role="status"
           className={clsx(
-            "fixed bottom-6 right-6 z-[100] flex items-center gap-2 px-4 py-3 text-[13.5px] font-semibold shadow-lift text-white",
+            "fixed bottom-6 right-6 max-sm:inset-x-3 max-sm:bottom-3 z-[100] flex items-center gap-2 px-4 py-3 text-[13.5px] font-semibold shadow-lift text-white",
             toast.kind === "success" ? "bg-ink" : "bg-sale"
           )}
         >
-          {toast.kind === "success" ? <CheckCircle2 className="w-4 h-4" /> : <XCircle className="w-4 h-4" />}
+          {toast.kind === "success" ? <CheckCircle2 className="w-4 h-4 shrink-0" /> : <XCircle className="w-4 h-4 shrink-0" />}
           {toast.message}
         </div>
       )}

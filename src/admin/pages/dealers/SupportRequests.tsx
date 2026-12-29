@@ -20,14 +20,14 @@ export function SupportRequests() {
   const [page, setPage] = useState(1);
   const { block, rowsOnPage } = blockFor(page, undefined, BLOCK_SIZE);
   const load = (wanted: string) => () => adminDealers.supportRequests({ status: wanted || undefined, page: block, pageSize: BLOCK_SIZE });
-  const { data, error, loading, reload } = useApi(load(status), [status, block]);
+  const { data, error, loading, reload, refresh } = useApi(load(status), [status, block]);
   useWarm(!!data, [...SUPPORT_STATUSES, ""].map(load));
-  useAdminPendingOrdersRealtime(true, reload);
+  useAdminPendingOrdersRealtime(true, refresh);
   const totalPages = data ? pagesFor(data.total) : 1;
   const { go, listTop } = usePaging({ page, totalPages: data && !loading && !error ? totalPages : null, setPage });
 
   return (
-    <div className="p-6 lg:p-10 max-w-5xl" style={ADMIN_ACCENT_STYLE}>
+    <div className="p-4 sm:p-6 lg:p-10 max-w-5xl" style={ADMIN_ACCENT_STYLE}>
       <h2 className="font-display uppercase text-[15px] mb-1">Support requests</h2>
       <p className="text-[12.5px] text-steel-500 mb-5">Problems raised from the dealer portal. Your reply and status are shown to the dealer.</p>
       <label className="sr-only" htmlFor="sup-status">Show</label>

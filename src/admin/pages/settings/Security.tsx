@@ -4,6 +4,7 @@ import { supabase } from "../../../lib/supabaseClient";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { useAuth } from "../../../context/AuthContext";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneButton } from "../../components/phone";
 
 interface Factor {
   id: string;
@@ -94,7 +95,7 @@ export default function Security() {
   const verifiedFactor = factors?.find((f) => f.status === "verified");
 
   return (
-    <div className="p-6 lg:p-10 max-w-xl">
+    <div className="p-4 sm:p-6 lg:p-10 max-w-xl">
       <h2 className="font-display uppercase text-[13.5px] mb-1">Security</h2>
       <p className="text-[12px] text-steel-500 mb-6">Two-factor authentication for your own admin account.</p>
 
@@ -117,7 +118,7 @@ export default function Security() {
           <div className="flex-1">
             <p className="font-semibold text-[13.5px]">Two-factor authentication is on</p>
             <p className="text-[12.5px] text-steel-500 mt-1">You'll be asked for a code from your authenticator app each time you sign in to /admin/login.</p>
-            <button type="button" disabled={busy} onClick={() => unenroll(verifiedFactor.id)} className="mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-sale hover:underline disabled:opacity-50">
+            <button type="button" disabled={busy} onClick={() => unenroll(verifiedFactor.id)} className={`mt-3 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-sale hover:underline disabled:opacity-50 ${phoneButton}`}>
               <ShieldOff className="w-3.5 h-3.5" /> Turn off
             </button>
           </div>
@@ -137,10 +138,10 @@ export default function Security() {
             className="w-full h-10 px-3 border border-line text-[14px] mb-3"
           />
           <div className="flex gap-2">
-            <button type="button" disabled={busy || verifyCode.length !== 6} onClick={confirmEnroll} className="btn-dark !px-4 !py-2 text-[12.5px] disabled:opacity-50">
+            <button type="button" disabled={busy || verifyCode.length !== 6} onClick={confirmEnroll} className="btn-dark !px-4 !py-2 max-lg:min-h-10 text-[12.5px] disabled:opacity-50">
               Confirm
             </button>
-            <button type="button" onClick={() => { setEnrolling(false); setQrSvg(null); setSecret(null); }} className="btn-ghost !px-4 !py-2 text-[12.5px]">
+            <button type="button" onClick={() => { setEnrolling(false); setQrSvg(null); setSecret(null); }} className="btn-ghost !px-4 !py-2 max-lg:min-h-10 text-[12.5px]">
               Cancel
             </button>
           </div>
@@ -148,7 +149,7 @@ export default function Security() {
       ) : (
         <div className="card-surface p-5">
           <p className="text-[13.5px] text-steel-600 mb-3">Not enabled. Recommended for every admin account, especially owner and admin.</p>
-          <button type="button" disabled={busy} onClick={startEnroll} className="btn-dark !px-4 !py-2 text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-50">
+          <button type="button" disabled={busy} onClick={startEnroll} className="btn-dark !px-4 !py-2 max-lg:min-h-10 text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-50">
             <ShieldCheck className="w-4 h-4" /> Set up two-factor authentication
           </button>
         </div>

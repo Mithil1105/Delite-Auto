@@ -75,7 +75,7 @@ export function PageLoader({ label = "Loading…" }: { label?: string }) {
   }, []);
   const shown = useOnlyOne(waited);
   return (
-    <div role="status" className={`flex min-h-[50vh] w-full flex-col items-center justify-center gap-3 text-[13.5px] text-steel-500 ${shown ? "" : "invisible"}`}>
+    <div role="status" data-page-loading className={`flex min-h-[50vh] w-full flex-col items-center justify-center gap-3 text-[13.5px] text-steel-500 ${shown ? "" : "invisible"}`}>
       <LoaderMark className="loader-mark" />
       <span>{label}</span>
     </div>

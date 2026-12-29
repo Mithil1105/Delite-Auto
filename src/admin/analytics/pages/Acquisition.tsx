@@ -47,10 +47,10 @@ export default function Acquisition() {
       {selected && (
         <Panel className="mt-5" title={selected.label} subtitle={`${LABELS[group]} drill-down`} actions={
           <div className="flex gap-2">
-            {group === "channel" && <button type="button" className="btn-outline !px-3 !py-1.5" onClick={() => setFilters({ source: selected.label })}>Filter all reports to this channel</button>}
-            <button type="button" className="btn-ghost !px-3 !py-1.5" onClick={() => setSelected(null)}>Close</button>
+            {group === "channel" && <button type="button" className="btn-outline !px-3 !py-1.5 max-lg:min-h-10" onClick={() => setFilters({ source: selected.label })}>Filter all reports to this channel</button>}
+            <button type="button" className="btn-ghost !px-3 !py-1.5 max-lg:min-h-10" onClick={() => setSelected(null)}>Close</button>
           </div>}>
-          <div className="grid md:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <FunnelBars steps={[
               { label: "Sessions", value: selected.sessions }, { label: "Added to cart", value: selected.add_sessions },
               { label: "Started checkout", value: selected.checkout_sessions }, { label: "Purchased", value: selected.purchase_sessions }]} />

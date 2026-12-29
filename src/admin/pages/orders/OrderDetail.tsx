@@ -6,6 +6,7 @@ import { formatINR } from "../../../lib/format";
 import { useAdminToast } from "../../components/AdminToastProvider";
 import { Panel, KeyValue, Badge } from "../../analytics/ui";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneButton } from "../../components/phone";
 
 interface OrderRow {
   id: string;
@@ -116,8 +117,8 @@ export default function OrderDetail() {
 
   if (!order) {
     return (
-      <div className="p-6 lg:p-10">
-        <button type="button" onClick={() => navigate("/admin/orders")} className="text-[12.5px] font-semibold text-brand-700 hover:underline mb-4">← Back to Orders</button>
+      <div className="p-4 sm:p-6 lg:p-10">
+        <button type="button" onClick={() => navigate("/admin/orders")} className={`text-[12.5px] font-semibold text-brand-700 hover:underline mb-4 ${phoneButton}`}>← Back to Orders</button>
         <Loader />
       </div>
     );
@@ -126,15 +127,15 @@ export default function OrderDetail() {
   const latestFailedEmail = emails.find((e) => e.status === "failed");
 
   return (
-    <div className="p-6 lg:p-10 max-w-3xl space-y-5">
-      <button type="button" onClick={() => navigate("/admin/orders")} className="text-[12.5px] font-semibold text-brand-700 hover:underline">← Back to Orders</button>
+    <div className="p-4 sm:p-6 lg:p-10 max-w-3xl space-y-5">
+      <button type="button" onClick={() => navigate("/admin/orders")} className={`text-[12.5px] font-semibold text-brand-700 hover:underline ${phoneButton}`}>← Back to Orders</button>
 
       <Panel
         title={order.odoo_order_name ?? order.id.slice(0, 8)}
         subtitle={`Placed ${new Date(order.created_at).toLocaleString()}`}
         actions={
           order.odoo_sale_order_id ? (
-            <button type="button" disabled={opening} onClick={openInOdoo} className="btn-outline !px-3 !py-1.5 text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-50">
+            <button type="button" disabled={opening} onClick={openInOdoo} className="btn-outline !px-3 !py-1.5 max-lg:min-h-10 text-[12.5px] inline-flex items-center gap-1.5 disabled:opacity-50">
               Open in Odoo <ExternalLink className="w-3.5 h-3.5" />
             </button>
           ) : undefined
@@ -163,7 +164,7 @@ export default function OrderDetail() {
             ]}
           />
           {attempt.odoo_sync_pending && (
-            <button type="button" disabled={retryingOdoo} onClick={retryOdoo} className="btn-outline !px-3 !py-1.5 text-[12.5px] mt-3 disabled:opacity-50">
+            <button type="button" disabled={retryingOdoo} onClick={retryOdoo} className="btn-outline !px-3 !py-1.5 max-lg:min-h-10 text-[12.5px] mt-3 disabled:opacity-50">
               {retryingOdoo ? "Retrying…" : "Retry Odoo sync"}
             </button>
           )}
@@ -173,12 +174,12 @@ export default function OrderDetail() {
       <Panel title="Email confirmation">
         {emails.length === 0 && <p className="text-[13px] text-steel-500">No email activity recorded for this order.</p>}
         {emails.map((e) => (
-          <div key={e.id} className="flex items-center justify-between py-2 border-b border-line last:border-b-0 text-[13px]">
+          <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 py-2 border-b border-line last:border-b-0 text-[13px]">
             <span>{e.email_type}</span>
             <div className="flex items-center gap-2">
               <Badge tone={e.status === "sent" ? "good" : e.status === "failed" ? "bad" : "neutral"}>{e.status}</Badge>
               {e.status === "failed" && (
-                <button type="button" disabled={retryingEmail === e.id} onClick={() => retryEmail(e.id)} className="btn-outline !px-2.5 !py-1 text-[12px] disabled:opacity-50">
+                <button type="button" disabled={retryingEmail === e.id} onClick={() => retryEmail(e.id)} className="btn-outline !px-2.5 !py-1 max-lg:min-h-10 text-[12px] disabled:opacity-50">
                   {retryingEmail === e.id ? "Retrying…" : "Retry"}
                 </button>
               )}

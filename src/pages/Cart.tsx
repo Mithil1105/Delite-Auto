@@ -65,28 +65,28 @@ export default function Cart() {
             return (
               <div key={variantId ? `${product.id}-${variantId}` : product.id} className="flex gap-4 py-5">
                 <Link to={`/product/${product.slug}`} className="shrink-0">
-                  <ProductMedia src={product.primaryImage ?? productImages[product.id]} alt={product.name} icon={product.icon} className="w-24 h-24" iconClassName="w-8 h-8" />
+                  <ProductMedia src={product.primaryImage ?? productImages[product.id]} alt={product.name} icon={product.icon} className="w-20 h-20 sm:w-24 sm:h-24" iconClassName="w-8 h-8" />
                 </Link>
                 <div className="flex-1 min-w-0 flex flex-col">
                   {brandName && <span className="font-mono text-[11px] uppercase tracking-widish text-steel-500">{brandName}</span>}
-                  <Link to={`/product/${product.slug}`} className="font-semibold text-[14.5px] leading-snug hover:text-accent transition-colors truncate">
+                  <Link to={`/product/${product.slug}`} className="font-semibold text-[14.5px] leading-snug hover:text-accent transition-colors line-clamp-2 sm:line-clamp-1">
                     {product.name}
                   </Link>
                   {variantLabel && <span className="text-[12px] text-steel-500">{variantLabel}</span>}
-                  <div className="mt-auto flex items-center justify-between pt-3">
+                  <div className="mt-auto flex items-center justify-between gap-2 pt-3">
                     <div className="flex items-center border border-line">
-                      <button onClick={() => setQuantity(product.id, qty - 1, variantId)} className="w-8 h-8 grid place-items-center hover:bg-steel-50" aria-label="Decrease">
+                      <button onClick={() => setQuantity(product.id, qty - 1, variantId)} className="w-9 h-10 sm:w-8 sm:h-8 grid place-items-center hover:bg-steel-50" aria-label="Decrease">
                         <Minus className="w-3.5 h-3.5" />
                       </button>
-                      <span className="w-8 text-center font-mono text-[13px]">{qty}</span>
-                      <button onClick={() => setQuantity(product.id, qty + 1, variantId)} className="w-8 h-8 grid place-items-center hover:bg-steel-50" aria-label="Increase">
+                      <span className="w-7 sm:w-8 text-center font-mono text-[13px]">{qty}</span>
+                      <button onClick={() => setQuantity(product.id, qty + 1, variantId)} className="w-9 h-10 sm:w-8 sm:h-8 grid place-items-center hover:bg-steel-50" aria-label="Increase">
                         <Plus className="w-3.5 h-3.5" />
                       </button>
                     </div>
                     <span className="price font-semibold text-[14.5px]">{formatINR(unitPrice * qty)}</span>
                   </div>
                 </div>
-                <button aria-label="Remove item" className="text-steel-300 hover:text-accent transition-colors shrink-0" onClick={() => removeLine(product.id, variantId)}>
+                <button aria-label="Remove item" className="text-steel-300 hover:text-accent transition-colors shrink-0 px-3 -mx-3 sm:px-0 sm:mx-0" onClick={() => removeLine(product.id, variantId)}>
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>

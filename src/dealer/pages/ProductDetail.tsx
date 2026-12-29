@@ -35,7 +35,7 @@ export function ProductDetail() {
       )}
       {data && (
         <>
-          <div className="grid lg:grid-cols-2 gap-8 lg:gap-10 mb-10 items-start">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-8 lg:gap-10 mb-10 items-start">
             {/* `media`/`related` fall back to [] — keeps this page from breaking against an older
                 deployed dealer-portal function that hasn't shipped these fields yet. */}
             <Gallery media={data.product.media ?? []} name={data.product.name} />
@@ -43,16 +43,16 @@ export function ProductDetail() {
           </div>
 
           {data.product.description && (
-            <section className="max-w-3xl mb-12 pt-8 border-t border-line">
+            <section className="max-w-3xl mb-8 pt-6 sm:mb-12 sm:pt-8 border-t border-line">
               <h2 className="text-lg font-semibold mb-3">Description</h2>
-              <p className="text-[14.5px] text-steel-700 leading-relaxed whitespace-pre-line">{data.product.description}</p>
+              <p className="text-[14.5px] text-steel-700 leading-relaxed whitespace-pre-line break-words">{data.product.description}</p>
             </section>
           )}
 
           {(data.related ?? []).length > 0 && (
             <section className="pt-8 border-t border-line">
               <h2 className="text-lg font-semibold mb-4">More products in your catalogue</h2>
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {data.related.map((p) => <ProductCard key={p.templateId} product={p} />)}
               </div>
             </section>
@@ -65,8 +65,8 @@ export function ProductDetail() {
 
 function Breadcrumbs({ product }: { product?: CatalogProduct }) {
   return (
-    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[12.5px] text-steel-500 mb-4 flex-wrap">
-      <Link to="/catalog" className="hover:text-ink inline-flex items-center gap-1">
+    <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[12.5px] text-steel-500 mb-2 sm:mb-4 flex-wrap">
+      <Link to="/catalog" className="hover:text-ink inline-flex max-sm:min-h-10 items-center gap-1">
         <ArrowLeft className="w-3.5 h-3.5" aria-hidden /> My catalogue
       </Link>
       {product?.categories[0] && (
@@ -78,7 +78,7 @@ function Breadcrumbs({ product }: { product?: CatalogProduct }) {
       {product && (
         <>
           <ChevronRight className="w-3 h-3" aria-hidden />
-          <span className="text-ink truncate max-w-[40ch]">{product.name}</span>
+          <span className="text-ink min-w-0 truncate max-w-[40ch]">{product.name}</span>
         </>
       )}
     </nav>
@@ -122,7 +122,7 @@ function Gallery({ media, name }: { media: ProductMediaItem[]; name: string }) {
               type="button"
               aria-label="Previous image"
               onClick={() => setIndex((i) => (i - 1 + usable.length) % usable.length)}
-              className="absolute left-2 top-1/2 -translate-y-1/2 grid place-items-center w-8 h-8 rounded-full bg-white/90 border border-line hover:bg-white"
+              className="absolute left-2 top-1/2 -translate-y-1/2 grid place-items-center w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-white/90 border border-line hover:bg-white"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -130,7 +130,7 @@ function Gallery({ media, name }: { media: ProductMediaItem[]; name: string }) {
               type="button"
               aria-label="Next image"
               onClick={() => setIndex((i) => (i + 1) % usable.length)}
-              className="absolute right-2 top-1/2 -translate-y-1/2 grid place-items-center w-8 h-8 rounded-full bg-white/90 border border-line hover:bg-white"
+              className="absolute right-2 top-1/2 -translate-y-1/2 grid place-items-center w-10 h-10 sm:w-8 sm:h-8 rounded-full bg-white/90 border border-line hover:bg-white"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -138,7 +138,7 @@ function Gallery({ media, name }: { media: ProductMediaItem[]; name: string }) {
         )}
       </div>
       {usable.length > 1 && (
-        <div className="flex gap-2 mt-3 flex-wrap" role="tablist" aria-label="Product images">
+        <div className="flex gap-2 mt-3 sm:flex-wrap max-sm:-mx-0.5 max-sm:overflow-x-auto max-sm:p-0.5 max-sm:[scrollbar-width:none] max-sm:[&::-webkit-scrollbar]:hidden" role="tablist" aria-label="Product images">
           {usable.map((m, i) => (
             <button
               key={m.id}
@@ -195,7 +195,7 @@ function DetailPanel({ product }: { product: CatalogProduct }) {
       {product.categories[0] && (
         <div className="font-mono text-[11px] uppercase tracking-widest text-steel-500 mb-1.5">{product.categories[0]}</div>
       )}
-      <h1 className="text-2xl font-semibold leading-tight mb-1">{product.name}</h1>
+      <h1 className="text-2xl font-semibold leading-tight mb-1 break-words">{product.name}</h1>
       {product.sku && <p className="text-[12.5px] text-steel-500">SKU {product.sku}</p>}
 
       <div className="mt-4 pt-4 border-t border-line">
@@ -253,14 +253,14 @@ function DetailPanel({ product }: { product: CatalogProduct }) {
       {selected?.orderable && (
         // The website's product-page buttons: a pill stepper, then two full-width buttons.
         <div className="mt-5 pt-5 border-t border-line flex flex-col gap-3">
-          <div className="flex h-9 w-fit items-center overflow-hidden rounded-full border border-line bg-white" role="group" aria-label="Quantity">
-            <button type="button" className="grid h-full w-9 place-items-center transition-colors hover:bg-steel-50 active:bg-steel-100 disabled:opacity-40" aria-label="Decrease quantity" disabled={qty - step < selected.minQty} onClick={() => setQty((q) => q - step)}><Minus className="w-3 h-3" /></button>
+          <div className="flex h-11 sm:h-9 w-fit items-center overflow-hidden rounded-full border border-line bg-white" role="group" aria-label="Quantity">
+            <button type="button" className="grid h-full w-12 sm:w-9 place-items-center transition-colors hover:bg-steel-50 active:bg-steel-100 disabled:opacity-40" aria-label="Decrease quantity" disabled={qty - step < selected.minQty} onClick={() => setQty((q) => q - step)}><Minus className="w-3 h-3" /></button>
             <span className="min-w-8 px-1 text-center font-mono text-[13px]" aria-live="polite">{qty}</span>
-            <button type="button" className="grid h-full w-9 place-items-center transition-colors hover:bg-steel-50 active:bg-steel-100" aria-label="Increase quantity" onClick={() => setQty((q) => q + step)}><Plus className="w-3 h-3" /></button>
+            <button type="button" className="grid h-full w-12 sm:w-9 place-items-center transition-colors hover:bg-steel-50 active:bg-steel-100" aria-label="Increase quantity" onClick={() => setQty((q) => q + step)}><Plus className="w-3 h-3" /></button>
           </div>
           <button type="button" onClick={add} className="btn-pill-dark w-full !py-3.5">Add to Cart</button>
           <RequestNow key={`${product.templateId}-${selected.variantId}`} product={product} variant={selected} quantity={qty} />
-          {msg?.ok && <button type="button" onClick={() => navigate("/cart")} className="self-start text-[13px] underline inline-flex items-center gap-1"><Check className="w-4 h-4" aria-hidden /> View cart</button>}
+          {msg?.ok && <button type="button" onClick={() => navigate("/cart")} className="self-start max-sm:min-h-10 text-[13px] underline inline-flex items-center gap-1"><Check className="w-4 h-4" aria-hidden /> View cart</button>}
         </div>
       )}
       {selected?.orderable && (selected.minQty > 1 || step > 1) && (

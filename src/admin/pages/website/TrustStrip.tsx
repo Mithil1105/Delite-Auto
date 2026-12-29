@@ -9,6 +9,7 @@ import { PreviewFrame } from "../../components/PreviewFrame";
 import { EditorToolbar } from "../../components/EditorToolbar";
 import { TRUST_STRIP_SECTION_KEY, TrustStrip, type TrustStripContent, type TrustStripIcon, type TrustStripItem } from "../../../components/product/TrustStrip";
 import { PageLoader } from "../../../components/ui/Loader";
+import { phoneButton, phoneIcon } from "../../components/phone";
 
 const inputClass = "w-full h-11 px-3.5 border border-line bg-white text-[14px] focus:outline-none focus:border-ink transition-colors";
 const labelClass = "block text-[12px] uppercase tracking-wide mb-1.5 text-steel-500";
@@ -90,8 +91,8 @@ export default function TrustStripEditor() {
   if (!section) return <PageLoader />;
 
   return (
-    <div className="p-6 lg:p-10 max-w-3xl">
-      <div className="flex items-center justify-between mb-2">
+    <div className="p-4 sm:p-6 lg:p-10 max-w-3xl">
+      <div className="flex items-center justify-between mb-2 max-lg:flex-wrap max-lg:gap-3">
         <h2 className="font-display uppercase text-[13.5px]">Product page strip</h2>
         <EditorToolbar dirty={dirty} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo} />
       </div>
@@ -102,9 +103,9 @@ export default function TrustStripEditor() {
         {items.map((item, index) => (
           <div key={item.id} className="card-surface p-4 space-y-3">
             <div className="flex items-center justify-between"><strong className="text-sm">Message {index + 1}</strong><div className="flex gap-2">
-              <button type="button" disabled={index === 0} onClick={() => moveItem(index, -1)} aria-label={`Move message ${index + 1} up`} className="text-sm disabled:opacity-30">↑</button>
-              <button type="button" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)} aria-label={`Move message ${index + 1} down`} className="text-sm disabled:opacity-30">↓</button>
-              <button type="button" disabled={items.length === 1} onClick={() => update({ items: items.filter((entry) => entry.id !== item.id) })} className="text-sm text-red-600 disabled:opacity-30">Remove</button>
+              <button type="button" disabled={index === 0} onClick={() => moveItem(index, -1)} aria-label={`Move message ${index + 1} up`} className={`text-sm disabled:opacity-30 ${phoneIcon}`}>↑</button>
+              <button type="button" disabled={index === items.length - 1} onClick={() => moveItem(index, 1)} aria-label={`Move message ${index + 1} down`} className={`text-sm disabled:opacity-30 ${phoneIcon}`}>↓</button>
+              <button type="button" disabled={items.length === 1} onClick={() => update({ items: items.filter((entry) => entry.id !== item.id) })} className={`text-sm text-red-600 disabled:opacity-30 ${phoneButton}`}>Remove</button>
             </div></div>
             <label className={labelClass}>Message text<input className={inputClass} value={item.text} onChange={(e) => updateItem(item.id, { text: e.target.value })} placeholder="30-day money-back guarantee" /></label>
             <label className={labelClass}>Icon<select className={inputClass} value={item.icon ?? ""} onChange={(e) => updateItem(item.id, { icon: (e.target.value || null) as TrustStripIcon | null })}>{iconOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select></label>
@@ -112,9 +113,9 @@ export default function TrustStripEditor() {
         ))}
         <div className="flex flex-wrap items-center gap-5">
           <label className="text-sm">Change message every <input type="number" min="1" max="60" step="0.5" className="w-20 rounded border border-line px-2 py-1" value={(form.intervalMs ?? 3200) / 1000} onChange={(e) => update({ intervalMs: Math.min(60000, Math.max(1000, Number(e.target.value) * 1000 || 1000)) })} /> seconds</label>
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={form.showIcons ?? true} onChange={(e) => update({ showIcons: e.target.checked })} />Show icons</label>
+          <label className="flex items-center gap-2 max-lg:min-h-10 text-sm"><input type="checkbox" checked={form.showIcons ?? true} onChange={(e) => update({ showIcons: e.target.checked })} />Show icons</label>
         </div>
-        <label className="flex items-center gap-2 text-[13.5px]">
+        <label className="flex items-center gap-2 max-lg:min-h-10 text-[13.5px]">
           <input type="checkbox" checked={visible} onChange={(e) => { setVisible(e.target.checked); setDirty(true); }} />
           Show the strip on product pages
         </label>

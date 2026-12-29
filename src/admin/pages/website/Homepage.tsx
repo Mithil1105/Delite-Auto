@@ -15,6 +15,7 @@ import { FullHomePreview } from "../../components/FullHomePreview";
 import { SectionInspector, sectionFields } from "../../components/SectionInspector";
 import type { HeroContentOverride } from "../../../components/Hero";
 import { PageLoader } from "../../../components/ui/Loader";
+import { phoneArrow, phoneButton, phoneIcon } from "../../components/phone";
 
 /** Hero has its own materially different, already-fully-featured dedicated editor (see
  * SectionInspector's doc comment) — the inspector shows a summary + "Open full editor" link for
@@ -180,18 +181,18 @@ export default function Homepage() {
   const previewSections = sections.map((s) => (s.sectionId === selectedSectionId ? { ...s, content: liveContent } : s));
 
   return (
-    <div className="p-6 lg:p-8">
-      <div className="flex items-center justify-between mb-4">
+    <div className="p-4 sm:p-6 lg:p-8">
+      <div className="flex items-center justify-between gap-3 mb-4">
         <div>
           <h2 className="font-display uppercase text-[13.5px]">Homepage</h2>
           <p className="text-[12.5px] text-steel-500">Select a section to edit it — the preview updates as you type.</p>
         </div>
-        <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark disabled:opacity-50">
+        <button type="button" onClick={onPublish} disabled={publishing} className="btn-dark shrink-0 disabled:opacity-50">
           {publishing ? "Publishing…" : "Publish"}
         </button>
       </div>
 
-      <div className="grid lg:grid-cols-[280px_1fr_360px] gap-4 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr_360px] gap-4 items-start">
         {/* Navigator */}
         <div className="flex flex-col divide-y divide-line border border-line bg-white">
           {sections.map((s, i) => {
@@ -220,10 +221,10 @@ export default function Homepage() {
                   <div className="text-[10.5px] text-steel-500">{STATUS_LABEL[status]}</div>
                 </div>
                 <div className="flex flex-col shrink-0" onClick={(e) => e.stopPropagation()}>
-                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className="text-steel-500 hover:text-ink disabled:opacity-30">
+                  <button type="button" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up" className={`text-steel-500 hover:text-ink disabled:opacity-30 ${phoneArrow}`}>
                     <ChevronUp className="w-3 h-3" />
                   </button>
-                  <button type="button" onClick={() => move(i, 1)} disabled={i === sections.length - 1} aria-label="Move down" className="text-steel-500 hover:text-ink disabled:opacity-30">
+                  <button type="button" onClick={() => move(i, 1)} disabled={i === sections.length - 1} aria-label="Move down" className={`text-steel-500 hover:text-ink disabled:opacity-30 ${phoneArrow}`}>
                     <ChevronDown className="w-3 h-3" />
                   </button>
                 </div>
@@ -231,7 +232,8 @@ export default function Homepage() {
                   type="button"
                   onClick={(e) => { e.stopPropagation(); toggleVisible(s); }}
                   disabled={s.isRequired}
-                  className="text-steel-500 hover:text-ink disabled:opacity-30 shrink-0"
+                  className={`text-steel-500 hover:text-ink disabled:opacity-30 shrink-0 ${phoneIcon}`}
+                  aria-label={s.visible ? "Hide section" : "Show section"}
                   title={s.isRequired ? "Required — always visible" : s.visible ? "Hide" : "Show"}
                 >
                   {s.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
@@ -242,14 +244,14 @@ export default function Homepage() {
         </div>
 
         {/* Preview */}
-        <div>
+        <div className="min-w-0">
           <PreviewFrame>
             {(breakpoint) => <FullHomePreview sections={previewSections} selectedSectionId={selectedSectionId} previewBreakpoint={breakpoint} />}
           </PreviewFrame>
         </div>
 
         {/* Inspector */}
-        <div className="border border-line bg-white p-4 lg:sticky lg:top-4 max-h-[720px] overflow-y-auto">
+        <div className="border border-line bg-white p-4 lg:sticky lg:top-4 lg:max-h-[720px] lg:overflow-y-auto">
           {!selected ? (
             <p className="text-[12.5px] text-steel-500">Select a section from the list to edit it.</p>
           ) : DEDICATED_EDITOR[selected.sectionKey] ? (
@@ -259,7 +261,7 @@ export default function Homepage() {
                 <p>Fixed banner image — only the "Shop Now" link target is editable.</p>
                 <p className="font-mono text-[11.5px]">{(selected.content as HeroContentOverride).ctaLink || "/shop"}</p>
               </div>
-              <Link to={DEDICATED_EDITOR[selected.sectionKey]} className="text-[12.5px] font-semibold text-brand-700 hover:underline">
+              <Link to={DEDICATED_EDITOR[selected.sectionKey]} className={`text-[12.5px] font-semibold text-brand-700 hover:underline ${phoneButton}`}>
                 Open full editor →
               </Link>
             </div>
@@ -267,7 +269,7 @@ export default function Homepage() {
             <p className="text-[12.5px] text-steel-500">No editor available for this section yet.</p>
           ) : (
             <div>
-              <div className="flex items-center justify-between mb-3">
+              <div className="flex items-center justify-between mb-3 max-lg:flex-wrap max-lg:gap-3">
                 <h3 className="font-display uppercase text-[12px] text-steel-500">{sectionFields[selected.sectionKey].title}</h3>
                 <EditorToolbar dirty={dirty} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo} />
               </div>
@@ -284,7 +286,7 @@ export default function Homepage() {
                   aria-label="Show this section on the website"
                   disabled={selected.isRequired}
                   onClick={() => toggleVisible(selected)}
-                  className={clsx("relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-40", selected.visible ? "bg-emerald-600" : "bg-steel-300")}
+                  className={clsx("relative h-6 w-11 shrink-0 rounded-full max-lg:after:absolute max-lg:after:-inset-2 max-lg:after:content-[''] transition-colors disabled:opacity-40", selected.visible ? "bg-emerald-600" : "bg-steel-300")}
                 >
                   <span className={clsx("absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-[left]", selected.visible ? "left-[22px]" : "left-0.5")} />
                 </button>

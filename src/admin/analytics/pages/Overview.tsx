@@ -10,6 +10,7 @@ import { FunnelBars, RankedBars, TrendChart } from "../charts";
 import { fmtDuration, fmtMoney, fmtNumber, fmtPercent, fmtSince, ratio } from "../format";
 import { IdentityLabel, LocationText, ProductCell } from "../cells";
 import { CartDetailDrawer, CustomerJourneyDrawer, SessionJourneyDrawer } from "../drawers";
+import { phoneButton } from "../../components/phone";
 
 function insightText(i: Insight, name: (id: number) => string): string {
   const p = i.params;
@@ -106,12 +107,12 @@ export default function AnalyticsOverview() {
             </Async>
           </Panel>
 
-          <div className="grid lg:grid-cols-2 gap-5">
-            <Panel title="Conversion funnel" subtitle="Distinct sessions reaching each step" actions={<Link to={shortcut("/admin/analytics/conversion")} className="text-[12px] font-semibold text-brand-500 hover:underline">Full funnel</Link>}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <Panel title="Conversion funnel" subtitle="Distinct sessions reaching each step" actions={<Link to={shortcut("/admin/analytics/conversion")} className={`text-[12px] font-semibold text-brand-500 hover:underline ${phoneButton}`}>Full funnel</Link>}
               help="Each step counts distinct sessions, never raw events. Steps are not forced to be strictly sequential.">
               <Async state={funnel} empty={(d) => d.steps[0].sessions === 0} rows={5}>{(d) => <FunnelBars steps={d.steps.map((s) => ({ label: s.label, value: s.sessions }))} />}</Async>
             </Panel>
-            <Panel title="Top products" subtitle="By product views" actions={<Link to={shortcut("/admin/analytics/products")} className="text-[12px] font-semibold text-brand-500 hover:underline">All products</Link>}>
+            <Panel title="Top products" subtitle="By product views" actions={<Link to={shortcut("/admin/analytics/products")} className={`text-[12px] font-semibold text-brand-500 hover:underline ${phoneButton}`}>All products</Link>}>
               <Async state={products} empty={(d) => d.length === 0} rows={5}>
                 {(d) => <ul className="divide-y divide-line">{d.map((r) => (
                   <li key={r.odoo_template_id} className="py-2 flex items-center justify-between gap-3">
@@ -120,16 +121,16 @@ export default function AnalyticsOverview() {
                   </li>))}</ul>}
               </Async>
             </Panel>
-            <Panel title="Traffic sources" actions={<Link to={shortcut("/admin/analytics/acquisition")} className="text-[12px] font-semibold text-brand-500 hover:underline">Acquisition</Link>}>
+            <Panel title="Traffic sources" actions={<Link to={shortcut("/admin/analytics/acquisition")} className={`text-[12px] font-semibold text-brand-500 hover:underline ${phoneButton}`}>Acquisition</Link>}>
               <Async state={sources} empty={(d) => d.length === 0} rows={4}>{(d) => <RankedBars rows={d.map((r) => ({ label: r.label, value: r.sessions, sub: `${fmtNumber(r.orders)} orders` }))} />}</Async>
             </Panel>
-            <Panel title="Top cities" actions={<Link to={shortcut("/admin/analytics/geography")} className="text-[12px] font-semibold text-brand-500 hover:underline">Geography</Link>}>
+            <Panel title="Top cities" actions={<Link to={shortcut("/admin/analytics/geography")} className={`text-[12px] font-semibold text-brand-500 hover:underline ${phoneButton}`}>Geography</Link>}>
               <Async state={geo} empty={(d) => d.length === 0} rows={4}>{(d) => <RankedBars rows={d.map((r) => ({ label: r.label, sub: r.parent || undefined, value: r.sessions }))} />}</Async>
             </Panel>
           </div>
 
-          <div className="grid lg:grid-cols-2 gap-5">
-            <Panel title="Abandoned carts" subtitle={carts.data ? `${carts.data.total} in this period` : undefined} actions={<Link to={shortcut("/admin/analytics/carts")} className="text-[12px] font-semibold text-brand-500 hover:underline">View abandoned carts</Link>}>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <Panel title="Abandoned carts" subtitle={carts.data ? `${carts.data.total} in this period` : undefined} actions={<Link to={shortcut("/admin/analytics/carts")} className={`text-[12px] font-semibold text-brand-500 hover:underline ${phoneButton}`}>View abandoned carts</Link>}>
               <Async state={carts} empty={(d) => d.rows.length === 0} rows={4}>
                 {(d) => <ul className="divide-y divide-line">{d.rows.map((c) => (
                   <li key={c.cart_id}>
@@ -140,14 +141,14 @@ export default function AnalyticsOverview() {
                   </li>))}</ul>}
               </Async>
             </Panel>
-            <Panel title="Search opportunities" subtitle="Searches that returned nothing" actions={<Link to={shortcut("/admin/analytics/search")} className="text-[12px] font-semibold text-brand-500 hover:underline">Zero-result searches</Link>}>
+            <Panel title="Search opportunities" subtitle="Searches that returned nothing" actions={<Link to={shortcut("/admin/analytics/search")} className={`text-[12px] font-semibold text-brand-500 hover:underline ${phoneButton}`}>Zero-result searches</Link>}>
               <Async state={searches} rows={4}>
                 {() => zeroQueries.length === 0 ? <p className="text-[12.5px] text-steel-500">No searches returned zero results in this period.</p> : <RankedBars rows={zeroQueries.map((q) => ({ label: q.display, value: q.zero_results }))} format={(n) => `${n} searches`} />}
               </Async>
             </Panel>
           </div>
 
-          <div className="grid lg:grid-cols-2 gap-5">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <Panel title="Active recently" subtitle="Sessions with activity in the last 15 minutes — not a live-presence count"
               help="The collector only hears from a visitor when they act or a tab is hidden, so this shows recent activity, not who is online this second.">
               <Async state={recent} empty={(d) => d.length === 0} rows={4}>

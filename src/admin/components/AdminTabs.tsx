@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import clsx from "clsx";
 import { useAuth } from "../../context/AuthContext";
@@ -49,11 +49,18 @@ export function AdminTabs() {
     loadSupportCount();
   });
 
+  // On a phone the open tab can be outside the visible part of the row; bring it in.
+  const row = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const tab = row.current?.querySelector<HTMLElement>("[aria-current]")?.parentElement;
+    if (row.current && tab) row.current.scrollLeft = tab.offsetLeft - row.current.offsetLeft - (row.current.clientWidth - tab.offsetWidth) / 2;
+  }, [pathname, tabs.length]);
+
   if (!match?.item.tabs || tabs.length < 2) return null;
 
   return (
     <nav aria-label={`${match.item.label} sections`} className="border-b border-line bg-white px-4 lg:px-8">
-      <ul className="-mb-px flex gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
+      <ul ref={row} className="-mb-px flex gap-1 overflow-x-auto" style={{ scrollbarWidth: "none" }}>
         {tabs.map((tab) => {
           const active = match.tab?.path === tab.path;
           return (

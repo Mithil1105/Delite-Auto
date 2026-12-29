@@ -45,7 +45,7 @@ function Shell({ title, tone, cta, children }: { title: string; tone: "white" | 
       <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
         <h2 className="text-2xl sm:text-3xl heading">{title}</h2>
         {cta && (
-          <Link to={cta.href} className="whitespace-nowrap text-[13px] font-semibold text-brand-700 hover:underline">
+          <Link to={cta.href} className="tap whitespace-nowrap text-[13px] font-semibold text-brand-700 hover:underline">
             {cta.label}
           </Link>
         )}
@@ -323,7 +323,7 @@ export function BudgetBands({ content, tone }: DealsSectionProps) {
     <Shell title={asString(content.title) || "Shop by budget"} tone={tone}>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         {bands.slice(0, 10).map((b, i) => (
-          <Reveal key={`${b.label}-${i}`} delay={staggerDelay(i, 45, 5)} className="h-full">
+          <Reveal key={`${b.label}-${i}`} delay={staggerDelay(i, 5)} className="h-full">
             <Link
               to={budgetBandHref(b)}
               className="group flex h-full items-center justify-between gap-2 rounded-2xl border border-line bg-white px-4 py-5 text-[15px] font-semibold transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:border-brand-600 hover:shadow-card motion-reduce:hover:translate-y-0"
@@ -373,7 +373,7 @@ export function BrandStrip({ content, tone }: DealsSectionProps) {
     <Shell title={asString(content.title) || "Shop by brand"} tone={tone} cta={{ label: "All brands", href: "/brands" }}>
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
         {brands.slice(0, limit).map((b, i) => (
-          <Reveal key={b.odooId} delay={staggerDelay(i, 40, 6)} className="h-full">
+          <Reveal key={b.odooId} delay={staggerDelay(i, 6)} className="h-full">
             <Link
               to={`/shop?brand=${b.odooId}`}
               aria-label={`${b.name} products`}
@@ -416,7 +416,7 @@ export function ComboPicks({ content, tone }: DealsSectionProps) {
           const needsChoice = combo.items.find(productRequiresSelection);
           const key = `${combo.title}-${ci}`;
           return (
-            <Reveal key={key} delay={staggerDelay(ci, 70, 4)} className="h-full">
+            <Reveal key={key} delay={staggerDelay(ci, 4)} className="h-full">
               <div className="flex h-full flex-col rounded-2xl border border-line bg-white p-4 shadow-card sm:p-5">
                 <h3 className="font-display text-lg uppercase">{combo.title}</h3>
                 <div className="mt-4 flex flex-wrap items-stretch gap-2">

@@ -10,6 +10,7 @@ import { useAdminToast } from "../../components/AdminToastProvider";
 import { Panel, Badge, Drawer, KeyValue } from "../../analytics/ui";
 import { useBinDelete } from "../../components/BinDelete";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneCards, tabletActions, phoneFilters } from "../../components/phone";
 
 type PaymentStatus = "created" | "pending" | "authorized" | "paid" | "failed" | "expired" | "refunded";
 type SyncState = "not_applicable" | "pending" | "syncing" | "synced" | "failed";
@@ -67,7 +68,7 @@ function CopyableId({ id, label }: { id: string | null; label: string }) {
         await navigator.clipboard.writeText(id);
         showToast(`${label} copied`);
       }}
-      className="font-mono text-[12px] hover:underline"
+      className="font-mono text-[12px] max-lg:min-h-10 max-lg:px-1 hover:underline"
     >
       {maskId(id)}
     </button>
@@ -146,7 +147,7 @@ export default function Payments() {
       setRows(hit.rows);
       setTotal(hit.total);
     }
-    const isLatest = begin(!!hit);
+    const isLatest = begin(!!hit, fresh);
     const { data, error } = await supabase.rpc("admin_payments_list", {
       p_status: status === "all" ? null : [status],
       p_method: method === "all" ? null : method,
@@ -180,13 +181,13 @@ export default function Payments() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [block, status, method, syncState, search, sort, dateFrom, dateTo]);
 
-  const shown = rowsOnPage(rows ?? []);
   const latestLoadKpis = useLatest(loadKpis);
   // The only row of its page: show the page before it.
   const bin = useBinDelete("payment", () => {
     if (shown.length === 1 && page > 0) setPage(page - 1);
     void Promise.all([latestLoadRows.current(true), latestLoadKpis.current(true)]);
   });
+  const shown = rowsOnPage(bin.keep(rows ?? [], (r) => r.id));
   const { go, listTop } = usePaging({ page: page + 1, totalPages: total > 0 ? pagesFor(total) : null, setPage: (n) => setPage(n - 1) });
 
   useEffect(() => setPage(0), [status, method, syncState, search, sort, dateFrom, dateTo]);
@@ -210,7 +211,7 @@ export default function Payments() {
   const rangeTo = Math.min(total, (page + 1) * PAGE_SIZE);
 
   return (
-    <div className="p-6 lg:p-10">
+    <div className="p-4 sm:p-6 lg:p-10">
       <h2 className="font-display uppercase text-[13.5px] mb-4">Payments</h2>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7 gap-3 mb-5">
@@ -223,8 +224,8 @@ export default function Payments() {
         <KpiCard label="Paid — Odoo Sync Pending" value={kpis?.paid_awaiting_sync ?? 0} tone="warn" />
       </div>
 
-      <div className="flex flex-wrap gap-3 mb-4">
-        <input value={typed} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, order, provider ID" className="h-9 px-2.5 border border-line text-[12.5px] min-w-[240px]" />
+      <div className={`flex flex-wrap gap-3 max-sm:gap-2 mb-4 ${phoneFilters}`}>
+        <input value={typed} onChange={(e) => setSearch(e.target.value)} placeholder="Search customer, order, provider ID" className="h-9 px-2.5 border border-line text-[12.5px] sm:min-w-[240px] max-sm:col-span-2" />
         <select value={status} onChange={(e) => setStatus(e.target.value as typeof status)} className="h-9 px-2.5 border border-line text-[12.5px]">
           <option value="all">All statuses</option>
           <option value="created">Created</option>
@@ -248,8 +249,8 @@ export default function Payments() {
           <option value="failed">Sync failed</option>
           <option value="not_applicable">Not applicable</option>
         </select>
-        <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-9 px-2.5 border border-line text-[12.5px]" />
-        <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9 px-2.5 border border-line text-[12.5px]" />
+        <label className="contents text-[11px] text-steel-500 max-sm:order-1 max-sm:block"><span className="sm:hidden">From</span><input type="date" aria-label="From date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} className="h-9 px-2.5 border border-line text-[12.5px] max-sm:w-full" /></label>
+        <label className="contents text-[11px] text-steel-500 max-sm:order-1 max-sm:block"><span className="sm:hidden">To</span><input type="date" aria-label="To date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} className="h-9 px-2.5 border border-line text-[12.5px] max-sm:w-full" /></label>
         <select value={sort} onChange={(e) => setSort(e.target.value as SortMode)} className="h-9 px-2.5 border border-line text-[12.5px]">
           <option value="newest">Newest first</option>
           <option value="oldest">Oldest first</option>
@@ -262,7 +263,7 @@ export default function Payments() {
       {listTop}
       <Pager className="mb-3" page={page + 1} totalPages={totalPages} onPage={go} summary={`${rangeFrom}–${rangeTo} of ${total}`} />
       <div className={`border border-line overflow-x-auto transition-opacity duration-150 ${busy ? STALE_LIST : ""}`} aria-busy={busy}>
-        <table className="w-full text-[13px]">
+        <table className={`w-full text-[13px] ${phoneCards} ${tabletActions}`}>
           <thead>
             <tr className="border-b border-line bg-steel-50 text-left text-[11px] uppercase tracking-wide text-steel-500">
               <th className="p-3 font-semibold">Created</th>
@@ -285,24 +286,24 @@ export default function Payments() {
             )}
             {shown.map((row) => (
               <tr key={row.id} onClick={() => setSelected(row)} className="border-b border-line last:border-b-0 cursor-pointer hover:bg-steel-50/50">
-                <td className="p-3 text-steel-500 whitespace-nowrap">{new Date(row.created_at).toLocaleString()}</td>
-                <td className="p-3">{row.customer_name || row.customer_email || "—"}</td>
-                <td className="p-3 uppercase text-[12px]">{row.payment_method}</td>
-                <td className="p-3 font-semibold whitespace-nowrap">{formatINR(row.amount)}</td>
-                <td className="p-3"><StatusBadge row={row} /></td>
-                <td className="p-3">
+                <td data-label="Created" className="p-3 text-steel-500 whitespace-nowrap">{new Date(row.created_at).toLocaleString()}</td>
+                <td data-title className="p-3">{row.customer_name || row.customer_email || "—"}</td>
+                <td data-label="Method" className="p-3 uppercase text-[12px]">{row.payment_method}</td>
+                <td data-label="Amount" className="p-3 font-semibold whitespace-nowrap">{formatINR(row.amount)}</td>
+                <td data-label="Status" className="p-3"><StatusBadge row={row} /></td>
+                <td data-label="Odoo sync" className="p-3">
                   <Badge tone={row.odoo_sync_status === "failed" ? "bad" : row.odoo_sync_status === "syncing" ? "warn" : row.odoo_sync_status === "synced" ? "good" : "neutral"}>
                     {row.odoo_sync_status === "not_applicable" ? "Not needed" : row.odoo_sync_status}
                   </Badge>
                 </td>
-                <td className="p-3 text-steel-500">{row.odoo_order_name ?? "—"}</td>
-                <td className="p-3" onClick={(e) => e.stopPropagation()}>
+                <td data-label="Order" className="p-3 text-steel-500">{row.odoo_order_name ?? "—"}</td>
+                <td data-label="Provider ID" className="p-3" onClick={(e) => e.stopPropagation()}>
                   <CopyableId id={row.razorpay_payment_id ?? row.razorpay_order_id} label="Provider ID" />
                 </td>
                 <td className="p-3" onClick={(e) => e.stopPropagation()}>
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 max-md:w-full max-md:justify-end">
                   {row.odoo_sync_pending && (
-                    <button type="button" disabled={retrying} onClick={() => retry(row)} className="btn-outline !px-3 !py-1.5 text-[12px] disabled:opacity-50">
+                    <button type="button" disabled={retrying} onClick={() => retry(row)} className="btn-outline !px-3 !py-1.5 max-lg:min-h-10 text-[12px] disabled:opacity-50">
                       {retrying ? "Retrying…" : "Retry"}
                     </button>
                   )}
@@ -354,7 +355,7 @@ export default function Payments() {
                 ]}
               />
               {selected.odoo_sync_pending && (
-                <button type="button" disabled={retrying} onClick={() => retry(selected)} className="btn-outline !px-3 !py-1.5 text-[12.5px] mt-3 disabled:opacity-50">
+                <button type="button" disabled={retrying} onClick={() => retry(selected)} className="btn-outline !px-3 !py-1.5 max-lg:min-h-10 text-[12.5px] mt-3 disabled:opacity-50">
                   {retrying ? "Retrying…" : "Retry Odoo sync"}
                 </button>
               )}

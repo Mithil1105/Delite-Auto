@@ -25,6 +25,7 @@ import { DealerForm, termsPayload, valuesFromDealer } from "./DealerForm";
 import { Pager } from "../../../components/ui/Pager";
 import { blockFor, pagesFor, usePaging } from "../../../components/ui/usePaging";
 import { adminInput, btnWhatsApp, btnWhatsAppSmall, Modal, useAdminBase } from "./dealerAdminUi";
+import { phoneButton, phoneCards, phoneFilters, phoneLines } from "../../components/phone";
 
 // -------------------------------------------------------------------------------------------------
 // Overview
@@ -54,7 +55,7 @@ export function DealerOverview() {
       </section>
       {d.status === "draft" && (
         <section className={`rounded-lg border p-4 text-[13.5px] ${detail.ready ? "border-emerald-300 bg-emerald-50" : "border-amber-300 bg-amber-50"}`}>
-          {detail.ready ? <>Ready to activate. <Link className="underline font-semibold" to={`${base}/dealers/${d.id}/access`}>Review &amp; send invite</Link></> : <><strong>Not ready to activate:</strong> {detail.readiness.map((i) => i.message).join(" · ")}. <Link className="underline font-semibold" to={`${base}/dealers/${d.id}/catalog`}>Open Catalogue &amp; Pricing</Link></>}
+          {detail.ready ? <>Ready to activate. <Link className={`underline font-semibold ${phoneButton}`} to={`${base}/dealers/${d.id}/access`}>Review &amp; send invite</Link></> : <><strong>Not ready to activate:</strong> {detail.readiness.map((i) => i.message).join(" · ")}. <Link className={`underline font-semibold ${phoneButton}`} to={`${base}/dealers/${d.id}/catalog`}>Open Catalogue &amp; Pricing</Link></>}
         </section>
       )}
       <OffersPanel dealerId={d.id} offers={detail.offers} onChanged={reload} />
@@ -164,7 +165,7 @@ export function DealerAccess() {
             <li key={c.text} className="p-3 flex items-center gap-2">{c.ok ? <CheckCircle2 className="w-4 h-4 text-emerald-600" aria-hidden /> : <AlertTriangle className="w-4 h-4 text-amber-600" aria-hidden />}{c.text}</li>
           ))}
         </ul>
-        {detail.readiness.map((i) => <p key={i.code} className="text-[12.5px] text-amber-800 mt-2">{i.message}. <Link className="underline" to={`${base}/dealers/${d.id}/catalog`}>Fix in Catalogue &amp; Pricing</Link></p>)}
+        {detail.readiness.map((i) => <p key={i.code} className="text-[12.5px] text-amber-800 mt-2">{i.message}. <Link className={`underline ${phoneButton} max-lg:mt-1`} to={`${base}/dealers/${d.id}/catalog`}>Fix in Catalogue &amp; Pricing</Link></p>)}
       </section>
 
       <section>
@@ -172,7 +173,7 @@ export function DealerAccess() {
         <p className="text-[13px] text-steel-500 mb-3">
           The dealer gets a one-time link to set their own password.{" "}
           {moreInvite && "It works once and expires, by email or WhatsApp. Passwords are never shown or sent in plain text. The WhatsApp message is only prepared: you press Send in WhatsApp yourself. "}
-          <button type="button" className="font-medium underline text-steel-700 hover:text-ink" aria-expanded={moreInvite} onClick={() => setMoreInvite((v) => !v)}>{moreInvite ? "View less" : "View more"}</button>
+          <button type="button" className={`font-medium underline text-steel-700 hover:text-ink ${phoneButton}`} aria-expanded={moreInvite} onClick={() => setMoreInvite((v) => !v)}>{moreInvite ? "View less" : "View more"}</button>
         </p>
         {canInvite ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -199,7 +200,7 @@ function MoreText({ short, more, className }: { short: string; more: string; cla
   return (
     <p className={className}>
       {short} {open && `${more} `}
-      <button type="button" className="font-medium underline text-steel-700 hover:text-ink" aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "View less" : "View more"}</button>
+      <button type="button" className={`font-medium underline text-steel-700 hover:text-ink ${phoneButton}`} aria-expanded={open} onClick={() => setOpen((v) => !v)}>{open ? "View less" : "View more"}</button>
     </p>
   );
 }
@@ -394,7 +395,7 @@ function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactNam
                 <h4 className="min-w-0 break-words font-semibold text-[14px] text-ink">{u.name || (u.role === "owner" ? "Dealer owner" : "Dealer user")}</h4>
                 <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold capitalize ${u.status === "active" ? "bg-emerald-100 text-emerald-800" : u.status === "invited" ? "bg-sky-100 text-sky-800" : "bg-slate-100 text-slate-600"}`}>{u.status}</span>
               </div>
-              {!u.name && u.status !== "disabled" && <button type="button" className="mt-1 text-[12px] font-medium text-indigo-700 hover:text-indigo-900 hover:underline" onClick={() => beginEdit(u)}>Add a name</button>}
+              {!u.name && u.status !== "disabled" && <button type="button" className={`mt-1 text-[12px] font-medium text-indigo-700 hover:text-indigo-900 hover:underline ${phoneButton}`} onClick={() => beginEdit(u)}>Add a name</button>}
               <dl className="mt-3 grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2">
                 <div className="min-w-0"><dt className="text-[10.5px] font-semibold uppercase tracking-wide text-steel-500">Email</dt><dd className="mt-0.5 break-all text-[13px] text-ink">{u.email ?? "Not set"}</dd></div>
                 <div className="min-w-0"><dt className="text-[10.5px] font-semibold uppercase tracking-wide text-steel-500">Mobile</dt><dd className="mt-0.5 break-words text-[13px] text-ink">{phoneOf(u) ?? "Not set"}</dd></div>
@@ -406,14 +407,14 @@ function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactNam
                   <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Send a password link">
                     <span className="mr-1 text-[10.5px] font-semibold uppercase tracking-wide text-steel-500">Send password link</span>
                     {(u.status === "invited" || u.status === "active") && phoneOf(u) && <button type="button" className={btnWhatsAppSmall} disabled={busy === u.id} onClick={() => prepareWhatsApp(u, u.status === "invited" ? "invite" : "reset")} aria-label={`Prepare a WhatsApp ${u.status === "invited" ? "invitation" : "password reset"} for ${name(u)}`}>{busy === u.id ? <Spinner /> : <MessageCircle className="w-3.5 h-3.5" aria-hidden />} WhatsApp</button>}
-                    {u.email && <button type="button" className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-semibold text-slate-800 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-60" disabled={busy === u.id} onClick={() => sendReset(u)} aria-label={`Email a password link to ${name(u)}`}><Mail className="w-3.5 h-3.5" aria-hidden /> Email</button>}
+                    {u.email && <button type="button" className="inline-flex min-h-9 max-lg:min-h-10 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-semibold text-slate-800 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-60" disabled={busy === u.id} onClick={() => sendReset(u)} aria-label={`Email a password link to ${name(u)}`}><Mail className="w-3.5 h-3.5" aria-hidden /> Email</button>}
                   </div>
                 )}
                 <div className="flex flex-wrap items-center gap-2">
-                  {u.status !== "disabled" && <button type="button" className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-semibold text-slate-800 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-60" onClick={() => beginEdit(u)}>Edit details</button>}
+                  {u.status !== "disabled" && <button type="button" className="inline-flex min-h-9 max-lg:min-h-10 items-center justify-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-2 text-[12px] font-semibold text-slate-800 transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 disabled:opacity-60" onClick={() => beginEdit(u)}>Edit details</button>}
                   {u.status === "disabled"
-                    ? <button type="button" className="inline-flex min-h-9 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-800 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "active"), `${name(u)} can sign in again.`)}>Enable user</button>
-                    : <button type="button" className="ml-auto inline-flex min-h-9 items-center justify-center rounded-md px-3 py-2 text-[12px] font-semibold text-rose-700 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "disabled"), `${name(u)} was disabled and signed out.`)}>Disable user</button>}
+                    ? <button type="button" className="inline-flex min-h-9 max-lg:min-h-10 items-center justify-center rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-[12px] font-semibold text-emerald-800 transition hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "active"), `${name(u)} can sign in again.`)}>Enable user</button>
+                    : <button type="button" className="ml-auto inline-flex min-h-9 max-lg:min-h-10 items-center justify-center rounded-md px-3 py-2 text-[12px] font-semibold text-rose-700 transition hover:bg-rose-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500 disabled:opacity-60" disabled={busy === u.id} onClick={() => run(u.id, () => adminDealers.setUserStatus(dealerId, u.id, "disabled"), `${name(u)} was disabled and signed out.`)}>Disable user</button>}
                 </div>
               </div>
             </article>
@@ -431,7 +432,7 @@ function UsersPanel({ dealerId, users, dealerActive, dealerName, ownerContactNam
               <div className="grow max-w-[220px]"><label htmlFor={`add-name-${i}`} className={labelClass}>Name</label><input id={`add-name-${i}`} maxLength={120} placeholder="e.g. Ravi Shah" value={r.name} onChange={(e) => setRow(i, { name: e.target.value })} className={inputClass} /></div>
               <div className="grow max-w-xs"><label htmlFor={`add-email-${i}`} className={labelClass}>Email</label><input id={`add-email-${i}`} type="email" value={r.email} onChange={(e) => setRow(i, { email: e.target.value })} className={inputClass} /></div>
               <div className="grow max-w-[220px]"><label htmlFor={`add-phone-${i}`} className={labelClass}>Mobile number</label><input id={`add-phone-${i}`} type="tel" inputMode="tel" placeholder="98765 43210" maxLength={24} value={r.phone} onChange={(e) => setRow(i, { phone: e.target.value })} className={inputClass} /></div>
-              {rows.length > 1 && <button type="button" className="underline text-[12.5px] pb-3" onClick={() => setRows((all) => all.filter((_, j) => j !== i))}>Remove</button>}
+              {rows.length > 1 && <button type="button" className={`underline text-[12.5px] pb-3 max-lg:pb-0 ${phoneButton}`} onClick={() => setRows((all) => all.filter((_, j) => j !== i))}>Remove</button>}
             </div>
           ))}
           <div className="flex flex-wrap gap-3">
@@ -536,12 +537,12 @@ function OffersPanel({ dealerId, offers, onChanged }: { dealerId: string; offers
           {offers.map((o) => (
             <li key={o.id} className="p-3 flex items-start justify-between gap-3">
               <div><div className="font-medium">{o.title}</div>{o.body && <div className="text-steel-500">{o.body}</div>}<div className="text-[11.5px] text-steel-500 mt-0.5">{o.starts_at ? `From ${formatDateTime(o.starts_at)}` : "Live now"}{o.ends_at ? ` · until ${formatDateTime(o.ends_at)}` : ""}</div></div>
-              <button type="button" className="underline text-sale text-[12.5px] shrink-0" onClick={async () => { await adminDealers.deleteOffer(dealerId, o.id); onChanged(); }}>Remove</button>
+              <button type="button" className={`underline text-sale text-[12.5px] shrink-0 ${phoneButton}`} onClick={async () => { await adminDealers.deleteOffer(dealerId, o.id); onChanged(); }}>Remove</button>
             </li>
           ))}
         </ul>
       )}
-      <form onSubmit={add} className="grid sm:grid-cols-2 gap-3 max-w-3xl">
+      <form onSubmit={add} className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-w-3xl">
         <div className="sm:col-span-2"><label htmlFor="of-title" className={labelClass}>Title</label><input id="of-title" required maxLength={120} className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} /></div>
         <div className="sm:col-span-2"><label htmlFor="of-body" className={labelClass}>Details (optional)</label><input id="of-body" maxLength={500} className={inputClass} value={body} onChange={(e) => setBody(e.target.value)} /></div>
         <div><label htmlFor="of-from" className={labelClass}>Show from (optional)</label><input id="of-from" type="datetime-local" className={inputClass} value={startsAt} onChange={(e) => setStartsAt(e.target.value)} /></div>
@@ -637,7 +638,7 @@ export function DealerBranding() {
   const websiteHero = useWebsiteHero();
 
   return (
-    <div className="grid lg:grid-cols-2 gap-8">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
       <div className="space-y-5 max-w-xl">
         <AdminMediaField label="Logo" value={logo} onChange={setLogo} />
         <AdminMediaField label="Cover image" value={cover} onChange={setCover} fallbackSrc={websiteHero.loading ? undefined : websiteHero.src ?? undefined} fallbackNote={websiteHero.loading ? "Loading website banner…" : "Default: website banner"} />
@@ -660,7 +661,7 @@ export function DealerBranding() {
               </label>
             ))}
           </div>
-          <button type="button" className="mt-2 text-[12.5px] font-semibold underline disabled:opacity-60" disabled={busy} onClick={applyToAll}>Use this for all dealers</button>
+          <button type="button" className={`mt-2 text-[12.5px] font-semibold underline disabled:opacity-60 ${phoneButton}`} disabled={busy} onClick={applyToAll}>Use this for all dealers</button>
         </fieldset>
         <div className="flex items-center gap-3">
           <button type="button" className={btnPrimary} disabled={busy || !validHex || !changed} onClick={save}>{busy && <Spinner />} Save &amp; publish</button>
@@ -671,7 +672,7 @@ export function DealerBranding() {
         <div className="flex items-center justify-between mb-2">
           <h3 className="font-semibold text-[14px]">Preview</h3>
           <div className="inline-flex border border-line rounded-md overflow-hidden text-[12.5px]" role="group" aria-label="Preview size">
-            {(["desktop", "mobile"] as const).map((x) => <button key={x} type="button" aria-pressed={device === x} onClick={() => setDevice(x)} className={`px-3 py-1.5 capitalize ${device === x ? "bg-ink text-white" : "bg-white"}`}>{x}</button>)}
+            {(["desktop", "mobile"] as const).map((x) => <button key={x} type="button" aria-pressed={device === x} onClick={() => setDevice(x)} className={`px-3 py-1.5 max-lg:min-h-10 capitalize ${device === x ? "bg-ink text-white" : "bg-white"}`}>{x}</button>)}
           </div>
         </div>
         <div className={`mx-auto border border-line rounded-lg overflow-hidden bg-paper ${device === "mobile" ? "max-w-[320px]" : "w-full"}`}>
@@ -720,7 +721,7 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
   const [openRow, setOpenRow] = useState<AdminOrderRow | null>(null);
   const effectiveDealerId = dealerId ?? (dealerFilter || undefined);
   const { block, rowsOnPage } = blockFor(page, undefined, ORDERS_BLOCK);
-  const { data, error, loading, reload } = useApi(() => adminDealers.orders({ dealerId: effectiveDealerId, status: status || undefined, page: block, pageSize: ORDERS_BLOCK }), [effectiveDealerId, status, block]);
+  const { data, error, loading, reload, refresh } = useApi(() => adminDealers.orders({ dealerId: effectiveDealerId, status: status || undefined, page: block, pageSize: ORDERS_BLOCK }), [effectiveDealerId, status, block]);
   // Never loaded ahead (useWarm): reading this list also re-sends waiting orders to Odoo.
   // Only the "All dealer orders" view needs a dealer picker — a single dealer's own Orders tab
   // already has `dealerId` fixed and showDealer=false, so skip the extra list call there.
@@ -728,18 +729,19 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
     () => (showDealer ? adminDealers.list({ pageSize: 100, sortBy: "name", sortDir: "asc" }) : Promise.resolve({ rows: [] as DealerListRow[], total: 0, page: 1, pageSize: 0 })),
     [showDealer]
   );
-  useAdminPendingOrdersRealtime(true, reload);
+  useAdminPendingOrdersRealtime(true, refresh);
   // The only row of its page: show the page before it.
   const bin = useBinDelete("dealer_order", () => {
-    if (data && rowsOnPage(data.rows).length === 1 && page > 1) setPage(page - 1);
-    reload();
+    if (shown.length === 1 && page > 1) setPage(page - 1);
+    refresh();
   });
+  const shown = data ? rowsOnPage(bin.keep(data.rows, (o) => o.id)) : [];
   const totalPages = data ? pagesFor(data.total) : 1;
   const { go, listTop } = usePaging({ page, totalPages: data && !loading && !error ? totalPages : null, setPage });
   return (
     <div>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 max-sm:w-full max-sm:gap-2 max-sm:[&_select]:w-full">
           <label className="sr-only" htmlFor="ord-status">Status</label>
           <select id="ord-status" className={adminInput} value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
             <option value="">All statuses</option>
@@ -770,25 +772,27 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
           {listTop}
           <Pager className="mb-3" page={page} totalPages={totalPages} onPage={go} />
           <div className="bg-white border border-line rounded-lg overflow-x-auto">
-            <table className="w-full text-[13px]">
+            <table className={`w-full text-[13px] ${phoneCards}`}>
               <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line">
                 <tr><th className="p-3 font-medium">Order</th>{showDealer && <th className="p-3 font-medium">Dealer</th>}<th className="p-3 font-medium">Placed</th><th className="p-3 font-medium">Status</th><th className="p-3 font-medium">Odoo</th><th className="p-3 font-medium text-right">Total</th>{bin.allowed && <th className="p-3 font-medium text-right">Action</th>}</tr>
               </thead>
               <tbody className="divide-y divide-line">
-                {rowsOnPage(data.rows).map((o) => (
+                {shown.map((o) => (
                   <tr key={o.id} className="hover:bg-steel-50/50 cursor-pointer" onClick={() => setOpenRow(o)}>
-                    <td className="p-3 font-semibold">{o.orderNumber}{o.poReference && <div className="font-normal text-[11.5px] text-steel-500">PO {o.poReference}</div>}</td>
+                    <td data-title className="p-3 font-semibold max-md:!justify-start">{o.orderNumber}{o.poReference && <div className="font-normal text-[11.5px] text-steel-500">PO {o.poReference}</div>}</td>
                     {showDealer && (
-                      <td className="p-3">
-                        <Link to={`/admin/dealers/${o.dealerId}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{o.dealerName}</Link>
-                        {o.dealerCode && <div className="font-normal text-[11.5px] text-steel-500">{o.dealerCode}</div>}
+                      <td data-label="Dealer" className="p-3">
+                        <div>
+                          <Link to={`/admin/dealers/${o.dealerId}`} className="font-medium hover:underline" onClick={(e) => e.stopPropagation()}>{o.dealerName}</Link>
+                          {o.dealerCode && <div className="font-normal text-[11.5px] text-steel-500">{o.dealerCode}</div>}
+                        </div>
                       </td>
                     )}
-                    <td className="p-3 text-steel-700">{formatDateTime(o.createdAt)}</td>
-                    <td className="p-3"><OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} /></td>
-                    <td className="p-3">{o.odooOrderName ?? (o.syncPending ? <span className="text-amber-700 font-medium">Sync pending</span> : "—")}</td>
-                    <td className="p-3 text-right price font-semibold">{money(o.totalPaise)}</td>
-                    {bin.allowed && <td className="p-3 text-right">{bin.button(o.id, o.orderNumber)}</td>}
+                    <td data-label="Placed" className="p-3 text-steel-700">{formatDateTime(o.createdAt)}</td>
+                    <td data-label="Status" className="p-3"><OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} /></td>
+                    <td data-label="Odoo" className="p-3">{o.odooOrderName ?? (o.syncPending ? <span className="text-amber-700 font-medium">Sync pending</span> : "—")}</td>
+                    <td data-label="Total" className="p-3 text-right price font-semibold">{money(o.totalPaise)}</td>
+                    {bin.allowed && <td className="p-3 text-right max-md:!justify-end">{bin.button(o.id, o.orderNumber)}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -991,9 +995,9 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
             </div>
           )}
           {msg && <p role="status" className="text-steel-700">{msg}</p>}
-          <table className="w-full">
+          <table className={`w-full ${phoneLines}`}>
             <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line"><tr><th className="py-2 font-medium">Product</th><th className="py-2 font-medium text-right">Qty</th><th className="py-2 font-medium text-right">Unit (snapshot)</th><th className="py-2 font-medium text-right">Total</th></tr></thead>
-            <tbody className="divide-y divide-line">{data.items.map((i) => <tr key={i.variantId}><td className="py-2"><OrderItemImages name={i.name} imageUrl={i.imageUrl} media={i.media}>{i.name}<span className="block text-[11.5px] text-steel-500">{i.sku ? `SKU ${i.sku} · ` : ""}{i.taxBasis} of tax</span></OrderItemImages></td><td className="py-2 text-right">{i.quantity}</td><td className="py-2 text-right price">{money(i.unitPricePaise)}</td><td className="py-2 text-right price">{money(i.totalPaise)}</td></tr>)}</tbody>
+            <tbody className="divide-y divide-line">{data.items.map((i) => <tr key={i.variantId}><td className="py-2"><OrderItemImages name={i.name} imageUrl={i.imageUrl} media={i.media}>{i.name}<span className="block text-[11.5px] text-steel-500">{i.sku ? `SKU ${i.sku} · ` : ""}{i.taxBasis} of tax</span></OrderItemImages></td><td data-label="Qty" className="py-2 text-right">{i.quantity}</td><td data-label="Unit" className="py-2 text-right price">{money(i.unitPricePaise)}</td><td data-label="Total" className="py-2 text-right price">{money(i.totalPaise)}</td></tr>)}</tbody>
           </table>
           <div className="flex justify-between border-t border-line pt-3 font-semibold"><span>Total (incl. {money(o.taxPaise)} tax)</span><span className="price">{money(o.totalPaise)}</span></div>
           <p className="text-steel-500">Ship to: {[o.shippingAddress.name, o.shippingAddress.phone, o.shippingAddress.line1, o.shippingAddress.line2, o.shippingAddress.city, o.shippingAddress.state, o.shippingAddress.pincode].filter(Boolean).join(", ")}</p>
@@ -1028,7 +1032,7 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
                   {!o.tracking?.milestone && <button type="button" className={btnOutline} disabled={busy} onClick={() => setPayment(false)}>Undo payment</button>}
                 </div>
               )}
-              {!o.paymentLocked && <form onSubmit={saveTracking} onChange={(e) => setTrackDraft(Object.fromEntries(new FormData(e.currentTarget)))} className="grid grid-cols-2 gap-3">
+              {!o.paymentLocked && <form onSubmit={saveTracking} onChange={(e) => setTrackDraft(Object.fromEntries(new FormData(e.currentTarget)))} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <label className={labelClass}>Carrier<input name="carrier" defaultValue={o.tracking?.carrier ?? ""} className={inputClass} /></label>
                 <label className={labelClass}>Tracking reference<input name="trackingRef" defaultValue={o.tracking?.ref ?? ""} className={inputClass} /></label>
                 <label className={labelClass}>Tracking URL<input name="trackingUrl" type="url" placeholder="https://" defaultValue={o.tracking?.url ?? ""} className={inputClass} /></label>
@@ -1040,8 +1044,8 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
                   </select>
                 </label>
                 <label className={labelClass}>Estimated delivery<input name="eta" type="date" defaultValue={o.tracking?.eta ?? ""} className={inputClass} /></label>
-                <label className={`${labelClass} col-span-2`}>Note<input name="note" defaultValue={o.tracking?.note ?? ""} className={inputClass} /></label>
-                <div className="col-span-2 flex items-center gap-3">
+                <label className={`${labelClass} sm:col-span-2`}>Note<input name="note" defaultValue={o.tracking?.note ?? ""} className={inputClass} /></label>
+                <div className="sm:col-span-2 flex flex-wrap items-center gap-3">
                   <button type="submit" className={btnPrimary} disabled={trackBusy || !trackDraft || !formChanged(trackDraft, { carrier: o.tracking?.carrier, trackingRef: o.tracking?.ref, trackingUrl: o.tracking?.url, milestone: o.tracking?.milestone, eta: o.tracking?.eta, note: o.tracking?.note })}>{trackBusy && <Spinner />} Save tracking</button>
                   {trackMsg && <span className="text-steel-700">{trackMsg}</span>}
                 </div>
@@ -1099,7 +1103,7 @@ function RejectOrderModal({ busy, onCancel, onConfirm }: { busy: boolean; onCanc
         {noteOpen ? (
           <div><label htmlFor="reject-note" className={labelClass}>Note to dealer (optional)</label><textarea id="reject-note" maxLength={350} rows={3} className={`${inputClass} h-auto py-2`} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Add a short explanation" autoFocus /></div>
         ) : (
-          <button type="button" className="text-[13px] font-semibold text-[var(--dealer-accent)] underline underline-offset-2" onClick={() => setNoteOpen(true)}>＋ Add a note</button>
+          <button type="button" className={`text-[13px] font-semibold text-[var(--dealer-accent)] underline underline-offset-2 ${phoneButton}`} onClick={() => setNoteOpen(true)}>＋ Add a note</button>
         )}
         {selected === "Other" && !trimmedNote && <p className="text-[12px] text-sale">Add a note to explain the reason before rejecting.</p>}
         <div className="flex items-center justify-end gap-3 pt-1">
@@ -1152,7 +1156,7 @@ function ReconcilePanel() {
 
 export function AllDealerOrders() {
   return (
-    <div className="p-6 lg:p-10 max-w-7xl">
+    <div className="p-4 sm:p-6 lg:p-10 max-w-7xl">
       <h2 className="font-display uppercase text-[15px] mb-1">Dealer orders</h2>
       <p className="text-[12.5px] text-steel-500 mb-5">Every order placed through the dealer portal. Prices are the contract-price snapshot taken at order time.</p>
       <ReconcilePanel />
@@ -1190,7 +1194,7 @@ function ActivityDetails({ lines, images }: { lines: ActivityLine[]; images: Map
         })}
       </ul>
       {hidden > 0 && (
-        <button type="button" className="mt-1 font-semibold text-steel-700 underline-offset-2 hover:underline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <button type="button" className={`mt-1 font-semibold text-steel-700 underline-offset-2 hover:underline ${phoneButton}`} aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? "View less" : `View more (${hidden})`}
         </button>
       )}
@@ -1248,8 +1252,8 @@ export function DealerActivity() {
   };
   return (
     <div>
-      <div className="flex flex-wrap items-end gap-3 mb-4">
-        <div>
+      <div className={`flex flex-wrap items-end gap-3 mb-4 ${phoneFilters} max-sm:[&_input]:w-full max-sm:[&_select]:w-full`}>
+        <div className="max-sm:col-span-2">
           <label htmlFor="act-category" className={labelClass}>Type</label>
           <select id="act-category" className={adminInput} value={category} onChange={(e) => setCategory(e.target.value)}>
             {ACTIVITY_CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
@@ -1263,7 +1267,7 @@ export function DealerActivity() {
           <label htmlFor="act-to" className={labelClass}>To</label>
           <input id="act-to" type="date" className={adminInput} value={to} onChange={(e) => setTo(e.target.value)} />
         </div>
-        <div className="flex-1 min-w-[180px]">
+        <div className="flex-1 min-w-[180px] max-sm:order-first max-sm:col-span-2">
           <label htmlFor="act-search" className={labelClass}>Search</label>
           <input id="act-search" type="search" placeholder="e.g. accepted, price, login" className={adminInput} value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
@@ -1276,7 +1280,7 @@ export function DealerActivity() {
         <div className={staleList(loading)} aria-busy={loading}>
           <Pager className="mb-3" page={page} totalPages={totalPages} onPage={setPage} summary={`${data.total} events · page ${page} of ${totalPages}`} />
           <div className="bg-white border border-line rounded-lg">
-            <table className="w-full text-[12.5px]">
+            <table className="w-full text-[12.5px] max-sm:block max-sm:[&_thead]:hidden max-sm:[&_tbody]:block max-sm:[&_tr]:block max-sm:[&_tr]:p-3 max-sm:[&_td]:block max-sm:[&_td]:!p-0 max-sm:[&_td]:max-w-none max-sm:[&_td+td]:mt-1.5">
               <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line"><tr><th className="p-3 font-medium">When</th><th className="p-3 font-medium">Who</th><th className="p-3 font-medium">What happened</th></tr></thead>
               <tbody className="divide-y divide-line align-top">
                 {events.map(({ r, what }) => {

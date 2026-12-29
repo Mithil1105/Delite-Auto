@@ -145,9 +145,9 @@ describe("Product requests history", () => {
     await click(button("Delete")!);
     expect(api.deleteProductHistory).toHaveBeenCalledWith("r1");
     const message = host.querySelector('[role="status"]')!;
-    expect(message.textContent).toContain("Creta mats was deleted from History.");
+    expect(message.textContent).toContain("Creta mats deleted. It is in the Recycle bin.");
     expect(message.className).toContain("text-sale"); // red, not the green of an approval
-    expect([...host.querySelectorAll("a")].find((a) => a.textContent === "Open recycle bin")?.getAttribute("href")).toBe("/admin/recycle-bin");
+    expect([...host.querySelectorAll("a")].find((a) => a.textContent === "Open Recycle bin")?.getAttribute("href")).toBe("/admin/recycle-bin");
   });
 
   it("restores from the Recycle bin page, which says when each item is removed and saves the days", async () => {

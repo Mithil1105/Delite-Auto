@@ -13,7 +13,7 @@ export function HomeBlogLatest({ title, ctaLabel }: { title?: string; ctaLabel?:
     <FullBleedSection spacing="normal" containerSize="wide">
       <div className="mb-5 flex items-center justify-between gap-4">
         <h2 className="text-2xl heading sm:text-3xl">{title || t("blog.latestTitle")}</h2>
-        <Link to="/blog" className="whitespace-nowrap text-[13px] font-semibold text-brand-700 hover:underline">{ctaLabel || t("blog.viewAll")}</Link>
+        <Link to="/blog" className="tap whitespace-nowrap text-[13px] font-semibold text-brand-700 hover:underline">{ctaLabel || t("blog.viewAll")}</Link>
       </div>
       <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
         {posts.map((p) => (

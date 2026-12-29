@@ -82,10 +82,10 @@ export function Account() {
     <div className="max-w-3xl space-y-6">
       <h1 className="text-2xl font-semibold">Account</h1>
       <MyName />
-      <section className="card-surface rounded-lg p-5 grid sm:grid-cols-2 gap-x-6 gap-y-4 text-[14px]">
+      <section className="card-surface rounded-lg p-5 grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-4 text-[14px]">
         <div><div className={labelClass}>Business</div>{d.legalName}</div>
         <div><div className={labelClass}>Dealer code</div><span className="font-mono">{d.code}</span></div>
-        <div><div className={labelClass}>Sign-in email</div>{d.contactEmail}</div>
+        <div><div className={labelClass}>Sign-in email</div><span className="[overflow-wrap:anywhere]">{d.contactEmail}</span></div>
         <div><div className={labelClass}>Ordering</div>{d.purchaseMethod === "po_required" ? "Purchase order required" : "Purchase request"}</div>
         <div><div className={labelClass}>Payment terms</div>{d.paymentTerms ?? "As agreed with Delite"}</div>
         <p className="sm:col-span-2 text-[12.5px] text-steel-500">Legal name and terms are managed by Delite — contact your representative to change them.</p>
@@ -93,7 +93,7 @@ export function Account() {
 
       <form onSubmit={save} className="card-surface rounded-lg p-5 space-y-4">
         <h2 className="font-semibold">Contact &amp; delivery details</h2>
-        <fieldset className="grid sm:grid-cols-2 gap-4">
+        <fieldset className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div><label htmlFor="cn" className={labelClass}>Contact name</label><input id="cn" value={contactName} onChange={(e) => setContactName(e.target.value)} className={inputClass} maxLength={120} /></div>
           <div><label htmlFor="cp" className={labelClass}>Phone</label><input id="cp" value={contactPhone} onChange={(e) => setContactPhone(e.target.value)} className={inputClass} /></div>
           <div className="sm:col-span-2"><label htmlFor="a1" className={labelClass}>Delivery street address</label><input id="a1" value={addr.line1 ?? ""} onChange={set("line1")} className={inputClass} /></div>
@@ -102,7 +102,7 @@ export function Account() {
           <div><label htmlFor="as" className={labelClass}>State</label><input id="as" value={addr.state ?? ""} onChange={set("state")} className={inputClass} /></div>
           <div><label htmlFor="ap" className={labelClass}>PIN code</label><input id="ap" value={addr.pincode ?? ""} onChange={set("pincode")} className={inputClass} maxLength={6} inputMode="numeric" /></div>
         </fieldset>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           <button type="submit" disabled={busy || !formChanged([contactName, contactPhone, addr], stored)} className={btnPrimary}>{busy && <Spinner />} Save changes</button>
           {msg && <span role={msg.ok ? "status" : "alert"} className={`text-[13px] ${msg.ok ? "text-emerald-700" : "text-sale"}`}>{msg.text}</span>}
         </div>
@@ -111,7 +111,7 @@ export function Account() {
       <section className="card-surface rounded-lg p-5" aria-labelledby="order-notification-title">
         <h2 id="order-notification-title" className="font-semibold">Order notifications</h2>
         <label className="mt-3 flex cursor-pointer items-start gap-3 text-[13.5px]">
-          <input type="checkbox" className="mt-1" checked={muted} disabled={soundBusy} onChange={(event) => void setMuted(event.target.checked)} />
+          <input type="checkbox" className="mt-1 max-sm:mt-0 max-sm:h-5 max-sm:w-5 max-sm:shrink-0" checked={muted} disabled={soundBusy} onChange={(event) => void setMuted(event.target.checked)} />
           <span><strong>Mute order sounds</strong><span className="mt-0.5 block text-[12.5px] text-steel-500">Mutes the alert chime and spoken updates for confirmations, rejections, and delivery progress. On-screen alerts still appear.</span></span>
         </label>
         <button type="button" disabled={muted} onClick={() => announceOrder("accepted", "Order approved")} className={`${btnOutline} mt-3`}>Play test sound</button>
@@ -180,7 +180,7 @@ function TeamPanel() {
           <li key={u.id} className="p-3 flex flex-wrap items-center justify-between gap-3 text-[13.5px]">
             <div className="min-w-0">
               <div className="font-medium truncate">{u.name ?? u.email ?? u.phone}{u.isYou && <span className="text-steel-500 font-normal"> (you)</span>}</div>
-              <div className="text-[12px] text-steel-500">{u.name ? `${u.email ?? u.phone} · ` : ""}{label(u)}{u.lastLoginAt ? ` · last sign-in ${formatDateTime(u.lastLoginAt)}` : ""}</div>
+              <div className="text-[12px] text-steel-500 break-words">{u.name ? `${u.email ?? u.phone} · ` : ""}{label(u)}{u.lastLoginAt ? ` · last sign-in ${formatDateTime(u.lastLoginAt)}` : ""}</div>
             </div>
           </li>
         ))}

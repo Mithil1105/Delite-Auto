@@ -71,7 +71,7 @@ export default function Carts() {
           <MetricCard label="Abandoned value" value={fmtMoney(k?.abandoned_value)} help="Sum of observed value in abandoned carts. It is NOT revenue." sub={k ? `${fmtMoney(k.avg_abandoned_value)} avg` : undefined} />
         </section>
 
-        <div className="grid lg:grid-cols-3 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <Panel title="Abandonment over time" subtitle="Carts per day by last activity (IST)" className="lg:col-span-2">
             <Async state={summary} empty={(d) => d.daily.length === 0} rows={4}>
               {(d) => (
@@ -105,7 +105,7 @@ export default function Carts() {
           </Async>
         </Panel>
 
-        <div className="grid lg:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <Panel title="Frequently carted together" subtitle={`Pairs sharing a cart in at least ${pairs.data?.min_support ?? 2} carts`}
             help="Co-occurrence in carts (created in this period). It says what people put together, not what they bought.">
             <Async state={pairs} empty={(d) => d.carted_together.length === 0} rows={4}>

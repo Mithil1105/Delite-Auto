@@ -9,6 +9,7 @@ import { roleCanAccess } from "../../services/adminAuth";
 import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { ADMIN_ACCENT_STYLE, DealerStatusBadge, Modal, useAdminBase } from "./dealerAdminUi";
 import { DealerForm, termsPayload, valuesFromDealer } from "./DealerForm";
+import { phoneButton } from "../../components/phone";
 
 
 export interface DetailContext {
@@ -88,8 +89,8 @@ export default function DealerDetail() {
   const canArchive = dealer.status !== "archived";
 
   return (
-    <div className="p-6 lg:p-10 max-w-7xl" style={ADMIN_ACCENT_STYLE}>
-      <Link to={`${base}/dealers`} className="inline-flex items-center gap-1 text-[13px] text-steel-700 hover:underline mb-3"><ArrowLeft className="w-4 h-4" aria-hidden /> All dealers</Link>
+    <div className="p-4 sm:p-6 lg:p-10 max-w-7xl" style={ADMIN_ACCENT_STYLE}>
+      <Link to={`${base}/dealers`} className={`inline-flex items-center gap-1 text-[13px] text-steel-700 hover:underline mb-3 ${phoneButton}`}><ArrowLeft className="w-4 h-4" aria-hidden /> All dealers</Link>
       <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
         <div>
           <h2 className="font-display uppercase text-[18px] leading-tight">{dealer.display_name}</h2>
@@ -131,8 +132,8 @@ export function DealerNew() {
   const base = useAdminBase();
   const navigate = useNavigate();
   return (
-    <div className="p-6 lg:p-10 max-w-7xl" style={ADMIN_ACCENT_STYLE}>
-      <Link to={`${base}/dealers`} className="inline-flex items-center gap-1 text-[13px] text-steel-700 hover:underline mb-3"><ArrowLeft className="w-4 h-4" aria-hidden /> All dealers</Link>
+    <div className="p-4 sm:p-6 lg:p-10 max-w-7xl" style={ADMIN_ACCENT_STYLE}>
+      <Link to={`${base}/dealers`} className={`inline-flex items-center gap-1 text-[13px] text-steel-700 hover:underline mb-3 ${phoneButton}`}><ArrowLeft className="w-4 h-4" aria-hidden /> All dealers</Link>
       <h2 className="font-display uppercase text-[18px] mb-1">Add dealer</h2>
       <p className="text-[12.5px] text-steel-500 mb-5">Step 1 of 4 — Details. Next you'll set branding, assign products with prices, then invite.</p>
       <DealerForm

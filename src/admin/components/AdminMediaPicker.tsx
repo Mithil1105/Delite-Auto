@@ -1,11 +1,13 @@
 import { filterWords } from "../../lib/search";
 import { uploadMedia } from "../../lib/uploadMedia";
+import { shrinkPhoto } from "../../lib/shrinkPhoto";
 import { useEffect, useRef, useState } from "react";
 import { Upload, ImageOff, X } from "lucide-react";
 import { supabase } from "../../lib/supabaseClient";
 import { useAuth } from "../../context/AuthContext";
 import { useActivityLog } from "../hooks/useActivityLog";
 import { Loader } from "../../components/ui/Loader";
+import { phoneButton, phoneIcon } from "./phone";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
 const MAX_SIZE_BYTES = 8 * 1024 * 1024;
@@ -60,10 +62,11 @@ export function AdminMediaPicker({ open, onClose, onSelect }: { open: boolean; o
 
   const filtered = items ?? [];
 
-  const uploadAndSelect = async (file: File) => {
+  const uploadAndSelect = async (chosen: File) => {
     if (!supabase || !user) return;
-    if (!ALLOWED_TYPES.includes(file.type) || file.size > MAX_SIZE_BYTES) return;
+    if (!ALLOWED_TYPES.includes(chosen.type) || chosen.size > MAX_SIZE_BYTES) return;
     setUploading(true);
+    const file = await shrinkPhoto(chosen);
     const path = await uploadMedia("marketing-media", file);
     if (path) {
       await supabase.from("cms_media").insert({ storage_path: path, filename: file.name, mime_type: file.type, size_bytes: file.size, uploaded_by: user.id });
@@ -75,14 +78,14 @@ export function AdminMediaPicker({ open, onClose, onSelect }: { open: boolean; o
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onClick={onClose}>
-      <div className="bg-white max-w-2xl w-full max-h-[80vh] flex flex-col" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between p-4 border-b border-line">
+      <div className="bg-white max-w-2xl w-full max-h-[80vh] max-sm:max-h-[calc(100dvh-2rem)] flex flex-col" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between p-4 max-lg:py-2 border-b border-line">
           <h3 className="font-semibold text-[14px]">Choose Image</h3>
-          <button type="button" onClick={onClose} aria-label="Close"><X className="w-4 h-4" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className={phoneIcon}><X className="w-4 h-4" /></button>
         </div>
         <div className="p-4 border-b border-line flex items-center gap-3">
-          <input placeholder="Search…" value={query} onChange={(e) => setQuery(e.target.value)} className="flex-1 h-9 px-3 border border-line text-[13px]" />
-          <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading} className="btn-outline !px-3 !py-1.5 text-[12.5px] inline-flex items-center gap-1.5">
+          <input placeholder="Search…" value={query} onChange={(e) => setQuery(e.target.value)} className="flex-1 min-w-0 h-9 px-3 border border-line text-[13px]" />
+          <button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading} className="btn-outline !px-3 !py-1.5 max-lg:min-h-10 text-[12.5px] inline-flex shrink-0 items-center gap-1.5">
             <Upload className="w-3.5 h-3.5" /> {uploading ? "Uploading…" : "Upload New"}
           </button>
           <input ref={fileInputRef} type="file" accept={ALLOWED_TYPES.join(",")} className="hidden" onChange={(e) => e.target.files?.[0] && uploadAndSelect(e.target.files[0])} />
@@ -96,7 +99,7 @@ export function AdminMediaPicker({ open, onClose, onSelect }: { open: boolean; o
             </div>
           )}
           {filtered.length > 0 && (
-            <div className={`grid grid-cols-3 sm:grid-cols-4 gap-3 transition-opacity duration-150 ${busy ? "opacity-50" : ""}`} aria-busy={busy}>
+            <div className={`grid grid-cols-2 min-[340px]:grid-cols-3 sm:grid-cols-4 gap-3 transition-opacity duration-150 ${busy ? "opacity-50" : ""}`} aria-busy={busy}>
               {filtered.map((item) => (
                 <button
                   key={item.id}
@@ -141,11 +144,11 @@ export function AdminMediaField({ label, value, onChange, fallbackSrc, fallbackN
           </div>
         )}
         <div className="flex flex-col gap-1.5">
-          <button type="button" onClick={() => setPickerOpen(true)} className="btn-outline !px-3 !py-1.5 text-[12px]">
+          <button type="button" onClick={() => setPickerOpen(true)} className="btn-outline !px-3 !py-1.5 max-lg:min-h-10 text-[12px]">
             {value ? "Change Image" : "Choose Image"}
           </button>
           {value && (
-            <button type="button" onClick={() => onChange(undefined)} className="text-[11.5px] text-steel-500 hover:text-sale text-left">
+            <button type="button" onClick={() => onChange(undefined)} className={`text-[11.5px] text-steel-500 hover:text-sale text-left ${phoneButton}`}>
               Remove
             </button>
           )}

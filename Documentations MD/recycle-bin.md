@@ -64,9 +64,18 @@ orders. Analytics still counts them. The Payments number cards and the Overview 
 
 To bring back a row after its last day, remove its line from `admin_recycle_bin` in the database.
 
+## No blink on Delete (2026-12-29)
+
+`useHiddenRows` (`BinDelete.tsx`) takes the row off the screen at once and brings it back if the server refuses.
+`useApi().refresh` and `useListLoad().begin(remembered, quiet)` reload without a loader or fading. `FloatingNotice`
+shows the message over the page, so nothing moves. Used by Orders, Payments, Dealer orders, product History, the Recycle
+bin and the Dealers list.
+
 ## Revision log
 
 | Date       | Author | Change                                  |
 |------------|--------|------------------------------------------|
 | 2026-12-29 | Claude | Initial version. Migration applied, `admin-dealers` deployed, pages local only. |
+| 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |
+| 2026-12-29 | Claude | Delete and Restore no longer blink: the row goes at once, the list reloads without fading, the message floats. Local only. |
 | 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |

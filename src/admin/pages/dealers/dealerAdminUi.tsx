@@ -51,14 +51,14 @@ export function Modal({ title, onClose, children, wide = false, size }: { title:
     };
   }, []);
   return (
-    <div className="fixed inset-0 z-[70] grid place-items-center p-4" style={ADMIN_ACCENT_STYLE}>
+    <div className="fixed inset-0 z-[70] grid grid-cols-1 place-items-center p-4 max-sm:p-2" style={ADMIN_ACCENT_STYLE}>
       <div className="absolute inset-0 bg-black/45" onClick={onClose} aria-hidden />
-      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={`relative bg-white rounded-lg shadow-lift w-full ${size === "full" ? "max-w-[1400px] max-h-[94vh]" : size === "xl" ? "max-w-[1240px] max-h-[92vh]" : `${wide ? "max-w-5xl" : "max-w-lg"} max-h-[90vh]`} flex flex-col focus:outline-none`}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-line">
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={`relative bg-white rounded-lg shadow-lift w-full ${size === "full" ? "max-w-[1400px] max-h-[94vh] supports-[height:1dvh]:max-h-[94dvh]" : size === "xl" ? "max-w-[1240px] max-h-[92vh] supports-[height:1dvh]:max-h-[92dvh]" : `${wide ? "max-w-5xl" : "max-w-lg"} max-h-[90vh] supports-[height:1dvh]:max-h-[90dvh]`} flex flex-col focus:outline-none`}>
+        <div className="flex shrink-0 items-center justify-between gap-3 px-5 max-sm:px-4 py-4 max-lg:py-2.5 border-b border-line">
           <h2 className="font-semibold text-[15px]">{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-1 -mr-1 text-steel-500 hover:text-ink"><X className="w-5 h-5" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="p-1 -mr-1 max-lg:grid max-lg:h-10 max-lg:w-10 max-lg:shrink-0 max-lg:place-items-center max-lg:-mr-2 text-steel-500 hover:text-ink"><X className="w-5 h-5" /></button>
         </div>
-        <div className="p-5 overflow-y-auto">{children}</div>
+        <div className="p-5 max-sm:p-4 overflow-y-auto overscroll-contain">{children}</div>
       </div>
     </div>
   );

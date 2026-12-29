@@ -1,10 +1,12 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import { Pager } from "../../../components/ui/Pager";
 import { blockFor, pagesFor, usePaging } from "../../../components/ui/usePaging";
 import { SelectMenu, type SelectOption } from "../../../components/ui/SelectMenu";
 import { ApiError } from "../../../dealer/lib/transport";
-import { btnDanger, btnOutline, EmptyState, ErrorState, formatDate, inputClass, labelClass, PageLoading, ProductThumb, Spinner, staleList, useWarm, useApi } from "../../../dealer/ui";
+import { btnDanger, btnOutline, EmptyState, ErrorState, formatDate, inputClass, labelClass, PageLoading, ProductThumb, staleList, useWarm, useApi } from "../../../dealer/ui";
+import { useHiddenRows } from "../../components/BinDelete";
+import { FloatingNotice } from "../../components/FloatingNotice";
 import { adminDealers, type DealerListRow, type ProductHistoryEntry } from "./adminDealerApi";
 
 /** Rows asked for at once. Each needs its product and photo links, so not more. */
@@ -83,10 +85,17 @@ export function ProductHistory({ version, dealer, onView, onDeleted }: { version
   const { block, rowsOnPage } = blockFor(page, undefined, BLOCK_SIZE);
   const load = (wanted: string) => () => adminDealers.productHistory({ show: wanted, perProduct: true, dealerId: dealerId || undefined, search: words || undefined, from: from ? new Date(`${from}T00:00:00`).toISOString() : undefined, to: to ? new Date(`${to}T23:59:59.999`).toISOString() : undefined, page: block, pageSize: BLOCK_SIZE });
   // Whole days in the admin's own time zone, both ends included.
-  const { data, error, loading, reload } = useApi(
+  const { data, error, loading, reload, refresh } = useApi(
     load(show),
-    [show, dealerId, words, from, to, block, version]
+    [show, dealerId, words, from, to, block]
   );
+  // Something changed on this page or in the database: get it again without fading the list.
+  const seen = useRef(version);
+  useEffect(() => {
+    if (seen.current === version) return;
+    seen.current = version;
+    refresh();
+  }, [version, refresh]);
   useWarm(!!data, DECISIONS.map((d) => load(d.value)));
   const totalPages = data ? pagesFor(data.total) : 1;
   const { go, listTop } = usePaging({ page, totalPages: data && !loading && !error ? totalPages : null, setPage });
@@ -100,38 +109,38 @@ export function ProductHistory({ version, dealer, onView, onDeleted }: { version
     setPage(1);
   };
 
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const { hide, show: showAgain, keep } = useHiddenRows();
+  const rows = data ? rowsOnPage(keep(data.rows, (r) => r.entityId)) : [];
   const [problem, setProblem] = useState<string | null>(null);
   /** Straight to the recycle bin, where it can be restored, so it is not asked twice. */
   const remove = async (r: ProductHistoryEntry) => {
-    setDeleting(r.entityId);
+    hide(r.entityId ?? "");
     setProblem(null);
     try {
       await adminDealers.deleteProductHistory(r.entityId ?? "");
-      if (data && rowsOnPage(data.rows).length === 1 && page > 1) setPage(page - 1);
+      if (rows.length === 1 && page > 1) setPage(page - 1);
       onDeleted(valueOf(r).name ?? "Product");
     } catch (err) {
+      showAgain(r.entityId ?? "");
       setProblem(err instanceof ApiError ? err.message : "Couldn't delete this. Please try again");
-      reload();
-    } finally {
-      setDeleting(null);
+      refresh();
     }
   };
 
   return (
     <div>
-      <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto]">
-        <div><label htmlFor="ph-show" className={labelClass}>Decision</label><SelectMenu id="ph-show" label="Decision" value={show} onChange={pick(setShow)} options={DECISIONS} /></div>
-        {!dealer && <div><label htmlFor="ph-dealer" className={labelClass}>Dealer</label><SelectMenu id="ph-dealer" label="Dealer" value={dealerId} onChange={pick(setDealerId)} options={[{ value: "", label: "All dealers", always: true }, ...(dealers.data?.rows ?? []).map((d) => ({ value: d.id, label: d.displayName }))]} /></div>}
+      <div className="mb-4 grid gap-3 grid-cols-2 [&>*]:min-w-0 lg:grid-cols-[1fr_1fr_auto_auto]">
+        <div className="max-sm:col-span-2"><label htmlFor="ph-show" className={labelClass}>Decision</label><SelectMenu id="ph-show" label="Decision" value={show} onChange={pick(setShow)} options={DECISIONS} /></div>
+        {!dealer && <div className="max-sm:col-span-2"><label htmlFor="ph-dealer" className={labelClass}>Dealer</label><SelectMenu id="ph-dealer" label="Dealer" value={dealerId} onChange={pick(setDealerId)} options={[{ value: "", label: "All dealers", always: true }, ...(dealers.data?.rows ?? []).map((d) => ({ value: d.id, label: d.displayName }))]} /></div>}
         <div><label htmlFor="ph-from" className={labelClass}>From</label><input id="ph-from" type="date" value={from} max={to || undefined} onChange={(e) => pick(setFrom)(e.target.value)} className={inputClass} /></div>
         <div><label htmlFor="ph-to" className={labelClass}>To</label><input id="ph-to" type="date" value={to} min={from || undefined} onChange={(e) => pick(setTo)(e.target.value)} className={inputClass} /></div>
-        <div className="flex gap-3 sm:col-span-2 lg:col-span-4">
+        <div className="flex gap-3 col-span-2 lg:col-span-4">
           <label htmlFor="ph-search" className="sr-only">Search</label>
           <input id="ph-search" type="search" value={search} maxLength={80} onChange={(e) => setSearch(e.target.value)} placeholder="Product name or number, e.g. PRD-00001" className={`${inputClass} flex-1 min-w-0`} />
           {filtered && <button type="button" className={btnOutline} onClick={reset}>Reset</button>}
         </div>
       </div>
-      {problem && <p role="alert" className="mb-3 text-[13px] text-sale">{problem}</p>}
+      {problem && <FloatingNotice tone="bad" error onClose={() => setProblem(null)}>{problem}</FloatingNotice>}
       {loading && !data?.rows.length && <PageLoading />}
       {error && <ErrorState error={error} onRetry={reload} />}
       {data && !error && !loading && data.rows.length === 0 && <EmptyState title={filtered ? "Nothing matches these filters" : "No decisions yet"}>{filtered ? "Try another filter or press Reset." : "Products you approve, reject or archive will be listed here."}</EmptyState>}
@@ -141,7 +150,7 @@ export function ProductHistory({ version, dealer, onView, onDeleted }: { version
           {totalPages === 1 && <p className="mb-2 text-[12.5px] text-steel-500">{data.total} {data.total === 1 ? "product" : "products"}</p>}
           <Pager className="mb-3" page={page} totalPages={totalPages} onPage={go} summary={`${data.total} products · page ${page} of ${totalPages}`} />
           <ul className={`divide-y divide-line rounded-lg border border-line bg-white text-[13px] ${staleList(loading)}`} aria-busy={loading}>
-            {rowsOnPage(data.rows).map((r) => (
+            {rows.map((r) => (
               <li key={r.id} className="flex flex-wrap items-center gap-x-5 gap-y-3 p-4">
                 <div className="flex min-w-0 flex-1 basis-[280px] items-center gap-3">
                   <ProductThumb url={r.product?.photos[0]?.url ?? null} name={valueOf(r).name ?? "Product"} className="w-14 h-14 shrink-0" />
@@ -154,7 +163,7 @@ export function ProductHistory({ version, dealer, onView, onDeleted }: { version
                 <Fact label="Last change" value={formatDate(r.at)} sub={`by ${who(r)}`} />
                 <div className="flex gap-2">
                   <button type="button" className={btnOutline} onClick={() => onView(r)}>View</button>
-                  <button type="button" className={btnDanger} disabled={deleting !== null} onClick={() => remove(r)}>{deleting === r.entityId ? <Spinner /> : <Trash2 className="h-4 w-4" aria-hidden />} Delete</button>
+                  <button type="button" className={btnDanger} onClick={() => remove(r)}><Trash2 className="h-4 w-4" aria-hidden /> Delete</button>
                 </div>
                 {(valueOf(r).note ?? valueOf(r).dealerAsked) && <p className="w-full whitespace-pre-line break-words border-t border-line pt-3 text-[12.5px]"><span className="text-steel-500">Reason:</span> {valueOf(r).note ?? valueOf(r).dealerAsked}</p>}
               </li>

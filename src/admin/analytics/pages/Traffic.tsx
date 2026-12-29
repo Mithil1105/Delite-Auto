@@ -70,7 +70,7 @@ export default function Traffic() {
           </Async>
         </Panel>
 
-        <div className="grid lg:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
           <Panel title="New vs returning" help="A visitor is 'new' if this is their first tracked session; returning means we've seen that browser before (visitor ID only — no fingerprinting).">
             <Async state={audience} empty={(d) => d.segments.new_sessions + d.segments.returning_sessions === 0} rows={3}>
               {() => seg && <RankedBars format={(n) => fmtNumber(n)} rows={[

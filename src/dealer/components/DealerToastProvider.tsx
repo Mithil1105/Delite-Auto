@@ -62,13 +62,13 @@ export function DealerToastProvider({ children, soundEnabled = true }: { childre
       {children}
       {toast && (
         <div className="fixed inset-0 z-[120] grid place-items-center bg-slate-950/35 p-4 print:hidden" onClick={() => setToast(null)}>
-          <section role="status" aria-live="assertive" aria-atomic="true" onClick={(event) => event.stopPropagation()} className="relative w-full max-w-md rounded-xl border border-line bg-white p-6 text-center shadow-2xl">
-            <button type="button" onClick={() => setToast(null)} aria-label="Dismiss order update" className="absolute right-5 top-5 grid h-9 w-9 place-items-center rounded-md text-steel-500 hover:bg-steel-50"><X className="h-5 w-5" /></button>
+          <section role="status" aria-live="assertive" aria-atomic="true" onClick={(event) => event.stopPropagation()} className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-xl border border-line bg-white p-6 text-center shadow-2xl">
+            <button type="button" onClick={() => setToast(null)} aria-label="Dismiss order update" className="absolute right-3 top-3 h-10 w-10 sm:right-5 sm:top-5 sm:h-9 sm:w-9 grid place-items-center rounded-md text-steel-500 hover:bg-steel-50"><X className="h-5 w-5" /></button>
             <div className={`mx-auto mb-3 grid h-14 w-14 place-items-center rounded-full ${toast.kind === "accepted" ? "bg-emerald-100 text-emerald-700" : toast.kind === "rejected" ? "bg-rose-100 text-rose-700" : "bg-sky-100 text-sky-700"}`}>
               {toast.kind === "accepted" ? <CheckCircle2 className="h-7 w-7" /> : toast.kind === "rejected" ? <CircleX className="h-7 w-7" /> : <PackageCheck className="h-7 w-7" />}
             </div>
             <h2 className="text-xl font-semibold text-ink">{toast.title}</h2>
-            {toast.detail && <p className="mt-2 whitespace-pre-line text-[14px] leading-6 text-steel-700">{toast.detail}</p>}
+            {toast.detail && <p className="mt-2 whitespace-pre-line break-words text-[14px] leading-6 text-steel-700">{toast.detail}</p>}
             {soundEnabled && orderSoundBlocked() && <p className="mt-4 text-[11.5px] text-steel-500">Click anywhere to hear this alert.</p>}
           </section>
         </div>

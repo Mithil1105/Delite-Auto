@@ -8,6 +8,7 @@ import { Modal } from "./dealerAdminUi";
 import { assignedVariantIds, filterProducts, fullyAdded, NO_COMPANY, useMasterCatalogue, type PickerProduct } from "./masterCatalogue";
 import { Gallery, Picture, useCatalogDetail } from "./ProductGallery";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneButton } from "../../components/phone";
 
 type Variant = MasterProduct["variants"][number];
 
@@ -120,7 +121,7 @@ export function PickerModal({ dealerId, onClose, onDone }: { dealerId: string; o
           </div>
           <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={hideAdded} onChange={(e) => { setHideAdded(e.target.checked); setPage(1); }} /> Hide products already added to this dealer</label>
           {already.error && <ErrorState error={already.error} onRetry={already.reload} />}
-          {catalogue.failed && <p role="alert" className="text-[13px] text-sale">Couldn't load the whole catalogue. <button type="button" onClick={catalogue.retry} className="underline font-semibold">Try again</button></p>}
+          {catalogue.failed && <p role="alert" className="text-[13px] text-sale">Couldn't load the whole catalogue. <button type="button" onClick={catalogue.retry} className={`underline font-semibold ${phoneButton}`}>Try again</button></p>}
           {!catalogue.done && products.length === 0 && <Loader label="Loading the catalogue…" className="py-10" />}
           {products.length > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
@@ -137,14 +138,14 @@ export function PickerModal({ dealerId, onClose, onDone }: { dealerId: string; o
               <span className="flex items-center gap-3 text-steel-500">
                 {!catalogue.done && <span role="status" className="flex items-center gap-1.5"><Spinner /> Loaded {products.length} of {catalogue.total}</span>}
                 {catalogue.done && <span>{matches.length} found{alreadyCount > 0 ? ` · ${alreadyCount} already added${hideAdded ? " (hidden)" : ""}` : ""}</span>}
-                {picked.size > 0 && <button type="button" className="underline font-semibold text-ink" onClick={() => setPicked(new Set())}>Clear selection</button>}
+                {picked.size > 0 && <button type="button" className={`underline font-semibold text-ink ${phoneButton}`} onClick={() => setPicked(new Set())}>Clear selection</button>}
               </span>
             </div>
           )}
           {catalogue.done && matches.length === 0 && !catalogue.failed && (
             <p className="text-[13px] text-steel-500">
               {hideAdded && alreadyCount > 0 ? (
-                <>Nothing new matches. {alreadyCount} matching product{alreadyCount === 1 ? " is" : "s are"} already added to this dealer. <button type="button" className="underline font-semibold text-ink" onClick={() => setHideAdded(false)}>Show {alreadyCount === 1 ? "it" : "them"}</button></>
+                <>Nothing new matches. {alreadyCount} matching product{alreadyCount === 1 ? " is" : "s are"} already added to this dealer. <button type="button" className={`underline font-semibold text-ink ${phoneButton}`} onClick={() => setHideAdded(false)}>Show {alreadyCount === 1 ? "it" : "them"}</button></>
               ) : "No published products match."}
             </p>
           )}

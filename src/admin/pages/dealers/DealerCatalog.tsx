@@ -22,6 +22,7 @@ import { MoqField } from "./MoqField";
 import { buildPriceSheet, readPriceSheet } from "./priceSheet";
 import { allAssigned } from "./masterCatalogue";
 import { DealerChoiceList, productCount } from "./DealerChoiceList";
+import { phoneButton } from "../../components/phone";
 
 interface Edit {
   price: string;
@@ -279,15 +280,15 @@ export default function DealerCatalog() {
       </label>
       <div className="flex flex-wrap items-center gap-2 mb-4">
         <label className="sr-only" htmlFor="cg-q">Search assigned products</label>
-        <input id="cg-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products or SKU" className={`${adminInput} w-52`} />
+        <input id="cg-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search products or SKU" className={`${adminInput} w-52 max-sm:w-full`} />
         <label className="sr-only" htmlFor="cg-f">Filter</label>
-        <select id="cg-f" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }} className={adminInput}>
+        <select id="cg-f" value={filter} onChange={(e) => { setFilter(e.target.value); setPage(1); }} className={`${adminInput} max-sm:w-full`}>
           <option value="all">All assigned</option>
           <option value="missing_price">Missing price</option>
           <option value="expiring">Expiring deals</option>
           <option value="drafts">Has draft changes</option>
         </select>
-        <div className="flex flex-wrap gap-2 ml-auto">
+        <div className="flex flex-wrap gap-2 ml-auto max-sm:grid max-sm:w-full max-sm:grid-cols-2 max-sm:[&>button]:!px-2">
           <button type="button" className={btnPrimary} onClick={() => setModal("pick")}><Plus className="w-4 h-4" aria-hidden /> Add products</button>
           <button type="button" className={btnOutline} onClick={() => setModal("bulk")}><Tags className="w-4 h-4" aria-hidden /> Bulk pricing</button>
           <button type="button" className={btnOutline} onClick={() => setModal("import")}><FileUp className="w-4 h-4" aria-hidden /> Import CSV</button>
@@ -304,8 +305,8 @@ export default function DealerCatalog() {
           <button type="button" className={btnOutline} onClick={discardSelected}>Discard drafts</button>
           <button type="button" className={btnDanger} onClick={() => setModal("remove")}><Trash2 className="w-4 h-4" aria-hidden /> Remove from dealer</button>
           {data && data.total > rows.length && allSelected && selected.size < data.total && (
-            <span className="ml-auto flex items-center gap-2 text-steel-700">All {rows.length} on this page are selected.
-              <button type="button" className="font-medium underline hover:text-ink disabled:opacity-50" disabled={selectingAll} onClick={selectAllMatching}>{selectingAll ? "Selecting…" : `Select all ${data.total.toLocaleString("en-IN")} matching`}</button>
+            <span className="ml-auto flex flex-wrap items-center gap-2 text-steel-700">All {rows.length} on this page are selected.
+              <button type="button" className={`font-medium underline hover:text-ink disabled:opacity-50 ${phoneButton}`} disabled={selectingAll} onClick={selectAllMatching}>{selectingAll ? "Selecting…" : `Select all ${data.total.toLocaleString("en-IN")} matching`}</button>
             </span>
           )}
           {data && selected.size >= data.total && data.total > rows.length && <span className="ml-auto text-steel-700">All {data.total.toLocaleString("en-IN")} matching products are selected.</span>}
@@ -354,11 +355,11 @@ export default function DealerCatalog() {
         </>
       )}
 
-      <div className={`fixed bottom-0 inset-x-0 lg:left-64 z-30 bg-white/95 backdrop-blur border-t border-line px-6 py-3 flex flex-wrap items-center justify-between gap-3`} role="region" aria-label="Pricing actions">
+      <div className={`fixed bottom-0 inset-x-0 lg:left-64 z-30 bg-white/95 backdrop-blur border-t border-line px-6 max-sm:px-3 py-3 max-sm:py-2 flex flex-wrap items-center justify-between gap-3 max-sm:gap-2`} role="region" aria-label="Pricing actions">
         <span className="text-[13px] text-steel-700">
           {edits.size > 0 ? <strong>{edits.size} unsaved change{edits.size === 1 ? "" : "s"}</strong> : "No unsaved changes"} · {draftCount} draft price{draftCount === 1 ? "" : "s"} waiting to publish
         </span>
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-sm:w-full max-sm:gap-1.5 max-sm:[&>button]:flex-auto max-sm:[&>button]:whitespace-nowrap max-sm:[&>button]:!px-2">
           <button type="button" className={btnOutline} disabled={edits.size === 0 || busy} onClick={() => setEdits(new Map())}>Discard edits</button>
           <button type="button" className={btnOutline} disabled={edits.size === 0 || busy} onClick={saveDrafts}>{busy && <Spinner />} Save draft</button>
           <button type="button" className={btnPrimary} disabled={draftCount === 0 || edits.size > 0 || busy} onClick={() => setModal("publish")} title={edits.size > 0 ? "Save your edits first" : undefined}>Publish changes</button>
@@ -637,7 +638,7 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
         {file ? (
           <div className="flex items-center justify-between gap-3 rounded-lg border border-line px-3 py-2 text-[13px]">
             <span className="min-w-0 truncate"><strong>{file.name}</strong> <span className="text-steel-500">· {file.rows.toLocaleString("en-IN")} row{file.rows === 1 ? "" : "s"}</span></span>
-            <button type="button" className="shrink-0 text-[12.5px] font-medium text-steel-700 underline hover:text-ink" disabled={busy} onClick={() => { setFile(null); setCsv(""); resetPreview(); setFatal(null); }}>Remove</button>
+            <button type="button" className={`shrink-0 text-[12.5px] font-medium text-steel-700 underline hover:text-ink ${phoneButton}`} disabled={busy} onClick={() => { setFile(null); setCsv(""); resetPreview(); setFatal(null); }}>Remove</button>
           </div>
         ) : (
           <>
@@ -660,13 +661,13 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
                 <strong>{picked.size} selected</strong>
                 <button type="button" className={btnPrimary} disabled={busy} onClick={() => setBulkOpen(true)}><Pencil className="w-4 h-4" aria-hidden /> Edit selected</button>
                 <button type="button" className={btnOutline} onClick={() => setPicked(new Set())}>Clear</button>
-                {selectable.length > picked.size && <button type="button" className="ml-auto font-medium underline text-steel-700 hover:text-ink" onClick={() => setPicked(new Set(selectable.map((r) => r.line)))}>Select all {selectable.length.toLocaleString("en-IN")} rows</button>}
+                {selectable.length > picked.size && <button type="button" className={`ml-auto font-medium underline text-steel-700 hover:text-ink ${phoneButton}`} onClick={() => setPicked(new Set(selectable.map((r) => r.line)))}>Select all {selectable.length.toLocaleString("en-IN")} rows</button>}
               </div>
             )}
             {bulkNote && <p role="status" className="text-[12.5px] text-emerald-800">{bulkNote}</p>}
             {/* The template's columns, in its order. Fixed widths and wrapping keep it from scrolling sideways. */}
-            <div className="border border-line rounded-lg max-h-[46vh] overflow-y-auto overflow-x-hidden">
-              <table className="w-full table-fixed text-[12px]">
+            <div className="border border-line rounded-lg max-h-[46vh] overflow-y-auto overflow-x-hidden max-md:overflow-x-auto">
+              <table className="w-full max-md:min-w-[880px] table-fixed text-[12px]">
                 <colgroup>{IMPORT_COLUMNS.map((c, i) => <col key={i} style={{ width: c.width }} />)}</colgroup>
                 <thead className="text-left text-[11px] tracking-wide text-steel-500 border-b border-line sticky top-0 z-10 bg-white">
                   <tr>{IMPORT_COLUMNS.map((c, i) => <th key={i} className={`px-1.5 py-2 font-medium ${c.right ? "text-right" : ""}`}>{i === 0 ? <input type="checkbox" checked={allPicked} disabled={selectable.length === 0} onChange={toggleAll} aria-label="Select all rows" /> : c.name}</th>)}</tr>
@@ -689,9 +690,9 @@ export function ImportModal({ dealerId, onClose, onDone }: { dealerId: string; o
                           {r.status === "error" ? <span className="text-sale">{r.errors.join("; ")}</span> : <span className="text-emerald-700"><span className="capitalize">{r.action}</span>{r.changes?.length ? `: ${r.changes.join(", ")}` : ""}{!r.assigned ? " + assign" : ""}</span>}
                           <div className="mt-1 flex flex-wrap items-center gap-x-2">
                             {r.productName !== null && editing !== r.line && (
-                              <button type="button" aria-label={`Edit line ${r.line}`} className="inline-flex items-center gap-1 text-[12px] font-medium text-steel-700 underline hover:text-ink disabled:opacity-50" disabled={busy} onClick={() => setEditing(r.line)}><Pencil className="h-3 w-3" aria-hidden /> Edit</button>
+                              <button type="button" aria-label={`Edit line ${r.line}`} className={`inline-flex items-center gap-1 text-[12px] font-medium text-steel-700 underline hover:text-ink disabled:opacity-50 ${phoneButton}`} disabled={busy} onClick={() => setEditing(r.line)}><Pencil className="h-3 w-3" aria-hidden /> Edit</button>
                             )}
-                            {edits.has(r.line) && editing !== r.line && <button type="button" className="text-[12px] text-steel-500 underline hover:text-ink disabled:opacity-50" disabled={busy} onClick={() => undoEdit(r.line)}>Undo edit</button>}
+                            {edits.has(r.line) && editing !== r.line && <button type="button" className={`text-[12px] text-steel-500 underline hover:text-ink disabled:opacity-50 ${phoneButton}`} disabled={busy} onClick={() => undoEdit(r.line)}>Undo edit</button>}
                           </div>
                         </td>
                       </tr>

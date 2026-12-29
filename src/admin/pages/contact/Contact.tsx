@@ -4,6 +4,7 @@ import { STALE_LIST, useLatest, useListLoad } from "../../hooks/useListLoad";
 import { supabase } from "../../../lib/supabaseClient";
 import { useActivityLog } from "../../hooks/useActivityLog";
 import { Loader } from "../../../components/ui/Loader";
+import { phoneCards } from "../../components/phone";
 
 type Status = "new" | "in_progress" | "resolved" | "archived";
 
@@ -62,16 +63,16 @@ export default function AdminContact() {
   };
 
   return (
-    <div className="p-6 lg:p-10">
+    <div className="p-4 sm:p-6 lg:p-10">
       <div className="flex items-center justify-between mb-4 gap-4 flex-wrap">
         <h2 className="font-display uppercase text-[13.5px]">Contact Enquiries</h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {(["new", "in_progress", "resolved", "archived", "all"] as const).map((s) => (
             <button
               key={s}
               type="button"
               onClick={() => setFilter(s)}
-              className={`text-[12px] font-semibold px-3 py-1.5 rounded-full border ${filter === s ? "bg-ink text-white border-ink" : "border-line text-steel-600 hover:border-ink"}`}
+              className={`text-[12px] font-semibold px-3 py-1.5 max-lg:min-h-10 rounded-full border ${filter === s ? "bg-ink text-white border-ink" : "border-line text-steel-600 hover:border-ink"}`}
             >
               {s === "all" ? "All" : STATUS_LABEL[s]}
             </button>
@@ -80,7 +81,7 @@ export default function AdminContact() {
       </div>
 
       <div className={`border border-line overflow-x-auto transition-opacity duration-150 ${busy ? STALE_LIST : ""}`} aria-busy={busy}>
-        <table className="w-full text-[13px]">
+        <table className={`w-full text-[13px] ${phoneCards}`}>
           <thead>
             <tr className="border-b border-line bg-steel-50 text-left text-[11px] uppercase tracking-wide text-steel-500">
               <th className="p-3 font-semibold">Name</th>
@@ -99,11 +100,11 @@ export default function AdminContact() {
             )}
             {rows?.map((row) => (
               <tr key={row.id} onClick={() => setSelected(row)} className="border-b border-line last:border-b-0 hover:bg-steel-50/50 cursor-pointer">
-                <td className="p-3 font-medium">{row.name}</td>
-                <td className="p-3 text-steel-500">{row.email}</td>
-                <td className="p-3 text-steel-500 line-clamp-1">{row.subject ?? "—"}</td>
-                <td className="p-3">{STATUS_LABEL[row.status]}</td>
-                <td className="p-3 text-steel-500">{new Date(row.created_at).toLocaleString()}</td>
+                <td data-title className="p-3 font-medium">{row.name}</td>
+                <td data-label="Email" className="p-3 text-steel-500">{row.email}</td>
+                <td data-label="Subject" className="p-3 text-steel-500 md:line-clamp-1">{row.subject ?? "—"}</td>
+                <td data-label="Status" className="p-3">{STATUS_LABEL[row.status]}</td>
+                <td data-label="Received" className="p-3 text-steel-500">{new Date(row.created_at).toLocaleString()}</td>
               </tr>
             ))}
           </tbody>
@@ -112,17 +113,17 @@ export default function AdminContact() {
 
       {selected && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/40 p-4" onClick={() => setSelected(null)}>
-          <div className="bg-white max-w-lg w-full p-6" onClick={(e) => e.stopPropagation()}>
+          <div className="bg-white max-w-lg w-full p-6 max-sm:p-4 max-h-[calc(100dvh-2rem)] flex flex-col" onClick={(e) => e.stopPropagation()}>
             <h3 className="font-semibold text-[15px] mb-1">{selected.subject || "No subject"}</h3>
-            <p className="text-[12.5px] text-steel-500 mb-4">
+            <p className="text-[12.5px] text-steel-500 mb-4 break-words">
               {selected.name} · {selected.email}{selected.phone ? ` · ${selected.phone}` : ""}
             </p>
-            <p className="text-[13.5px] whitespace-pre-wrap mb-6">{selected.message}</p>
-            <div className="flex gap-2 flex-wrap">
-              <button type="button" onClick={() => setStatus(selected, "in_progress")} className="btn-ghost !px-3 !py-1.5 text-[12.5px]">Mark In Progress</button>
-              <button type="button" onClick={() => setStatus(selected, "resolved")} className="btn-ghost !px-3 !py-1.5 text-[12.5px]">Mark Resolved</button>
-              <button type="button" onClick={() => setStatus(selected, "archived")} className="btn-ghost !px-3 !py-1.5 text-[12.5px]">Archive</button>
-              <button type="button" onClick={() => setSelected(null)} className="btn-ghost !px-3 !py-1.5 text-[12.5px] ml-auto">Close</button>
+            <p className="text-[13.5px] whitespace-pre-wrap break-words mb-6 min-h-0 overflow-y-auto">{selected.message}</p>
+            <div className="flex shrink-0 gap-2 flex-wrap max-sm:grid max-sm:grid-cols-2">
+              <button type="button" onClick={() => setStatus(selected, "in_progress")} className="btn-ghost !px-3 !py-1.5 max-lg:min-h-10 max-lg:border max-lg:border-line text-[12.5px]">Mark In Progress</button>
+              <button type="button" onClick={() => setStatus(selected, "resolved")} className="btn-ghost !px-3 !py-1.5 max-lg:min-h-10 max-lg:border max-lg:border-line text-[12.5px]">Mark Resolved</button>
+              <button type="button" onClick={() => setStatus(selected, "archived")} className="btn-ghost !px-3 !py-1.5 max-lg:min-h-10 max-lg:border max-lg:border-line text-[12.5px]">Archive</button>
+              <button type="button" onClick={() => setSelected(null)} className="btn-ghost !px-3 !py-1.5 max-lg:min-h-10 max-lg:border max-lg:border-line text-[12.5px] ml-auto max-sm:ml-0">Close</button>
             </div>
           </div>
         </div>

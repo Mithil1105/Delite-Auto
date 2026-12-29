@@ -101,7 +101,7 @@ export default function AccountOrderDetail() {
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">{order.odooOrderName}</h1>
-        <Link to="/account/orders" className="text-[12.5px] font-semibold text-brand-700 hover:underline">Back to My Orders</Link>
+        <Link to="/account/orders" className="tap text-[12.5px] font-semibold text-brand-700 hover:underline">Back to My Orders</Link>
       </div>
 
       {order.delivery && (
@@ -131,7 +131,7 @@ export default function AccountOrderDetail() {
                   <span className="price font-medium">{formatINR(l.subtotal)}</span>
                 </div>
                 {canReturn && (
-                  <button type="button" onClick={() => setReturnLine(returnLine === l.odooVariantId ? null : l.odooVariantId)} className="text-[12px] font-semibold text-brand-700 hover:underline mt-1">
+                  <button type="button" onClick={() => setReturnLine(returnLine === l.odooVariantId ? null : l.odooVariantId)} className="tap text-[12px] font-semibold text-brand-700 hover:underline mt-1">
                     {returnLine === l.odooVariantId ? "Cancel" : "Return / Exchange"}
                   </button>
                 )}
@@ -195,7 +195,7 @@ function ReturnForm({ orderId, variantId, maxQty, onDone }: { orderId: string; v
       </div>
       <div className="flex items-center gap-2">
         <label className="text-steel-500">Quantity</label>
-        <input type="number" min={1} max={maxQty} value={quantity} onChange={(e) => setQuantity(Math.min(maxQty, Math.max(1, Number(e.target.value))))} className="w-16 h-8 px-2 border border-line" />
+        <input type="number" min={1} max={maxQty} value={quantity} onChange={(e) => setQuantity(Math.min(maxQty, Math.max(1, Number(e.target.value))))} className="w-16 h-10 sm:h-8 px-2 border border-line" />
       </div>
       <select value={reason} onChange={(e) => setReason(e.target.value)} className="h-9 px-2 border border-line bg-white">
         {REASONS.map((r) => <option key={r.value} value={r.value}>{r.label}</option>)}

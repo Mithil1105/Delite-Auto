@@ -83,7 +83,7 @@ function SectionHead({ title, cta, onCta }: { title: string; cta?: string; onCta
     <div className="flex items-center justify-between gap-4 mb-5">
       <h2 className="text-2xl sm:text-3xl heading">{title}</h2>
       {cta && (
-        <button type="button" onClick={onCta} className="text-[13px] font-semibold text-brand-700 hover:underline whitespace-nowrap">
+        <button type="button" onClick={onCta} className="tap text-[13px] font-semibold text-brand-700 hover:underline whitespace-nowrap">
           {cta}
         </button>
       )}
@@ -264,7 +264,7 @@ export default function Home() {
         <PageContainer size="wide">
           <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
             <h2 className="text-2xl sm:text-3xl heading">{sectionText("trending", "title", t("home.trendingTitle"))}</h2>
-            <Link to={sectionLink("trending", "ctaLink", "/shop")} className="text-[13px] font-semibold text-brand-700 hover:underline whitespace-nowrap">
+            <Link to={sectionLink("trending", "ctaLink", "/shop")} className="tap text-[13px] font-semibold text-brand-700 hover:underline whitespace-nowrap">
               {sectionText("trending", "ctaLabel", t("home.viewAllTrendings"))}
             </Link>
           </div>
@@ -309,7 +309,7 @@ export default function Home() {
       <FullBleedSection spacing="normal" containerSize="wide" className="bg-steel-50">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
           <h2 className="text-2xl sm:text-3xl heading">{sectionText("perfect-vehicle", "title", t("home.perfectVehicleTitle"))}</h2>
-          <Link to={sectionLink("perfect-vehicle", "ctaLink", "/shop")} className="text-[13px] font-semibold text-brand-700 hover:underline whitespace-nowrap">
+          <Link to={sectionLink("perfect-vehicle", "ctaLink", "/shop")} className="tap text-[13px] font-semibold text-brand-700 hover:underline whitespace-nowrap">
             {sectionText("perfect-vehicle", "ctaLabel", t("home.viewAll"))}
           </Link>
         </div>
@@ -337,7 +337,7 @@ export default function Home() {
       <FullBleedSection spacing="normal" containerSize="wide">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-2">
           <h2 className="text-2xl sm:text-3xl heading">{sectionText("brands", "title", t("home.brandsSectionTitle"))}</h2>
-          <Link to={sectionLink("brands", "ctaLink", "/brands")} className="text-[13px] font-semibold text-brand-700 hover:underline whitespace-nowrap">
+          <Link to={sectionLink("brands", "ctaLink", "/brands")} className="tap text-[13px] font-semibold text-brand-700 hover:underline whitespace-nowrap">
             {sectionText("brands", "ctaLabel", t("home.viewAll"))}
           </Link>
         </div>
@@ -364,7 +364,7 @@ export default function Home() {
       <FullBleedSection spacing="normal" containerSize="wide" className="bg-steel-50">
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <h2 className="text-2xl sm:text-3xl heading">{sectionText("car-models", "title", t("home.carModelsTitle"))}</h2>
-          <Link to="/cars" className="text-[13px] font-semibold text-brand-700 hover:underline whitespace-nowrap">
+          <Link to="/cars" className="tap text-[13px] font-semibold text-brand-700 hover:underline whitespace-nowrap">
             {t("home.viewAll")}
           </Link>
         </div>

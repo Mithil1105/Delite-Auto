@@ -45,7 +45,7 @@ export default function AccountOverview() {
       <section className="card-surface p-6">
         <div className="flex items-center justify-between mb-4">
           <h2 className="font-display uppercase text-[13.5px]">Recent Orders</h2>
-          <Link to="/account/orders" className="text-[12.5px] font-semibold text-brand-700 hover:underline">View all</Link>
+          <Link to="/account/orders" className="tap text-[12.5px] font-semibold text-brand-700 hover:underline">View all</Link>
         </div>
         {orders === null && <Loader />}
         {orders !== null && orders.length === 0 && <p className="text-[13.5px] text-steel-500">You haven't placed any orders yet.</p>}

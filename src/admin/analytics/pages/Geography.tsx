@@ -47,7 +47,7 @@ export default function Geography() {
       <PageHeader title="Geography" description="Where visitors come from — country, state and city. For India, drill from country into states and cities." />
       <Panel title="Locations" subtitle={[filters.country && `Country: ${filters.country}`, region && `State: ${region}`].filter(Boolean).join(" · ") || "All locations"}
         actions={<div className="flex items-center gap-2">
-          {(filters.country || region) && <button type="button" className="btn-ghost !px-3 !py-1.5" onClick={reset}>Reset drill-down</button>}
+          {(filters.country || region) && <button type="button" className="btn-ghost !px-3 !py-1.5 max-lg:min-h-10" onClick={reset}>Reset drill-down</button>}
           <Segmented label="Level" value={level} onChange={(l) => { setLevel(l); if (l === "country") reset(); }} options={[{ value: "country", label: "Country" }, { value: "region", label: "State" }, { value: "city", label: "City" }]} />
         </div>}>
         {pct != null && <p className="text-[12px] text-steel-500 mb-3">Location was resolved for {pct}% of sessions. “Unknown” covers sessions where the lookup wasn't available (e.g. blocked or private networks).</p>}

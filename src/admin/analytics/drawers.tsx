@@ -11,6 +11,7 @@ import { fmtDuration, fmtMoney, fmtNumber, fmtPercent, shortId } from "./format"
 import { STORE_TZ, formatBucket } from "./dateRange";
 import { analyticsRpc } from "./api";
 import { useAuth } from "../../context/AuthContext";
+import { phoneButton } from "../components/phone";
 
 const dayTick = (d: string) => formatBucket(`${d}T00:00:00`, "day");
 
@@ -97,7 +98,7 @@ function InternalToggle({ visitorId, internal }: { visitorId: string; internal: 
   };
   return (
     <div className="flex flex-wrap items-center gap-2 text-[12px]">
-      <button type="button" onClick={flip} disabled={state.busy} className="btn-ghost !px-3 !py-1.5 disabled:opacity-50">
+      <button type="button" onClick={flip} disabled={state.busy} className="btn-ghost !px-3 !py-1.5 max-lg:min-h-10 max-sm:!tracking-normal max-sm:border max-sm:border-line disabled:opacity-50">
         {state.value ? "Unmark as internal visitor" : "Mark visitor as internal (staff/test)"}
       </button>
       <span className="text-steel-500">{state.value ? "This visitor's sessions are excluded from reports by default." : "Excludes all of this visitor's sessions from reports by default."}</span>
@@ -122,7 +123,7 @@ export function SessionJourneyDrawer({ sessionId, onClose, onCustomer }: { sessi
               <div className="space-y-3">
                 <IdentityLabel identity={d.identity} visitorId={d.session.visitor_id} />
                 {d.identity.kind === "customer" && d.identity.user_id && canSeeCustomers && onCustomer && (
-                  <button type="button" className="btn-outline !px-3 !py-1.5" onClick={() => onCustomer(d.identity.user_id!)}>View customer journey</button>
+                  <button type="button" className="btn-outline !px-3 !py-1.5 max-lg:min-h-10" onClick={() => onCustomer(d.identity.user_id!)}>View customer journey</button>
                 )}
                 <KeyValue rows={[
                   ["Location", <LocationText country={d.session.country_name} region={d.session.region} city={d.session.city} />],
@@ -186,7 +187,7 @@ export function CustomerJourneyDrawer({ userId, onClose, onSession }: { userId: 
                   <li key={s.id} className="py-2 flex items-center justify-between gap-3">
                     <span>{dateTime(s.started_at)} · {s.device_type ?? "?"} · {s.city ?? "unknown"} · {s.source_channel}</span>
                     <span className="flex items-center gap-2 shrink-0 text-steel-500">{s.page_view_count} pages · {fmtDuration(s.engaged_seconds)}
-                      {onSession && <button type="button" className="text-brand-500 font-semibold hover:underline" onClick={() => onSession(s.id)}>Open</button>}
+                      {onSession && <button type="button" className={`text-brand-500 font-semibold hover:underline ${phoneButton}`} onClick={() => onSession(s.id)}>Open</button>}
                     </span>
                   </li>
                 ))}
@@ -263,7 +264,7 @@ export function CartDetailDrawer({ cartId, onClose, onSession }: { cartId: strin
                   ["Engaged time", fmtDuration(engaged)],
                 ]} />
                 {d.sessions.length > 0 && onSession && (
-                  <div className="mt-3 flex flex-wrap gap-2">{d.sessions.map((s) => <button key={s.id} type="button" className="text-[12px] font-semibold text-brand-500 hover:underline" onClick={() => onSession(s.id)}>Open session {shortId(s.id)}</button>)}</div>
+                  <div className="mt-3 flex flex-wrap gap-2">{d.sessions.map((s) => <button key={s.id} type="button" className={`text-[12px] font-semibold text-brand-500 hover:underline ${phoneButton}`} onClick={() => onSession(s.id)}>Open session {shortId(s.id)}</button>)}</div>
                 )}
               </Panel>
               <Panel title="Timeline" subtitle="Chronological, times in IST"><Timeline items={t} /></Panel>
@@ -316,7 +317,7 @@ export function PageDetailDrawer({ path, onClose }: { path: string | null; onClo
                 { label: "75–89%", value: d.scroll.b75 }, { label: "90%+", value: d.scroll.b90 },
               ]} />
             </Panel>
-            <div className="grid sm:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <Panel title="Previous pages"><RankedBars rows={d.previous_pages.map((r) => ({ label: r.label, value: r.n }))} /></Panel>
               <Panel title="Next pages"><RankedBars rows={d.next_pages.map((r) => ({ label: r.label, value: r.n }))} /></Panel>
               <Panel title="Traffic sources"><RankedBars rows={d.sources.map((r) => ({ label: r.label, value: r.n }))} /></Panel>
@@ -391,7 +392,7 @@ export function ProductDetailDrawer({ templateId, onClose }: { templateId: numbe
                 </ResponsiveContainer>
               </div>
             </Panel>
-            <div className="grid sm:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
               <Panel title="Traffic sources"><RankedBars rows={d.sources.map((r) => ({ label: r.label, value: r.n }))} /></Panel>
               <Panel title="Devices"><RankedBars rows={d.devices.map((r) => ({ label: r.label, value: r.n }))} /></Panel>
             </div>

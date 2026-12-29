@@ -51,13 +51,15 @@ export default function Brands() {
 
       {IS_REAL_CATALOG ? (
         realBrands === null ? (
-          <Loader label={t("shop.loadingCatalog")} />
+          <div data-page-loading>
+            <Loader label={t("shop.loadingCatalog")} />
+          </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-5">
             {realBrands.map((b, i) => {
               const count = b.productCount ?? 0;
               return (
-                <Reveal key={b.odooId} delay={staggerDelay(i, 45, 4)} className="h-full">
+                <Reveal key={b.odooId} delay={staggerDelay(i, 4)} className="h-full">
                   <Link
                     to={`/shop?brand=${b.odooId}`}
                     className="group flex h-full flex-col overflow-hidden rounded-2xl border border-line bg-white p-2.5 transition-[border-color,box-shadow,transform] duration-300 hover:-translate-y-1 hover:border-brand-600 hover:shadow-card motion-reduce:hover:translate-y-0"

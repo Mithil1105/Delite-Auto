@@ -94,3 +94,5 @@ The public shop's pager was left as it is; say if you want the go-to-page box th
 | 2026-12-29 | Claude | Page changes no longer wait for the server: lists load a block and turn pages in the browser. The Recycle bin's Products section now shows 10 a page like the others. |
 | 2026-12-29 | Claude | Dealers list: the ⋮ menu is drawn over the page (`RowMenu`, a portal), so opening it no longer makes the table scroll or leaves an empty strip; it opens upwards near the bottom of the screen. No trailing dots on Suspend and Archive. Local only. |
 | 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |
+| 2026-12-29 | Claude | Previous, Next and the page box are 40 px tall on phones. Local only. |
+| 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |

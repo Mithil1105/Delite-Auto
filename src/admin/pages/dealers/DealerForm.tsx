@@ -10,6 +10,7 @@ import { adminInput } from "./dealerAdminUi";
 import type { PortalSite } from "../../../../supabase/functions/_shared/dealer/portalAddress";
 import { PortalAddressFields } from "./PortalAddressFields";
 import { useDefaultSupportContact } from "../../../dealer/lib/supportContact";
+import { phoneButton } from "../../components/phone";
 
 export interface DealerFormValues {
   displayName: string;
@@ -95,7 +96,7 @@ function AddressFields({ legend, value, onChange, shown }: { legend: string; val
   return (
     <fieldset className="border border-line rounded-lg p-4">
       <legend className="px-2 text-[12px] font-medium uppercase tracking-wide text-steel-500">{legend}</legend>
-      <div className="grid sm:grid-cols-2 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div className="sm:col-span-2"><label className={labelClass} htmlFor={id("l1")}>Street address</label><input id={id("l1")} placeholder="e.g. 12, Mithakhali Cross Road" maxLength={200} className={inputClass} value={value.line1 ?? ""} onChange={set("line1")} /></div>
         <div><label className={labelClass} htmlFor={id("l2")}>Area / apartment</label><input id={id("l2")} placeholder="e.g. Navrangpura" maxLength={200} className={inputClass} value={value.line2 ?? ""} onChange={set("line2")} /></div>
         <div><label className={labelClass} htmlFor={id("c")}>City</label><input id={id("c")} placeholder="e.g. Ahmedabad" maxLength={100} className={inputClass} value={value.city ?? ""} onChange={set("city", accept.place)} /></div>
@@ -144,7 +145,7 @@ function SupportContactFields({ v, defaults, editing, onEdit, onUseDefault, text
           {!editing && <button type="button" className={btnOutline} onClick={onEdit}>Edit</button>}
         </div>
       </div>
-      <div className="grid sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
         {field("supportName", "df-sname", "Name", defaults.name, "e.g. Asha Patel", accept.free)}
         {field("supportEmail", "df-semail", "Email", defaults.email, "e.g. support@company.com", accept.email, "email")}
         {field("supportPhone", "df-sphone", "Phone", generalPhones, "e.g. +91 98765 43210", accept.phone)}
@@ -260,7 +261,7 @@ export function DealerForm({ initial, submitLabel, onSubmit, autosave = false }:
 
   return (
     <form ref={form} onSubmit={submit} noValidate className="space-y-5 max-w-3xl">
-      <div className="grid sm:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div><label className={labelClass} htmlFor="df-display">Display name *</label><input id="df-display" placeholder="e.g. Apex Motors" {...flag(shown, "df-display")} required className={`${inputClass} ${bad(shown, "df-display")}`} value={v.displayName} onChange={text("displayName")} maxLength={120} /><FieldError shown={shown} id="df-display" /></div>
         <div><label className={labelClass} htmlFor="df-legal">Legal business name *</label><input id="df-legal" placeholder="e.g. Apex Motors Private Limited" {...flag(shown, "df-legal")} required className={`${inputClass} ${bad(shown, "df-legal")}`} value={v.legalName} onChange={text("legalName")} maxLength={200} /><FieldError shown={shown} id="df-legal" /></div>
         <div><label className={labelClass} htmlFor="df-contact">Contact person</label><input id="df-contact" placeholder="e.g. Ravi Shah" className={inputClass} value={v.contactName} onChange={text("contactName", accept.person)} maxLength={120} /></div>
@@ -280,7 +281,7 @@ export function DealerForm({ initial, submitLabel, onSubmit, autosave = false }:
       />
       <fieldset className="border border-line rounded-lg p-4">
         <legend className="px-2 text-[12px] font-medium uppercase tracking-wide text-steel-500">Commercial terms</legend>
-        <div className="grid sm:grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div><label className={labelClass} htmlFor="df-method">Ordering</label>
             <select id="df-method" className={adminInput} value={v.purchaseMethod} onChange={(e) => field("purchaseMethod", e.target.value as DealerFormValues["purchaseMethod"])}><option value="request_order">Purchase request (no PO needed)</option><option value="po_required">Purchase order number required</option></select></div>
           <div><label className={labelClass} htmlFor="df-ship">Shipping</label>
@@ -294,7 +295,7 @@ export function DealerForm({ initial, submitLabel, onSubmit, autosave = false }:
       <p className="text-[12px] text-steel-500">Currency is INR (fixed). Saving a draft does <strong>not</strong> give the dealer any access.</p>
       {error && <p role="alert" className="text-[13px] text-sale">{error}</p>}
       {attempted && Object.keys(problems).length > 0 && (
-        <button type="button" className="block text-left text-[13px] font-medium text-sale underline" onClick={() => jumpTo(Object.keys(problems)[0])}>
+        <button type="button" className={`block text-left text-[13px] font-medium text-sale underline ${phoneButton}`} onClick={() => jumpTo(Object.keys(problems)[0])}>
           Not saved — {Object.keys(problems).length === 1 ? "1 field needs" : `${Object.keys(problems).length} fields need`} attention. Show me
         </button>
       )}

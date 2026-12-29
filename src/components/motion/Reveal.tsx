@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ElementType, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ElementType, type ReactNode } from "react";
 import clsx from "clsx";
 
 /**
@@ -6,8 +6,8 @@ import clsx from "clsx";
  * lives in CSS (`.reveal` / `.is-visible` in src/index.css) so it's compositor-only (opacity +
  * transform) and switched off by `prefers-reduced-motion`. `delay` (ms) staggers siblings.
  *
- * Content that is already on screen when it mounts still animates (it flips to visible on the next
- * frame). Browsers without IntersectionObserver just show the content immediately.
+ * Content that is already on screen when it mounts is simply there: fading it in would only make the page
+ * feel slow. Browsers without IntersectionObserver show everything immediately.
  */
 export function Reveal({
   children,
@@ -21,31 +21,37 @@ export function Reveal({
   className?: string;
 }) {
   const ref = useRef<HTMLElement | null>(null);
-  const [visible, setVisible] = useState(() => typeof IntersectionObserver === "undefined");
+  const [visible, setVisible] = useState(false);
+  const [instant, setInstant] = useState(() => typeof IntersectionObserver === "undefined");
+
+  // Runs before the first paint.
+  useLayoutEffect(() => {
+    const box = ref.current?.getBoundingClientRect();
+    if (box && box.top < window.innerHeight && box.bottom >= 0) setInstant(true);
+  }, []);
 
   useEffect(() => {
     const el = ref.current;
-    if (!el || visible) return;
+    if (!el || visible || instant) return;
     const io = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          // Next frame, so an element that starts on screen still gets its transition.
-          requestAnimationFrame(() => setVisible(true));
+          setVisible(true);
           io.disconnect();
         }
       },
-      { threshold: 0.08, rootMargin: "0px 0px -6% 0px" }
+      { rootMargin: "0px 0px 40px 0px" }
     );
     io.observe(el);
     return () => io.disconnect();
-  }, [visible]);
+  }, [visible, instant]);
 
   return (
-    <Tag ref={ref} className={clsx("reveal", visible && "is-visible", className)} style={delay ? { ["--reveal-delay" as string]: `${delay}ms` } : undefined}>
+    <Tag ref={ref} className={clsx(!instant && "reveal", visible && "is-visible", className)} style={delay && !instant ? { ["--reveal-delay" as string]: `${delay}ms` } : undefined}>
       {children}
     </Tag>
   );
 }
 
 /** Stagger helper for grid items: a short, capped delay per column position so long lists don't wait. */
-export const staggerDelay = (index: number, perItem = 55, maxSteps = 6) => (index % maxSteps) * perItem;
+export const staggerDelay = (index: number, maxSteps = 6) => (index % maxSteps) * 25;

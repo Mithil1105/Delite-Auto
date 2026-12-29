@@ -11,6 +11,7 @@ import { EditorToolbar } from "../../components/EditorToolbar";
 import { HomeSectionPreview } from "../../components/HomeSectionPreview";
 import { SectionInspector, sectionFields } from "../../components/SectionInspector";
 import { PageLoader } from "../../../components/ui/Loader";
+import { phoneButton } from "../../components/phone";
 
 export default function HomeSectionEditor() {
   const { sectionKey = "" } = useParams();
@@ -61,18 +62,18 @@ export default function HomeSectionEditor() {
     else { showToast("Homepage published"); logActivity("cms.page_published", "cms_page", "homepage"); }
   };
 
-  return <div className="p-6 lg:p-10 max-w-6xl space-y-6">
-    <Link to="/admin/website/homepage" className="text-sm text-brand-700 hover:underline">← Homepage sections</Link>
+  return <div className="p-4 sm:p-6 lg:p-10 max-w-6xl space-y-6">
+    <Link to="/admin/website/homepage" className={`text-sm text-brand-700 hover:underline ${phoneButton}`}>← Homepage sections</Link>
     <div className="flex items-center justify-between flex-wrap gap-3">
       <div><h1 className="font-display text-2xl">{config.title}</h1><p className="text-sm text-steel-500">Edit a draft, save it, then publish the homepage to make it live.</p></div>
       <EditorToolbar dirty={dirty} canUndo={canUndo} canRedo={canRedo} onUndo={undo} onRedo={redo} />
     </div>
-    <div className="grid lg:grid-cols-[1fr_1.1fr] gap-6">
+    <div className="grid grid-cols-1 lg:grid-cols-[1fr_1.1fr] gap-6">
       <div className="card-surface p-5 space-y-4">
         <SectionInspector sectionKey={sectionKey} content={content} onChange={update} />
-        <div className="flex gap-3 pt-2"><button className="btn-outline" onClick={save} disabled={!dirty || saving}>{saving ? "Saving…" : "Save Draft"}</button><button className="btn-dark" onClick={publish}>Publish Homepage</button></div>
+        <div className="flex flex-wrap gap-3 pt-2"><button className="btn-outline" onClick={save} disabled={!dirty || saving}>{saving ? "Saving…" : "Save Draft"}</button><button className="btn-dark" onClick={publish}>Publish Homepage</button></div>
       </div>
-      <div>
+      <div className="min-w-0">
         <PreviewFrame>
           {(breakpoint) => <HomeSectionPreview sectionKey={sectionKey} content={content} previewBreakpoint={breakpoint} />}
         </PreviewFrame>

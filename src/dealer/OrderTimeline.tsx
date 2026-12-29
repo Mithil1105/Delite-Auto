@@ -22,7 +22,7 @@ export function OrderTimeline({ items, dotClass, children }: { items: OrderTimel
         ))}
       </ol>
       {hidden > 0 && (
-        <button type="button" className="mt-3 inline-flex items-center gap-1 font-semibold text-steel-700 hover:text-ink underline-offset-2 hover:underline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <button type="button" className="mt-3 max-sm:mt-1 max-sm:min-h-10 inline-flex items-center gap-1 font-semibold text-steel-700 hover:text-ink underline-offset-2 hover:underline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? <>View less <ChevronUp className="w-4 h-4" aria-hidden /></> : <>View more ({hidden} earlier) <ChevronDown className="w-4 h-4" aria-hidden /></>}
         </button>
       )}

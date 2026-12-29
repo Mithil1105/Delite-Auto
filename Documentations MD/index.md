@@ -113,6 +113,7 @@ Template for new docs: [template.md](template.md)
 | [database-move-to-mumbai.md](database-move-to-mumbai.md) | Proposal: move the database from Tokyo to Mumbai | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Proposal only; needs seniors' approval | 2026-12-12 |
 | [site-wide-caching.md](site-wide-caching.md) | Remembered reads for admin, dealer and customer screens | jay/features/dealer-portal-and-security-order-tracking-sounds-cart-pricing-support | Done (front end only); merged to main | 2026-12-22 |
 | [site-wide-speed.md](site-wide-speed.md) | Whole-site speed: photos, dealer portal and admin start, page prefetch | jay/features/dealer-admin-latest-updates | Done; merged to main | 2026-12-29 |
+| [mobile-layout.md](mobile-layout.md) | Website, dealer portal and admin panel fit phones | jay/features/dealer-admin-latest-updates | Done; merged to main | 2026-12-29 |
 | [form-error-highlight.md](form-error-highlight.md) | Wrong field is highlighted and the page jumps to it, in every form | jay/features/form-error-highlight | Done; merged to main | 2026-12-22 |
 | [dealer-bill-admin-only.md](dealer-bill-admin-only.md) | Bill is made on the admin side only; dealer print page and billing details removed | jay/features/dealer-admin-latest-updates | Done; merged to main | 2026-12-23 |
 | [admin-product-positions.md](admin-product-positions.md) | Drag or type a position to order products shown on the landing page | jay/features/dealer-admin-latest-updates | Done; merged to main | 2026-12-23 |
@@ -407,3 +408,5 @@ Template for new docs: [template.md](template.md)
 | 2026-12-29 | Claude | admin-pagination.md: the ⋮ menu in the Dealers list no longer makes the table scroll. Local only. |
 | 2026-12-29 | Claude | Fast filters, instant paging, Recycle bin sections, still side menu and the whole-site speed pass pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |
 | 2026-12-29 | Claude | delite-payments.md: green tick on the "Order placed" page. |
+| 2026-12-29 | Claude | New mobile-layout.md. recycle-bin.md: no blink on Delete. site-wide-speed.md: light banner and uploads. admin-pagination.md: taller buttons on phones. Local only. |
+| 2026-12-29 | Claude | Mobile layout, no blink on Delete, light banner and readable footer pushed and merged to `main`. |
