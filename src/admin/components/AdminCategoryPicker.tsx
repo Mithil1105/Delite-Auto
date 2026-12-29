@@ -5,6 +5,13 @@ import type { Category } from "../../data/types";
 import type { CategorySelection } from "../../hooks/useMerchandisingCms";
 import { AdminMediaPicker, mediaPublicUrl } from "./AdminMediaPicker";
 import { Loader } from "../../components/ui/Loader";
+import { OptionLogo } from "../../components/ui/SelectMenu";
+import { logoSources } from "../../dealer/lib/productSelectOptions";
+
+/** The company's own logo from Odoo, the same one the Brands page shows; its first letter if there is none. */
+function CategoryLogo({ name, imageUrl }: { name: string; imageUrl?: string }) {
+  return <OptionLogo key={imageUrl} option={{ value: "", label: name, logos: imageUrl ? logoSources(imageUrl) : [] }} size="h-10 w-10" />;
+}
 
 /**
  * Reusable real-Odoo category selector for the Homepage Categories merchandising editor. Lists
@@ -53,7 +60,8 @@ export function AdminCategoryPicker({
     onChange(selections.map((s) => (s.categoryId === categoryId ? { ...s, ...updates } : s)));
   };
 
-  const nameFor = (categoryId: number) => allCategories?.find((c) => c.odooId === categoryId)?.name ?? `Category #${categoryId}`;
+  const categoryOf = (categoryId: number) => allCategories?.find((c) => c.odooId === categoryId);
+  const nameFor = (categoryId: number) => categoryOf(categoryId)?.name ?? `Category #${categoryId}`;
 
   return (
     <div className="grid md:grid-cols-2 gap-6">
@@ -73,6 +81,7 @@ export function AdminCategoryPicker({
           {allCategories !== null && results.length === 0 && <div className="p-4 text-[12.5px] text-steel-500">No categories found.</div>}
           {results.map((c) => (
             <div key={c.odooId} className="flex items-center gap-2.5 p-2.5">
+              <CategoryLogo name={c.name} imageUrl={c.imageUrl} />
               <div className="flex-1 min-w-0">
                 <div className="text-[12.5px] font-medium line-clamp-1">{c.name}</div>
                 <div className="text-[11px] text-steel-500 capitalize">
@@ -109,6 +118,7 @@ export function AdminCategoryPicker({
                     <ChevronDown className="w-3.5 h-3.5" />
                   </button>
                 </div>
+                <CategoryLogo name={nameFor(s.categoryId)} imageUrl={categoryOf(s.categoryId)?.imageUrl} />
                 <div className="flex-1 min-w-0 text-[12.5px] font-medium line-clamp-1">{nameFor(s.categoryId)}</div>
                 <button
                   type="button"

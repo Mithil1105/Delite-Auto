@@ -10,7 +10,7 @@
 | Owner          | Claude                                   |
 | Status         | Done — unit-tested and checked in a browser with simulated sessions; not exercised with a real admin login; Playwright specs updated but not run |
 | Created        | 2026-10-22                               |
-| Last updated   | 2026-10-22                               |
+| Last updated   | 2026-12-29 |
 
 ## Summary
 
@@ -92,3 +92,4 @@ None.
 | Date       | Author | Change                                  |
 |------------|--------|------------------------------------------|
 | 2026-10-22 | Claude | Initial version                          |
+| 2026-12-29 | Claude | Added "Recycle bin" (`/admin/recycle-bin`, owner and admin) as the last entry, set apart by a line instead of a heading. |

@@ -334,6 +334,29 @@ export const PRODUCT_DECISIONS = ["product.approved", "product.changes_requested
 /** An approval, archive or unarchive that Odoo refused: nothing changed, but the admin did try. */
 export const PRODUCT_REFUSED = "product.odoo_refused";
 export const PRODUCT_DEALER_EVENTS = ["product.submitted", "product.updated", "product.deleted", "product.removal_asked", "product.removal_cancelled"] as const;
+/** Decides what the admin's product history shows; see the migration 20261229090000. */
+export interface ProductBinRow {
+  request_id: string;
+  dealer_id: string;
+  upto: number;
+  purged_upto: number;
+  deleted_at: string | null;
+  deleted_by: string | null;
+}
+export const WEBSITE_PRODUCT_STATES = ["live", "hidden", "archived"] as const;
+export type WebsiteProductState = (typeof WEBSITE_PRODUCT_STATES)[number];
+/** A product as the admin Products page lists it. */
+export interface WebsiteProduct {
+  templateId: number;
+  name: string;
+  sku: string | null;
+  pricePaise: number;
+  imageUrl: string | null;
+  vehicle: string | null;
+  brand: string | null;
+  variants: number;
+  state: WebsiteProductState | "deleted";
+}
 export const PRODUCT_VEHICLES = ["car", "bike", "both"] as const;
 export type ProductVehicle = (typeof PRODUCT_VEHICLES)[number];
 export const GST_RATES = [0, 5, 12, 18, 28, 40] as const;

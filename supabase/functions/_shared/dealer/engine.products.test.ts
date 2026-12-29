@@ -253,10 +253,11 @@ describe("dealer product requests", () => {
     expect((await admin("products.list", { dealerId: bolt.dealer.id })).total).toBe(1);
     expect((await admin("products.openCount", { dealerId: apex.dealer.id })).count).toBe(0);
     expect((await admin("products.openCount", { dealerId: bolt.dealer.id })).count).toBe(1);
-    const page = await admin("audit.list", { dealerId: apex.dealer.id, category: "product" });
-    expect(page.lookups.requestPhotos[one.id]).toBe(one.photos[0].url);
-    const activity = page.rows.map((r: any) => r.event);
-    expect(activity).toEqual(["product.odoo_refused", "product.approved", "product.odoo_refused", "product.submitted"]);
+    // The dealer's Activity tab says nothing about products, in any filter.
+    expect((await admin("audit.list", { dealerId: apex.dealer.id, category: "product" })).total).toBe(0);
+    const activity = (await admin("audit.list", { dealerId: apex.dealer.id, pageSize: 200 })).rows;
+    expect(activity.length).toBeGreaterThan(0);
+    expect(activity.some((r: any) => r.entity === "product_request")).toBe(false);
   });
 
   it("hides and shows an approved product with one switch", async () => {
@@ -283,5 +284,115 @@ describe("dealer product requests", () => {
     odoo.states.set(901, { active: false, published: false }); // archived in Odoo itself
     await expectCode(admin("products.setVisible", { id: request.id, visible: true }), "CONFLICT");
     expect(odoo.states.get(901)).toEqual({ active: false, published: false });
+  });
+
+  describe("recycle bin", () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const history = async () => (await admin("products.history", { perProduct: true })).rows.map((r: any) => r.event);
+    const bin = () => admin("products.bin");
+
+    it("moves a product out of the admin's history and back, and the dealer sees no difference", async () => {
+      const apex = await session("owner@apex.test");
+      const { request } = await dealer(apex, "products.save", await product(apex));
+      await expectCode(admin("products.historyDelete", { id: request.id }), "NOT_FOUND"); // nothing decided yet
+      await admin("products.approve", approval(request));
+      const before = await dealer(apex, "products.list");
+      await admin("products.historyDelete", { id: request.id });
+      expect(await history()).toEqual([]);
+      expect(await bin()).toMatchObject({ total: 1, days: 30, rows: [{ event: "product.approved", entityId: request.id, dealerName: "owner@apex.test", product: { status: "approved" } }] });
+      expect(await dealer(apex, "products.list")).toEqual(before);
+      expect((await admin("products.list", { status: "approved" })).total).toBe(1);
+      await expectCode(admin("products.historyDelete", { id: request.id }), "CONFLICT");
+      // Something new about that product shows again, and can be deleted as well.
+      await admin("products.setVisible", { id: request.id, visible: false });
+      expect(await history()).toEqual(["product.hidden"]);
+      await admin("products.historyDelete", { id: request.id });
+      expect((await bin()).total).toBe(1);
+      await admin("products.historyRestore", { id: request.id });
+      expect(await history()).toEqual(["product.hidden"]);
+      expect((await admin("products.history", { perProduct: true })).rows[0].changes).toBe(2);
+      expect((await bin()).total).toBe(0);
+      await expectCode(admin("products.historyRestore", { id: request.id }), "CONFLICT");
+    });
+
+    it("empties by itself after the chosen days", async () => {
+      const apex = await session("owner@apex.test");
+      const one = (await dealer(apex, "products.save", await product(apex))).request;
+      const two = (await dealer(apex, "products.save", await product(apex, { name: "Seat cover" }))).request;
+      for (const r of [one, two]) await admin("products.approve", approval(r));
+      await admin("products.historyDelete", { id: one.id });
+      clock += 20 * DAY;
+      await admin("products.historyDelete", { id: two.id });
+      clock += 11 * DAY;
+      expect((await bin()).rows.map((r: any) => r.entityId)).toEqual([two.id]); // 31 and 11 days
+      await expectCode(admin("products.historyRestore", { id: one.id }), "CONFLICT");
+      expect(await history()).toEqual([]);
+      for (const days of [0, 366, 1.5]) await expectCode(admin("products.binDays", { days }), "VALIDATION");
+      await admin("products.binDays", { days: 10 });
+      expect(await bin()).toMatchObject({ total: 0, days: 10 });
+      // A later decision comes back alone, also after a new delete and restore.
+      await admin("products.setVisible", { id: one.id, visible: false });
+      await admin("products.historyDelete", { id: one.id });
+      await admin("products.historyRestore", { id: one.id });
+      expect((await admin("products.history", { perProduct: true })).rows).toMatchObject([{ event: "product.hidden", changes: 1 }]);
+      for (const action of ["products.bin", "products.historyDelete", "products.historyRestore", "products.binDays"]) await expectCode(admin(action, { id: one.id, days: 5 }, { id: OWNER.id, role: "support" }), "FORBIDDEN");
+    });
+  });
+
+  describe("Products page", () => {
+    const list = async (p: Record<string, unknown> = {}) => (await admin("website.products", { pageSize: 50, ...p })).rows;
+
+    it("lists every product and hides, shows, archives and brings back one without a dealer", async () => {
+      expect((await list()).map((p: any) => p.templateId)).toEqual([101, 102, 103, 104, 105, 106, 107, 108, 109]);
+      expect((await list({ state: "hidden" })).map((p: any) => p.templateId)).toEqual([109]);
+      expect(await list({ search: "baleno mats" })).toMatchObject([{ templateId: 101, state: "live", pricePaise: 500000, slug: "maruti-baleno-floor-mats--101", dealerName: null }]);
+      await expectCode(admin("website.products", { state: "sold" }), "VALIDATION");
+
+      await admin("website.setVisible", { templateId: 101, visible: false });
+      expect(odoo.states.get(101)).toEqual({ active: true, published: false });
+      await admin("website.setVisible", { templateId: 101, visible: true });
+      odoo.openOrders = 2;
+      expect(await admin("website.openOrders", { templateId: 101 })).toEqual({ count: 2 });
+      await admin("website.archive", { templateId: 101 });
+      expect(odoo.states.get(101)).toEqual({ active: false, published: false });
+      expect((await list({ state: "archived" })).map((p: any) => p.templateId)).toEqual([101]);
+      await expectCode(admin("website.setVisible", { templateId: 101, visible: true }), "CONFLICT");
+      await expectCode(admin("website.archive", { templateId: 101 }), "CONFLICT");
+      expect(await admin("website.unarchive", { templateId: 101 })).toEqual({ state: "hidden" });
+      expect((await admin("website.product", { templateId: 101 })).product).toMatchObject({ state: "hidden" });
+      await expectCode(admin("website.product", { templateId: 9999 }), "NOT_FOUND");
+      odoo.down = true;
+      await expectCode(admin("website.archive", { templateId: 101 }), "ODOO_UNAVAILABLE");
+    });
+
+    it("keeps the dealer's side right for a dealer's product", async () => {
+      const apex = await session("owner@apex.test");
+      const { request } = await dealer(apex, "products.save", await product(apex));
+      await admin("products.approve", approval(request));
+      const mine = async () => (await dealer(apex, "products.list")).requests[0];
+      expect((await admin("website.product", { templateId: 901 })).product).toMatchObject({ dealerName: "owner@apex.test", state: "live" });
+      await admin("website.setVisible", { templateId: 901, visible: false });
+      expect(await mine()).toMatchObject({ status: "approved", published: false });
+      await expectCode(admin("website.archive", { templateId: 901 }), "VALIDATION"); // the dealer must be told why
+      await admin("website.archive", { templateId: 901, note: "Out of season" });
+      expect(await mine()).toMatchObject({ status: "archived", note: "Out of season" });
+      await admin("website.unarchive", { templateId: 901 });
+      expect(await mine()).toMatchObject({ status: "approved", published: false });
+      // Deleted in Odoo itself: it still opens, and archiving closes our record.
+      odoo.states.delete(901);
+      expect((await admin("website.product", { templateId: 901 })).product).toMatchObject({ state: "deleted", name: "Creta floor mats" });
+      await admin("website.archive", { templateId: 901, note: "Gone" });
+      expect(await mine()).toMatchObject({ status: "archived" });
+    });
+
+    it("lets merchandising look, but not change or see the dealer", async () => {
+      const merch = { id: OWNER.id, role: "merchandising" };
+      const apex = await session("owner@apex.test");
+      const { request } = await dealer(apex, "products.save", await product(apex));
+      await admin("products.approve", approval(request));
+      expect((await admin("website.products", { search: "creta floor" }, merch)).rows).toMatchObject([{ templateId: 901, dealerName: null }]);
+      for (const action of ["website.setVisible", "website.archive", "website.unarchive", "website.openOrders", "products.bin", "dealers.list", "audit.list"]) await expectCode(admin(action, { templateId: 901, visible: true }, merch), "FORBIDDEN");
+      await expectCode(admin("website.products", {}, { id: OWNER.id, role: "support" }), "FORBIDDEN");
+    });
   });
 });

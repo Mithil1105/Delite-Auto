@@ -16,6 +16,7 @@ import {
   ShieldCheck,
   Activity,
   Building2,
+  Trash2,
 } from "lucide-react";
 
 /**
@@ -46,6 +47,7 @@ export interface AdminNavItem {
 }
 
 export interface AdminNavGroup {
+  /** Empty for the last group: a line sets it apart instead of a heading. */
   label: string;
   items: AdminNavItem[];
 }
@@ -99,7 +101,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         { label: "New arrivals", path: "/admin/merchandising/new-arrivals", roles: OWNER_ADMIN_MERCH },
         { label: "Homepage categories", path: "/admin/merchandising/categories", roles: OWNER_ADMIN_MERCH },
       ]),
-      // Read-only view of the Odoo catalog (edit products in Odoo itself).
+      // Every Odoo product: hide, show, archive. Names, prices and photos are edited in Odoo itself.
       { label: "Products", path: "/admin/products", icon: Package, roles: [...OWNER_ADMIN, "merchandising"] },
     ],
   },
@@ -171,6 +173,10 @@ export const ADMIN_NAV: AdminNavGroup[] = [
         { label: "Appearance", path: "/admin/settings", roles: ALL_ROLES },
       ]),
     ],
+  },
+  {
+    label: "",
+    items: [{ label: "Recycle bin", path: "/admin/recycle-bin", icon: Trash2, roles: OWNER_ADMIN }],
   },
 ];
 

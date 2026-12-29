@@ -10,7 +10,7 @@ import { DealerError } from "./errors.ts";
 import { isMobileLoginEmail } from "./mobile.ts";
 import type { PublishPlan } from "./pricing.ts";
 import type { DealerRepo, DealerStats, NewAccess, NewAudit, NewDealer, NewOrder, NewOrderItem, NewProductRequest, NewRule, NewSupportRequest } from "./ports.ts";
-import type { ProductRequestRow, ProductRequestStatus, SupportRequestRow, SupportStatus } from "./types.ts";
+import type { ProductBinRow, ProductRequestRow, ProductRequestStatus, SupportRequestRow, SupportStatus } from "./types.ts";
 import type {
   AccessRow,
   AdminGrantRow,
@@ -314,10 +314,11 @@ export class SupabaseDealerRepo implements DealerRepo {
     const res = await this.db.from("dealer_audit_log").insert(entries);
     if (res.error) console.error("[dealer-repo] AUDIT WRITE FAILED (batch of", entries.length, ")", res.error.message);
   }
-  async listAudit(f: { dealerId: string; offset: number; limit: number; category?: string; entity?: string; entityId?: string; fromIso?: string; toIso?: string; search?: string }) {
+  async listAudit(f: { dealerId: string; offset: number; limit: number; category?: string; entity?: string; entityId?: string; fromIso?: string; toIso?: string; search?: string; exceptEntity?: string }) {
     let q = this.db.from("dealer_audit_log").select("*", { count: "exact" }).eq("dealer_id", f.dealerId).order("id", { ascending: false }).range(f.offset, f.offset + f.limit - 1);
     if (f.category) q = q.ilike("event_type", `${safeSearch(f.category)}.%`);
     if (f.entity) q = q.eq("entity", f.entity);
+    if (f.exceptEntity) q = q.or(`entity.is.null,entity.neq.${f.exceptEntity}`);
     if (f.entityId) q = q.eq("entity_id", f.entityId);
     if (f.fromIso) q = q.gte("created_at", f.fromIso);
     if (f.toIso) q = q.lte("created_at", f.toIso);
@@ -326,7 +327,7 @@ export class SupabaseDealerRepo implements DealerRepo {
     if (res.error) check(res as never, "listAudit");
     return { rows: (res.data ?? []) as AuditRow[], total: res.count ?? 0 };
   }
-  async listProductHistory(f: { events: string[]; dealerIds?: string[]; requestId?: string; search?: string; fromIso?: string; toIso?: string; perProduct?: boolean; offset: number; limit: number }) {
+  async listProductHistory(f: { events: string[]; dealerIds?: string[]; requestId?: string; search?: string; fromIso?: string; toIso?: string; perProduct?: boolean; hiddenUpto?: Map<string, number>; offset: number; limit: number }) {
     if (f.dealerIds && f.dealerIds.length === 0) return { rows: [], total: 0 };
     const words = safeSearch(f.search ?? "");
     let match = "";
@@ -357,11 +358,38 @@ export class SupabaseDealerRepo implements DealerRepo {
       entries.push(...part);
       if (part.length < 1000) break;
     }
-    const { ids, changes } = newestPerProduct(entries);
+    const { ids, changes } = newestPerProduct(entries, f.hiddenUpto);
     const wanted = ids.slice(f.offset, f.offset + f.limit);
     if (wanted.length === 0) return { rows: [], total: ids.length, changes };
     const rows = check(await this.db.from("dealer_audit_log").select("*").in("id", wanted).order("id", { ascending: false }), "listProductHistory.rows") as AuditRow[];
     return { rows, total: ids.length, changes };
+  }
+  async auditEntries(ids: number[]) {
+    if (ids.length === 0) return [];
+    return check(await this.db.from("dealer_audit_log").select("*").in("id", ids), "auditEntries") as AuditRow[];
+  }
+  async listProductBin(dealerIds?: string[]) {
+    if (dealerIds && dealerIds.length === 0) return [];
+    const rows: ProductBinRow[] = [];
+    for (;;) {
+      let q = this.db.from("dealer_product_history_bin").select("*");
+      if (dealerIds) q = q.in("dealer_id", dealerIds);
+      const part = (check(await q.order("request_id").range(rows.length, rows.length + 999), "listProductBin") ?? []) as ProductBinRow[];
+      rows.push(...part);
+      if (part.length < 1000) return rows;
+    }
+  }
+  async saveProductBin(row: ProductBinRow) {
+    check(await this.db.from("dealer_product_history_bin").upsert(row).select("request_id").single(), "saveProductBin");
+  }
+  async updateProductBinIf(requestId: string, deletedAt: string, patch: Partial<ProductBinRow>) {
+    return check(await this.db.from("dealer_product_history_bin").update(patch).eq("request_id", requestId).eq("deleted_at", deletedAt).select("request_id").maybeSingle(), "updateProductBinIf") !== null;
+  }
+  async productBinDays() {
+    return (check(await this.db.from("dealer_product_bin_settings").select("keep_days").eq("id", true).single(), "productBinDays") as { keep_days: number }).keep_days;
+  }
+  async setProductBinDays(days: number) {
+    check(await this.db.from("dealer_product_bin_settings").upsert({ id: true, keep_days: days }).select("id").single(), "setProductBinDays");
   }
   async countAudit(f: { eventTypes: string[]; sinceIso: string; dealerIds?: string[] }) {
     const out: Record<string, number> = {};
@@ -409,6 +437,10 @@ export class SupabaseDealerRepo implements DealerRepo {
   async deleteProductRequestIf(id: string, expected: { status: ProductRequestStatus; updatedAt: string }) {
     const gone = check(await this.db.from("dealer_product_requests").delete().eq("id", id).eq("status", expected.status).eq("updated_at", expected.updatedAt).select("id").maybeSingle(), "deleteProductRequestIf");
     return gone !== null;
+  }
+  async productRequestsByTemplate(templateIds: number[]) {
+    if (templateIds.length === 0) return [];
+    return (check(await this.db.from("dealer_product_requests").select("*").in("odoo_template_id", templateIds), "productRequestsByTemplate") ?? []) as ProductRequestRow[];
   }
   async listProductRequests(f: { dealerId?: string; onlyIds?: string[]; status?: ProductRequestStatus; askedRemoval?: boolean; offset: number; limit: number }) {
     if (f.onlyIds && f.onlyIds.length === 0) return { rows: [], total: 0 };

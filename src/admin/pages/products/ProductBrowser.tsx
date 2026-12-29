@@ -1,153 +1,201 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { Archive, ArchiveRestore, ExternalLink, Eye, EyeOff, Search } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { Pager } from "../../../components/ui/Pager";
-import { Link } from "react-router-dom";
-import { ExternalLink, Search } from "lucide-react";
-import { catalogService } from "../../../services/catalog/catalogService";
+import { SelectMenu, type SelectOption } from "../../../components/ui/SelectMenu";
+import { useAuth } from "../../../context/AuthContext";
+import { ApiError } from "../../../dealer/lib/transport";
+import { btnDanger, btnOutline, btnPrimary, EmptyState, ErrorState, money, PageLoading, ProductThumb, Spinner, useApi } from "../../../dealer/ui";
 import { supabase } from "../../../lib/supabaseClient";
-import type { Product } from "../../../data/types";
-import { formatINR } from "../../../lib/format";
-import { Loader } from "../../../components/ui/Loader";
+import { adminDealers, type WebsiteProductRow } from "../dealers/adminDealerApi";
+import { ArchiveProductModal } from "../dealers/ArchiveProductModal";
+import { ADMIN_ACCENT_STYLE, Modal } from "../dealers/dealerAdminUi";
 
-const PAGE_SIZE = 20;
+type State = WebsiteProductRow["state"];
+const STATE: Record<State, [label: string, badge: string]> = {
+  live: ["On website", "bg-emerald-100 text-emerald-800"],
+  hidden: ["Hidden", "bg-amber-100 text-amber-800"],
+  archived: ["Archived", "bg-steel-100 text-steel-700"],
+  deleted: ["Deleted in Odoo", "bg-sale/10 text-sale"],
+};
+const FILTERS: SelectOption[] = [
+  { value: "", label: "All except archived" },
+  { value: "live", label: "On website" },
+  { value: "hidden", label: "Hidden" },
+  { value: "archived", label: "Archived" },
+];
 
-/**
- * READ-ONLY Odoo-backed product browser (spec: this is NOT product CRUD). Reuses the existing,
- * real catalogService.getProductsPage() — the same paginated/filtered endpoint the storefront
- * Shop page uses — so there's no new privileged Odoo-read surface. Row actions are intentionally
- * limited to Preview and Open in Odoo. Merchandising selection lives on the dedicated
- * /admin/merchandising/* editors — never product CRUD here.
- */
+function StateBadge({ state }: { state: State }) {
+  const [label, badge] = STATE[state];
+  return <span className={`inline-block rounded-full px-2 py-0.5 text-[11.5px] font-semibold whitespace-nowrap ${badge}`}>{label}</span>;
+}
+
+/** Every product in Odoo. Click one to hide or show it on the website, archive it or bring it back. */
 export default function ProductBrowser() {
+  const { adminRole } = useAuth();
+  const canChange = adminRole === "owner" || adminRole === "admin";
+  // ?id=738 opens that product, for the link from Product requests.
+  const [params, setParams] = useSearchParams();
+  const linked = Number(params.get("id")) || null;
+  const [state, setState] = useState("");
+  const [search, setSearch] = useState("");
+  const [words, setWords] = useState("");
   const [page, setPage] = useState(1);
-  const [q, setQ] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
-  const [result, setResult] = useState<{ items: Product[]; total: number; totalPages: number } | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [openingId, setOpeningId] = useState<string | null>(null);
-
-  // Debounce the search box — typing "brake pad" shouldn't fire 9 server requests, one per
-  // keystroke. 300ms settles after a normal typing pause without feeling sluggish.
+  const [open, setOpen] = useState<WebsiteProductRow | null>(null);
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedQ(q), 300);
+    const t = setTimeout(() => {
+      setWords(search.trim());
+      setPage(1);
+    }, 300);
     return () => clearTimeout(t);
-  }, [q]);
-
-  // requestIdRef guards against out-of-order responses: if the user keeps typing, an older
-  // request's result must never overwrite a newer one that already resolved.
-  const requestIdRef = useRef(0);
-  useEffect(() => {
-    const requestId = ++requestIdRef.current;
-    setLoading(true);
-    catalogService
-      .getProductsPage({ page, pageSize: PAGE_SIZE, q: debouncedQ || undefined })
-      .then((r) => {
-        if (requestId === requestIdRef.current) setResult(r);
-      })
-      .finally(() => {
-        if (requestId === requestIdRef.current) setLoading(false);
-      });
-  }, [page, debouncedQ]);
-
-  const openInOdoo = async (odooId: number) => {
-    if (!supabase) return;
-    setOpeningId(String(odooId));
-    const { data, error } = await supabase.functions.invoke<{ url?: string }>("admin-odoo-link", {
-      body: { model: "product.template", id: odooId },
-    });
-    setOpeningId(null);
-    if (error || !data?.url) return;
-    window.open(data.url, "_blank", "noopener,noreferrer");
+  }, [search]);
+  const { data, error, loading, reload } = useApi(() => adminDealers.websiteProducts({ state: state || undefined, search: words || undefined, page }), [state, words, page]);
+  const one = useApi(() => (linked ? adminDealers.websiteProduct(linked) : Promise.resolve({ product: null })), [linked]);
+  const shown = open ?? (linked && one.data?.product?.templateId === linked ? one.data.product : null);
+  const close = () => {
+    setOpen(null);
+    if (linked) setParams({}, { replace: true });
   };
+  const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
+  const pager = (className: string) => data && data.total > 0 && <Pager className={className} page={page} totalPages={pages} onPage={setPage} summary={`${data.total} ${data.total === 1 ? "product" : "products"} · page ${page} of ${pages}`} />;
 
   return (
-    <div className="p-6 lg:p-10">
-      <div className="flex items-center justify-between mb-4 gap-4 flex-wrap">
-        <h2 className="font-display uppercase text-[13.5px]">Products (read-only — Odoo)</h2>
-        <div className="relative w-64">
-          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-steel-500" />
-          <input
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value);
-              setPage(1);
-            }}
-            placeholder="Search products…"
-            className="w-full h-10 pl-9 pr-3 border border-line text-[13.5px] focus:outline-none focus:border-ink"
-          />
+    <div className="p-6 lg:p-10" style={ADMIN_ACCENT_STYLE}>
+      <h2 className="font-display uppercase text-[15px] mb-1">Products</h2>
+      <p className="text-[12.5px] text-steel-500 mb-5">{canChange ? "Click a product to hide, show or archive it." : "Click a product to see it."} Names, prices and photos are changed in Odoo.</p>
+      <div className="mb-4 flex flex-wrap gap-3">
+        <div className="w-full sm:w-[220px]"><SelectMenu id="pb-state" label="Show" value={state} onChange={(v) => { setState(v); setPage(1); }} options={FILTERS} /></div>
+        <div className="relative min-w-0 flex-1 basis-[220px]">
+          <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-steel-500" aria-hidden />
+          <input type="search" aria-label="Search products" value={search} maxLength={100} onChange={(e) => setSearch(e.target.value)} placeholder="Search by name or SKU" className="w-full h-10 pl-9 pr-3 border border-line rounded-md bg-white text-[13.5px] focus:outline-none focus:border-ink" />
         </div>
       </div>
-      <p className="text-[12px] text-steel-500 mb-4">
-        Product data comes live from Odoo — to change name, price, stock, or images, edit it in Odoo. This view never writes.
-      </p>
-
-      {result && <Pager className="mb-3" page={page} totalPages={result.totalPages} onPage={setPage} summary={`${result.total} products · page ${page} of ${result.totalPages}`} />}
-      {/* A refined search/page keeps the previous results visible (dimmed) with a thin top bar,
-          instead of blanking the whole table on every keystroke-settle or page change. */}
-      <div className={`border border-line overflow-x-auto transition-opacity ${loading && result ? "opacity-60" : ""}`}>
-        <table className="w-full text-[13px]">
-          <thead>
-            <tr className="border-b border-line bg-steel-50 text-left text-[11px] uppercase tracking-wide text-steel-500">
-              <th className="p-3 font-semibold">Product</th>
-              <th className="p-3 font-semibold">SKU</th>
-              <th className="p-3 font-semibold">Price</th>
-              <th className="p-3 font-semibold">Vehicle</th>
-              <th className="p-3 font-semibold">Brand</th>
-              <th className="p-3 font-semibold">Variants</th>
-              <th className="p-3 font-semibold">Odoo ID</th>
-              <th className="p-3 font-semibold">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {loading && !result && (
-              <tr>
-                <td colSpan={8} className="p-6 text-center text-steel-500"><Loader /></td>
+      {linked && one.error && <div className="mb-4"><ErrorState error={one.error} onRetry={one.reload} /></div>}
+      {pager("mb-3")}
+      {error && <ErrorState error={error} onRetry={reload} />}
+      {loading && !data && <PageLoading />}
+      {data && !error && data.rows.length === 0 && <EmptyState title="No products found">{words ? "Try another word or another filter." : "Nothing to show for this filter."}</EmptyState>}
+      {data && !error && data.rows.length > 0 && (
+        <div className={`rounded-lg border border-line bg-white overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`} aria-busy={loading}>
+          <table className="w-full text-[13px]">
+            <thead>
+              <tr className="border-b border-line text-left text-[11.5px] uppercase tracking-wide text-steel-500">
+                <th className="p-3 font-medium">Product</th>
+                <th className="p-3 font-medium">Status</th>
+                <th className="p-3 font-medium">Price</th>
+                {["SKU", "Vehicle", "Brand", "Variants", "Odoo ID"].map((h) => <th key={h} className="hidden p-3 font-medium lg:table-cell">{h}</th>)}
               </tr>
-            )}
-            {!loading && result?.items.length === 0 && (
-              <tr>
-                <td colSpan={8} className="p-6 text-center text-steel-500">No products found.</td>
-              </tr>
-            )}
-            {result?.items.map((p) => (
-                <tr key={p.id} className="border-b border-line last:border-b-0 hover:bg-steel-50/50">
+            </thead>
+            <tbody className="divide-y divide-line">
+              {data.rows.map((p) => (
+                <tr key={p.templateId} className="cursor-pointer hover:bg-steel-50" onClick={() => setOpen(p)}>
                   <td className="p-3">
-                    <div className="flex items-center gap-2.5">
-                      <div className="w-10 h-10 bg-steel-50 shrink-0 overflow-hidden">
-                        {p.primaryImage && <img src={p.primaryImage} alt="" className="w-full h-full object-cover" />}
-                      </div>
+                    <button type="button" className="flex items-center gap-2.5 text-left" aria-label={`Open ${p.name}`}>
+                      <ProductThumb url={p.imageUrl} name={p.name} className="w-11 h-11 shrink-0" />
                       <span className="font-medium line-clamp-2">{p.name}</span>
-                    </div>
+                    </button>
                   </td>
-                  <td className="p-3 text-steel-500">{p.sku ?? "—"}</td>
-                  <td className="p-3 price">{formatINR(p.price)}</td>
-                  <td className="p-3 text-steel-500 capitalize">{p.vehicleTypes?.join(", ") || "—"}</td>
-                  <td className="p-3 text-steel-500">{p.brand?.name ?? "—"}</td>
-                  <td className="p-3 text-steel-500">{p.variantCount ?? 1}</td>
-                  <td className="p-3 text-steel-500 font-mono text-[12px]">{p.odooId}</td>
-                  <td className="p-3">
-                    <div className="flex items-center gap-2">
-                      <Link to={`/product/${p.slug}`} target="_blank" className="text-[12px] font-semibold text-brand-700 hover:underline">
-                        Preview
-                      </Link>
-                      {p.odooId && (
-                        <button
-                          type="button"
-                          disabled={openingId === String(p.odooId)}
-                          onClick={() => openInOdoo(p.odooId!)}
-                          className="flex items-center gap-1 text-[12px] font-semibold text-brand-700 hover:underline disabled:opacity-50"
-                        >
-                          Odoo <ExternalLink className="w-3 h-3" />
-                        </button>
-                      )}
-                    </div>
-                  </td>
+                  <td className="p-3"><StateBadge state={p.state} /></td>
+                  <td className="p-3 whitespace-nowrap">{money(p.pricePaise)}</td>
+                  <td className="hidden p-3 text-steel-500 lg:table-cell">{p.sku ?? "—"}</td>
+                  <td className="hidden p-3 text-steel-500 capitalize lg:table-cell">{p.vehicle ?? "—"}</td>
+                  <td className="hidden p-3 text-steel-500 lg:table-cell">{p.brand ?? "—"}</td>
+                  <td className="hidden p-3 text-steel-500 lg:table-cell">{p.variants}</td>
+                  <td className="hidden p-3 font-mono text-[12px] text-steel-500 lg:table-cell">{p.templateId}</td>
                 </tr>
               ))}
-          </tbody>
-        </table>
-      </div>
-
-      {result && <Pager className="mt-4" page={page} totalPages={result.totalPages} onPage={setPage} summary={`${result.total} products · page ${page} of ${result.totalPages}`} />}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {pager("mt-4")}
+      {shown && <ProductWindow key={shown.templateId} product={shown} canChange={canChange} onClose={close} onChanged={(next) => { setOpen(next); reload(); }} />}
     </div>
+  );
+}
+
+const DONE: Record<Exclude<State, "deleted">, string> = {
+  live: "Shown on the website. It can take a short while to appear.",
+  hidden: "Hidden from the website.",
+  archived: "Archived. You can bring it back any time with Unarchive.",
+};
+
+function ProductWindow({ product: p, canChange, onClose, onChanged }: { product: WebsiteProductRow; canChange: boolean; onClose: () => void; onChanged: (next: WebsiteProductRow) => void }) {
+  const [busy, setBusy] = useState<"visible" | "unarchive" | "odoo" | null>(null);
+  const [archiving, setArchiving] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const changed = (state: Exclude<State, "deleted">) => {
+    setNotice(DONE[state]);
+    onChanged({ ...p, state, ...(state === "archived" ? { removalReason: null } : {}) });
+  };
+  const run = async (kind: "visible" | "unarchive", work: () => Promise<{ state: Exclude<State, "deleted"> }>) => {
+    setBusy(kind);
+    setNotice(null);
+    setProblem(null);
+    try {
+      changed((await work()).state);
+    } catch (err) {
+      setProblem(err instanceof ApiError ? err.message : "That didn't work. Please try again");
+    } finally {
+      setBusy(null);
+    }
+  };
+  const openInOdoo = async () => {
+    setBusy("odoo");
+    setProblem(null);
+    const res = await supabase?.functions.invoke<{ url?: string }>("admin-odoo-link", { body: { model: "product.template", id: p.templateId } });
+    setBusy(null);
+    if (res?.data?.url) window.open(res.data.url, "_blank", "noopener");
+    else setProblem("Couldn't open Odoo. Please try again");
+  };
+  const facts: [string, string | null][] = [["Price", money(p.pricePaise)], ["SKU", p.sku], ["Vehicle", p.vehicle], ["Brand", p.brand], ["Variants", String(p.variants)], ["Odoo ID", String(p.templateId)], ["Dealer", p.dealerName]];
+  const live = p.state === "live";
+  return (
+    <>
+      <Modal title="Product" onClose={onClose}>
+        <div className="space-y-4 text-[13.5px]">
+          <div className="flex flex-wrap items-start gap-4">
+            <ProductThumb url={p.imageUrl} name={p.name} className="w-28 h-28 shrink-0" />
+            <div className="min-w-0 flex-1 basis-[180px] space-y-2">
+              <p className="text-[15px] font-semibold break-words">{p.name}</p>
+              <StateBadge state={p.state} />
+            </div>
+          </div>
+          <dl className="flex flex-wrap gap-x-5 gap-y-1">
+            {facts.filter(([, value]) => value).map(([label, value]) => <div key={label} className="flex gap-1.5"><dt className="text-steel-500">{label}</dt><dd className="font-medium capitalize">{value}</dd></div>)}
+          </dl>
+          {p.removalReason && <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900 whitespace-pre-line"><strong>The dealer asks to remove this:</strong> {p.removalReason}</p>}
+          {notice && <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-emerald-800">{notice}</p>}
+          {problem && <p role="alert" className="text-sale">{problem}</p>}
+          <div className="flex flex-wrap gap-2">
+            {canChange && (live || p.state === "hidden") && (
+              <button type="button" className={live ? btnOutline : btnPrimary} disabled={!!busy} onClick={() => run("visible", () => adminDealers.setWebsiteProductVisible(p.templateId, !live))}>
+                {busy === "visible" ? <Spinner /> : live ? <EyeOff className="h-4 w-4" aria-hidden /> : <Eye className="h-4 w-4" aria-hidden />} {live ? "Hide from website" : "Show on website"}
+              </button>
+            )}
+            {canChange && p.state === "archived" && (
+              <button type="button" className={btnPrimary} disabled={!!busy} onClick={() => run("unarchive", () => adminDealers.unarchiveWebsiteProduct(p.templateId))}>
+                {busy === "unarchive" ? <Spinner /> : <ArchiveRestore className="h-4 w-4" aria-hidden />} Unarchive
+              </button>
+            )}
+            {live && <a className={btnOutline} href={`/product/${p.slug}`} target="_blank" rel="noreferrer"><Eye className="h-4 w-4" aria-hidden /> Preview</a>}
+            {p.state !== "deleted" && <button type="button" className={btnOutline} disabled={!!busy} onClick={openInOdoo}>{busy === "odoo" ? <Spinner /> : <ExternalLink className="h-4 w-4" aria-hidden />} Open in Odoo</button>}
+            {canChange && p.state !== "archived" && <button type="button" className={btnDanger} disabled={!!busy} onClick={() => { setNotice(null); setProblem(null); setArchiving(true); }}><Archive className="h-4 w-4" aria-hidden /> Archive</button>}
+          </div>
+          {canChange && p.state === "archived" && <p className="text-[12.5px] text-steel-500">It comes back hidden. Press "Show on website" when it is ready.</p>}
+        </div>
+      </Modal>
+      {archiving && (
+        <ArchiveProductModal
+          name={p.name}
+          reason={!p.dealerName ? "none" : p.removalReason ? "optional" : "needed"}
+          countOrders={() => adminDealers.websiteProductOpenOrders(p.templateId)}
+          archive={(note) => adminDealers.archiveWebsiteProduct(p.templateId, note)}
+          onClose={() => setArchiving(false)}
+          onDone={() => { setArchiving(false); changed("archived"); }}
+        />
+      )}
+    </>
   );
 }

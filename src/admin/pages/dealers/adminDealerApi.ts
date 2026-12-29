@@ -1,3 +1,4 @@
+import type { WebsiteProduct } from "../../../../supabase/functions/_shared/dealer/types";
 import type { PortalSite } from "../../../../supabase/functions/_shared/dealer/portalAddress";
 import { callApi } from "../../../dealer/lib/transport";
 import type { ProductOptions, ProductRequest, ProductVehicle } from "../../../dealer/lib/productRequests";
@@ -240,7 +241,10 @@ export interface AuditEntry {
 }
 
 /** One line of the product history. `product` is how it is now; null when the dealer deleted it. */
-export type ProductHistoryEntry = AuditEntry & { dealerId: string | null; dealerName: string; product: AdminProductRequest | null; /** With `perProduct`. */ changes?: number };
+export type ProductHistoryEntry = AuditEntry & { dealerId: string | null; dealerName: string; product: AdminProductRequest | null };
+/** A deleted line of the history. `goneAt`: when it leaves the recycle bin for good. */
+export type ProductBinEntry = ProductHistoryEntry & { deletedAt: string; deletedBy: string | null; goneAt: string };
+export type WebsiteProductRow = WebsiteProduct & { slug: string; dealerName: string | null; removalReason: string | null };
 
 /** Names for the ids an activity page mentions. */
 export interface ActivityLookups {
@@ -248,8 +252,6 @@ export interface ActivityLookups {
   products: Record<string, string>;
   orders: Record<string, string>;
   dealers: Record<string, string>;
-  /** Product request id -> its main photo. */
-  requestPhotos?: Record<string, string>;
   /** Variant id -> product id, for pictures. */
   templates?: Record<string, number>;
   /** What each order placed on this page contained, by order id. */
@@ -337,11 +339,20 @@ export const adminDealers = {
   productRequests: (p: { dealerId?: string; status?: string; askedRemoval?: boolean; page?: number }) => a<{ rows: AdminProductRequest[]; total: number; page: number; pageSize: number }>("products.list", p),
   openProductCount: (dealerId?: string) => a<{ count: number; removals: number }>("products.openCount", { dealerId }),
   productHistory: (p: { show?: string; perProduct?: boolean; dealerId?: string; requestId?: string; search?: string; from?: string; to?: string; page?: number; pageSize?: number }) => a<{ rows: ProductHistoryEntry[]; total: number; page: number; pageSize: number }>("products.history", p),
+  deleteProductHistory: (id: string) => a<unknown>("products.historyDelete", { id }),
+  restoreProductHistory: (id: string) => a<unknown>("products.historyRestore", { id }),
+  productBin: (p: { page?: number }) => a<{ rows: ProductBinEntry[]; total: number; page: number; pageSize: number; days: number }>("products.bin", p),
+  setProductBinDays: (days: number) => a<{ days: number }>("products.binDays", { days }),
+  websiteProducts: (p: { state?: string; search?: string; page?: number }) => a<{ rows: WebsiteProductRow[]; total: number; page: number; pageSize: number }>("website.products", p),
+  websiteProduct: (templateId: number) => a<{ product: WebsiteProductRow | null }>("website.product", { templateId }),
+  /** Null = Odoo could not say. */
+  websiteProductOpenOrders: (templateId: number) => a<{ count: number | null }>("website.openOrders", { templateId }),
+  setWebsiteProductVisible: (templateId: number, visible: boolean) => a<{ state: "live" | "hidden" }>("website.setVisible", { templateId, visible }),
+  archiveWebsiteProduct: (templateId: number, note: string | null) => a<{ state: "archived" }>("website.archive", { templateId, note }),
+  unarchiveWebsiteProduct: (templateId: number) => a<{ state: "live" | "hidden" }>("website.unarchive", { templateId }),
   /** Null = Odoo could not say. */
   productOpenOrders: (id: string) => a<{ count: number | null }>("products.openOrders", { id }),
   archiveProduct: (id: string, note: string | null) => a<{ request: ProductRequest }>("products.archive", { id, note }),
-  unarchiveProduct: (id: string, publish: boolean) => a<{ request: ProductRequest }>("products.unarchive", { id, publish }),
-  setProductVisible: (id: string, visible: boolean) => a<{ request: Omit<AdminProductRequest, "dealerId" | "dealerName"> }>("products.setVisible", { id, visible }),
   keepProduct: (id: string, note: string) => a<{ request: ProductRequest }>("products.keep", { id, note }),
   requestProductChanges: (id: string, note: string) => a<{ request: ProductRequest }>("products.requestChanges", { id, note }),
   rejectProduct: (id: string, note: string) => a<{ request: ProductRequest }>("products.reject", { id, note }),

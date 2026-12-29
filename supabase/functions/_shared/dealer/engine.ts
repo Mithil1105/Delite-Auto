@@ -13,6 +13,7 @@ import { isMobileLoginEmail, mobileLoginEmail, normalizeMobile } from "./mobile.
 import { activeTiers, adjustPaiseByPercent, checkReadiness, planPublish, resolveActiveRule, rupeesToPaise, validatePriceInput } from "./pricing.ts";
 import { parsePriceCsv, istDay, PRICE_CSV_MAX_CHARS, PRICE_CSV_MAX_ROWS, type PriceRowEdit } from "./csv.ts";
 import { createProductRequests } from "./productRequests.ts";
+import { createWebsiteProducts } from "./websiteProducts.ts";
 import { buildDealerQuote, computeLineMoney, type DealerQuote, type DealerQuoteLine } from "./quote.ts";
 import {
   asPayload,
@@ -80,14 +81,16 @@ export interface DealerSession {
 /** Explicit, separate capabilities (spec §2: pricing management is its own permission, never implied by
  * "can open the admin"). `dealer_manager` holds none of the pricing/portal/roles capabilities by default:
  * pricing comes only from an explicit per-user grant, and dealers are limited to the granted set. The
- * spec's "catalogue manager" is the existing `merchandising` admin role, which has no dealer access. */
-export type Capability = "dealers.view" | "dealers.manage" | "pricing.manage" | "orders.view" | "orders.manage" | "support.manage" | "products.manage" | "roles.manage";
+ * spec's "catalogue manager" is the existing `merchandising` admin role, which has no dealer access: it may only
+ * look at the Products page. */
+export type Capability = "dealers.view" | "dealers.manage" | "pricing.manage" | "orders.view" | "orders.manage" | "support.manage" | "products.view" | "products.manage" | "roles.manage";
 
 const ROLE_CAPABILITIES: Record<string, Capability[]> = {
-  owner: ["dealers.view", "dealers.manage", "pricing.manage", "orders.view", "orders.manage", "support.manage", "products.manage", "roles.manage"],
-  admin: ["dealers.view", "dealers.manage", "pricing.manage", "orders.view", "orders.manage", "support.manage", "products.manage"],
+  owner: ["dealers.view", "dealers.manage", "pricing.manage", "orders.view", "orders.manage", "support.manage", "products.view", "products.manage", "roles.manage"],
+  admin: ["dealers.view", "dealers.manage", "pricing.manage", "orders.view", "orders.manage", "support.manage", "products.view", "products.manage"],
   dealer_manager: ["dealers.view", "dealers.manage", "orders.view", "orders.manage", "support.manage"],
   support: ["dealers.view", "orders.view", "support.manage"],
+  merchandising: ["products.view"],
 };
 
 const ALLOWED_TRANSITIONS: Record<DealerStatus, DealerStatus[]> = {
@@ -713,17 +716,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     );
     const sources = idsOf((r) => r.event_type === "catalog.copied").filter((id) => !allowedDealerIds || allowedDealerIds.includes(id));
     for (const d of await Promise.all(sources.map((id) => repo.getDealer(id)))) if (d) dealers[d.id] = d.display_name;
-    // The main photo of each product a dealer offered. Deleted ones have none.
-    const requestPhotos: Record<string, string> = {};
-    try {
-      const requests = await Promise.all(idsOf((r) => r.entity === "product_request").map((id) => repo.getProductRequest(id)));
-      const mains = requests.flatMap((r) => (r?.photos[0] ? [{ id: r.id, path: r.photos[0] }] : []));
-      const urls = mains.length && deps.photos ? await deps.photos.urls(mains.map((m) => m.path)) : new Map<string, string>();
-      for (const m of mains) if (urls.has(m.path)) requestPhotos[m.id] = urls.get(m.path)!;
-    } catch (err) {
-      console.error("[dealer] activity photo lookup failed", err);
-    }
-    return { products, templates, orders, orderItems, dealers, requestPhotos };
+    return { products, templates, orders, orderItems, dealers };
   }
 
   async function orderTimeline(orderId: string, dealerId: string, dealerSafe: boolean) {
@@ -857,6 +850,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
   }
 
   const products = createProductRequests<AdminActor>({ repo, odoo, photos: deps.photos, notifier: deps.notifier, now, audit, notifyRealtime, mustDealer, inScope, scopeIds });
+  const websiteProducts = createWebsiteProducts<AdminActor>({ repo, odoo, audit }, products.admin, (a, dealerId) => a.role !== "merchandising" && inScope(a, dealerId));
 
   // ------------------------------------------------------------------------------------------
   // ADMIN actions
@@ -928,6 +922,16 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
     "products.unarchive": "products.manage",
     "products.keep": "products.manage",
     "products.setVisible": "products.manage",
+    "products.historyDelete": "products.manage",
+    "products.historyRestore": "products.manage",
+    "products.bin": "products.manage",
+    "products.binDays": "products.manage",
+    "website.products": "products.view",
+    "website.product": "products.view",
+    "website.openOrders": "products.manage",
+    "website.setVisible": "products.manage",
+    "website.archive": "products.manage",
+    "website.unarchive": "products.manage",
     "audit.list": "dealers.view",
     "security.summary": "dealers.view",
     "roles.listManagers": "roles.manage",
@@ -936,6 +940,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
 
   const admin: Record<string, AdminHandler> = {
     ...products.admin,
+    ...websiteProducts,
 
     "dealers.list": async (a, p) => {
       const { page, pageSize, offset } = pageParams(p, 25, 100);
@@ -2006,7 +2011,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       // A bare date (no time, e.g. "2026-12-07" from a <input type="date">) means "through the end of
       // that day" for a "to" bound — otherwise it would cut off at that day's midnight UTC.
       const toIso = toRaw && !Number.isNaN(Date.parse(toRaw)) ? new Date(Date.parse(toRaw) + (/^\d{4}-\d{2}-\d{2}$/.test(toRaw) ? 24 * 60 * 60 * 1000 - 1 : 0)).toISOString() : undefined;
-      const { rows, total } = await repo.listAudit({ dealerId: dealer.id, offset, limit: pageSize, category: category ?? undefined, fromIso, toIso, search: search ?? undefined });
+      // Dealers' products have their own History, so nothing about them is listed here.
+      const { rows, total } = await repo.listAudit({ dealerId: dealer.id, offset, limit: pageSize, category: category ?? undefined, fromIso, toIso, search: search ?? undefined, exceptEntity: "product_request" });
       // Team events name the person they were done to, so those ids are looked up too.
       const people = await peopleNames(dealer, rows.flatMap((r) => [r.actor_id, r.entity === "dealer_user" ? r.entity_id : null]));
       const lookups = await activityLookups(rows, scopeIds(a));

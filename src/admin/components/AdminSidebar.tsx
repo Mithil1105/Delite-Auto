@@ -62,8 +62,8 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
         </div>
         <nav className="admin-sidebar-nav flex-1 min-h-0 overflow-y-auto lg:overflow-visible py-3" aria-label="Admin navigation">
           {groups.map((group) => (
-            <div key={group.label} className="mb-4">
-              {!collapsed && (
+            <div key={group.label} className={clsx("mb-4", !group.label && "border-t border-white/10 pt-3")}>
+              {!collapsed && group.label && (
                 <div className="px-4 mb-1 text-[10.5px] font-semibold uppercase tracking-widish text-white/40">{group.label}</div>
               )}
               {group.items.map((item) => {

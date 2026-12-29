@@ -8,9 +8,9 @@
 | File           | `Documentations MD/dealer-product-requests.md` |
 | Branch         | `jay/features/dealer-admin-latest-updates` |
 | Owner          | Jay |
-| Status         | Done; merged to main 2026-12-26 |
+| Status         | Done; merged to main 2026-12-26. Recycle bin (2026-12-29) local pages, server deployed |
 | Created        | 2026-12-26 |
-| Last updated   | 2026-12-26 |
+| Last updated   | 2026-12-29 |
 
 ## Summary
 
@@ -121,6 +121,28 @@ Admin, Dealers, Product requests has three tabs: **Requests** (what to act on), 
   A product its dealer deleted before approval keeps its history.
 - File: `src/admin/pages/dealers/ProductHistory.tsx`. Server: `products.history` in `productRequests.ts`, `listProductHistory` in `supabaseRepo.ts`.
 
+## Recycle bin and what moved (2026-12-29)
+
+This replaces what the History section above says about the Activity tab, the timeline, and hiding or archiving from a request.
+
+- Admin tabs are now **Requests, History**. The Recycle bin is its own page, `/admin/recycle-bin`, the last entry of the side menu
+  (owner and admin). The Activity tab and the timeline in View are gone.
+- **Delete** on a History line moves that product's history to the recycle bin at once. **Restore** puts it back.
+- After 30 days it leaves the bin for good. The number of days (1 to 365) is saved on the Recycle bin page, is the same for all
+  admins and also counts for what is in the bin already. Each item shows the date it will be removed.
+- A new decision about the same product after a delete shows up in History again.
+- Only the admin's view changes. The dealer's My Products, the request, the product and Odoo are not touched.
+- `dealer_audit_log` is append-only and stays complete. `dealer_product_history_bin` stores up to which log entry a product is
+  hidden (`upto`), and up to which it is gone for good (`purged_upto`). An hourly database job
+  (`pg_cron`, `purge-product-history-bin`, `private.purge_product_history_bin()`) removes what is due, also when nobody opens the admin.
+  The page and Restore check the time as well, so an item is never shown or restored late.
+- Each dealer's Activity tab leaves out everything about products (`exceptEntity` in `audit.list`).
+- Hide, show, archive and unarchive are on the admin **Products** page, see `admin-products-page.md`. A request has "Open in Products".
+  Archive and Keep it stay on a request only when its dealer asks to remove the product, because that needs an answer.
+- Server: `products.historyDelete`, `products.historyRestore`, `products.bin`, `products.binDays`.
+  Files: `src/admin/pages/recycle-bin/RecycleBin.tsx`, `ArchiveProductModal.tsx`, migrations `20261229090000_dealer_product_history_bin.sql`
+  and `20261229120000_purge_product_history_bin.sql`.
+
 ## Interfaces / data
 
 `dealer-portal`: `products.options`, `products.list`, `products.uploadPhoto`, `products.save`, `products.delete`, `products.askRemoval`, `products.cancelRemoval`.
@@ -170,3 +192,7 @@ must be allowed to create `product.template` and `product.image`; run `odoo-writ
 | 2026-12-26 | Claude | One-click "Hide from website" and "Show on website" (`products.setVisible`): changes Odoo directly, logged, no email. Timeline sits beside the product. Unarchive tried on the live Odoo by Jay: works. |
 | 2026-12-26 | Claude | History shows each product once, with its latest decision and the number of changes (`perProduct` on `products.history`). View has every step; Activity stays the full log. |
 | 2026-12-26 | Claude | "Back to My Products" on the add and edit form, which now shows without the list below it. Preview of a live product opens its real page on the website, highlighted for the dealer (`liveSlug` on `products.list`, built by the new `_shared/odoo/slug.ts`). Both functions deployed; pages local only. |
+| 2026-12-29 | Claude | Delete on History, Recycle bin with Restore and a number of days; Activity tab and timeline removed; no product entries in the dealer Activity tab; hide and archive moved to the Products page. Migration applied and `admin-dealers` deployed; pages local only. |
+| 2026-12-29 | Claude | Recycle bin is its own page at the bottom of the side menu, no longer a tab; hourly database job removes items on the saved day. Migration applied (switches on `pg_cron`) and tried in a rolled-back run. Pages local only. |
+| 2026-12-29 | Claude | The message after deleting from History is red with a bin icon, not green. Page only. |
+| 2026-12-29 | Claude | Rows in History and the Recycle bin are in columns with less text. The bin labels items "Deleted"; History says where a brought-back product is now ("On website" or "Hidden") instead of "Unarchived". Page only. |

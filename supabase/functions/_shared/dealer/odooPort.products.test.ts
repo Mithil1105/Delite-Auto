@@ -24,7 +24,7 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-const port = () => new OdooDealerPort({ baseUrl: "https://odoo.test", database: "d", username: "u", apiKey: "k" });
+const port = () => new OdooDealerPort({ baseUrl: "https://odoo.test", database: "d", username: "u", apiKey: "k" }, "https://db.test");
 const product: NewOdooProduct = { reference: "abc", internalNote: "Offered by <Apex>", name: "Mats", description: "Five mats", sellingPricePaise: 149950, sku: "S1", barcode: null, hsnCode: "8708", weightGrams: 1500, vehicle: "both", categoryIds: [25, 59], photos: ["AA", "BB", "CC"], publish: true };
 const normal = (c: Call): unknown => {
   if (c.method === "check_access_rights") return true;
@@ -88,5 +88,21 @@ describe("archiving a dealer product in Odoo", () => {
     const line = (order: number, qty: number, delivered: number) => ({ order_id: [order, "S"], product_uom_qty: qty, qty_delivered: delivered });
     answer = () => [line(1, 2, 0), line(1, 1, 0), line(2, 1, 1), line(3, 5, 2)];
     expect(await port().openOrderCount(501)).toBe(2);
+  });
+});
+
+describe("listing products for the admin", () => {
+  const row = { id: 738, name: "Mats", default_code: false, list_price: 15000, active: false, is_published: false, public_categ_ids: [1, 25], product_variant_count: 1, write_date: "2026-12-29 10:00:00" };
+  it("asks Odoo for the chosen state and every searched word, and reads the row", async () => {
+    answer = (c) => (c.method === "search_count" ? 1 : c.model === "product.template" ? [row] : [{ id: 1, name: "CAR" }, { id: 25, name: "4N" }]);
+    const { items, total } = await port().websiteProducts({ state: "archived", text: "creta mats", offset: 20, limit: 20 });
+    expect(total).toBe(1);
+    expect(items[0]).toMatchObject({ templateId: 738, sku: null, pricePaise: 1500000, vehicle: "car", brand: "4N", state: "archived" });
+    const domain = JSON.stringify(calls[0].args);
+    expect(domain).toContain('["active","=",false]');
+    expect(domain.match(/"ilike","creta"|"ilike","mats"/g)).toHaveLength(6);
+    calls = [];
+    await port().websiteProducts({ state: "hidden", offset: 0, limit: 20 });
+    expect(JSON.stringify(calls[0].args)).toContain('["active","=",true],["is_published","=",false]');
   });
 });

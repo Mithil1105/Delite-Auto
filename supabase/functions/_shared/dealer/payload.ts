@@ -50,11 +50,12 @@ export function intArray(p: Payload, key: string, maxLen = 500, label = key): nu
 }
 
 /** From newest-first log entries: the newest entry of each product, and how many entries each product has. */
-export function newestPerProduct(entries: { id: number; entity_id: string | null }[]): { ids: number[]; changes: Record<string, number> } {
+export function newestPerProduct(entries: { id: number; entity_id: string | null }[], hiddenUpto?: Map<string, number>): { ids: number[]; changes: Record<string, number> } {
   const ids: number[] = [];
   const changes: Record<string, number> = {};
   for (const e of entries) {
     const product = e.entity_id ?? String(e.id);
+    if (e.id <= (hiddenUpto?.get(product) ?? 0)) continue;
     if (!changes[product]) ids.push(e.id);
     changes[product] = (changes[product] ?? 0) + 1;
   }

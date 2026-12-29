@@ -12,11 +12,12 @@
 // before pilot — see Documentations MD/dealer-portal.md ("Verification still required").
 
 import { odooCheckAccessRights, odooCreate, odooExecuteKw, type OdooFieldMeta, odooSearchCount, odooSearchRead, type OdooConfig } from "../odoo/client.ts";
-import { buildCatalogDomain, CATALOG_ELIGIBILITY_DOMAIN, classifyCategoryId, getCategoryNameMap, OTHER_CATEGORY_IDS, STORE_INVENTORY_TRACKED, TEMPLATE_DETAIL_FIELDS, TEMPLATE_LIST_FIELDS, VEHICLE_TYPE_CATEGORY_IDS } from "../odoo/catalog.ts";
+import { searchWords } from "../search.ts";
+import { buildCatalogDomain, buildMediaUrl, CATALOG_ELIGIBILITY_DOMAIN, classifyCategoryId, getCategoryNameMap, OTHER_CATEGORY_IDS, STORE_INVENTORY_TRACKED, TEMPLATE_DETAIL_FIELDS, TEMPLATE_LIST_FIELDS, VEHICLE_TYPE_CATEGORY_IDS } from "../odoo/catalog.ts";
 import { normalizeTemplates } from "../odoo/fetch.ts";
 import type { OdooProductTemplateRecord } from "../odoo/types.ts";
 import type { NewOdooProduct, OdooPort } from "./ports.ts";
-import type { DealerRow, DeliveryInfo, OdooProductSummary, OdooVariantInfo, TaxRecordLite } from "./types.ts";
+import type { DealerRow, DeliveryInfo, OdooProductSummary, OdooVariantInfo, TaxRecordLite, WebsiteProduct, WebsiteProductState } from "./types.ts";
 
 /** Priority order when a sale order has more than one picking — the furthest-along one wins
  * (same list customer-order-detail/index.ts uses for the storefront's own delivery display). */
@@ -337,6 +338,31 @@ export class OdooDealerPort implements OdooPort {
     if (templateIds.length === 0) return new Map<number, { active: boolean; published: boolean }>();
     const rows = await withRetry(() => odooSearchRead<{ id: number; active: boolean; is_published: boolean }>(this.config, "product.template", [["id", "in", templateIds], ["active", "in", [true, false]]], ["id", "active", "is_published"], { limit: templateIds.length }));
     return new Map(rows.map((r) => [r.id, { active: r.active, published: r.is_published }]));
+  }
+
+  // Never from the display cache either: a product must show its new state right after a click.
+  async websiteProducts(q: { text?: string; state?: WebsiteProductState; templateId?: number; offset: number; limit: number }) {
+    const domain: unknown[] = q.templateId ? [["id", "=", q.templateId], ["active", "in", [true, false]]] : [["sale_ok", "=", true], ["active", "=", q.state !== "archived"]];
+    if (!q.templateId && (q.state === "live" || q.state === "hidden")) domain.push(["is_published", "=", q.state === "live"]);
+    for (const word of searchWords(q.text)) domain.push("|", "|", ["name", "ilike", word], ["default_code", "ilike", word], ["product_variant_ids.default_code", "ilike", word]);
+    return withRetry(async () => {
+      const total = await odooSearchCount(this.config, "product.template", domain);
+      const rows = await odooSearchRead<{ id: number; name: string; default_code: string | false; list_price: number; active: boolean; is_published: boolean; public_categ_ids: number[]; product_variant_count: number; write_date: string }>(
+        this.config, "product.template", domain, ["id", "name", "default_code", "list_price", "active", "is_published", "public_categ_ids", "product_variant_count", "write_date"], { offset: q.offset, limit: q.limit, order: "id asc" });
+      const names = await getCategoryNameMap(this.config);
+      const items = rows.map((r): WebsiteProduct => ({
+        templateId: r.id,
+        name: r.name,
+        sku: r.default_code || null,
+        pricePaise: Math.round(r.list_price * 100),
+        imageUrl: buildMediaUrl(this.supabaseUrl, "product.template", r.id, "image_512", r.write_date),
+        vehicle: (["car", "bike"] as const).filter((v) => r.public_categ_ids.includes(VEHICLE_TYPE_CATEGORY_IDS[v])).join(", ") || null,
+        brand: r.public_categ_ids.filter((id) => classifyCategoryId(id) === "brand").map((id) => names.get(id)).filter(Boolean).join(", ") || null,
+        variants: r.product_variant_count,
+        state: !r.active ? "archived" : r.is_published ? "live" : "hidden",
+      }));
+      return { items, total };
+    });
   }
 
   /** Odoo archives and brings back the product's variants together with it. */

@@ -18,7 +18,7 @@ Deno.serve(withRateLimit({ name: "admin-dealers", limit: 600, windowSeconds: 60 
   if (req.method !== "POST") return jsonResponse(req, { error: { code: "VALIDATION", message: "Method not allowed" } }, 405, requestId);
 
   try {
-    const auth = await requireAdmin(req, ["owner", "admin", "support", "dealer_manager"]);
+    const auth = await requireAdmin(req, ["owner", "admin", "support", "dealer_manager", "merchandising"]);
     if (auth instanceof Response) return await withHeaders(req, auth, requestId);
     rateLimit(`admin:${auth.user.id}`, 300);
 

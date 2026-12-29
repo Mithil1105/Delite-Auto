@@ -105,6 +105,7 @@ const DealerAccess = lazyPage(() => import("./admin/pages/dealers/DealerTabs").t
 const DealerOrdersTab = lazyPage(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerOrdersTab })));
 const DealerActivity = lazyPage(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.DealerActivity })));
 const AllDealerOrders = lazyPage(() => import("./admin/pages/dealers/DealerTabs").then((m) => ({ default: m.AllDealerOrders })));
+const RecycleBin = lazyPage(() => import("./admin/pages/recycle-bin/RecycleBin"));
 const DealerProductRequests = lazyPage(() => import("./admin/pages/dealers/ProductRequests").then((m) => ({ default: m.ProductRequests })));
 const DealerProducts = lazyPage(() => import("./admin/pages/dealers/ProductRequests").then((m) => ({ default: m.DealerProducts })));
 const DealerSupportRequests = lazyPage(() => import("./admin/pages/dealers/SupportRequests").then((m) => ({ default: m.SupportRequests })));
@@ -213,6 +214,7 @@ export default function App() {
                   </Route>
                   <Route path="dealer-orders" element={<RoleRoute path="/admin/dealer-orders"><AllDealerOrders /></RoleRoute>} />
                   <Route path="dealer-products" element={<RoleRoute path="/admin/dealer-products"><DealerProductRequests /></RoleRoute>} />
+                  <Route path="recycle-bin" element={<RoleRoute path="/admin/recycle-bin"><RecycleBin /></RoleRoute>} />
                   <Route path="dealer-support" element={<RoleRoute path="/admin/dealer-support"><DealerSupportRequests /></RoleRoute>} />
 
                   <Route path="reviews" element={<RoleRoute path="/admin/reviews"><AdminReviews /></RoleRoute>} />

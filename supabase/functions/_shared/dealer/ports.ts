@@ -6,7 +6,7 @@
 
 import type { PortalSite } from "./portalAddress.ts";
 import type { PublishPlan } from "./pricing.ts";
-import type { ProductRequestRow, ProductRequestStatus, ProductVehicle, SupportRequestRow, SupportStatus,
+import type { ProductRequestRow, ProductBinRow, ProductRequestStatus, ProductVehicle, WebsiteProduct, WebsiteProductState, SupportRequestRow, SupportStatus,
   AccessRow,
   AdminGrantRow,
   AuditRow,
@@ -134,10 +134,21 @@ export interface DealerRepo {
     toIso?: string;
     /** Free-text match against the event type (e.g. "reject"). */
     search?: string;
+    /** Leaves out everything about this kind of thing. */
+    exceptEntity?: string;
   }): Promise<{ rows: AuditRow[]; total: number }>;
   /** Newest first, across dealers. `search` matches the product name, or its number such as PRD-00012 or 12.
-   * `perProduct`: only the newest entry of each product; `changes` says how many it has, by product. */
-  listProductHistory(f: { events: string[]; dealerIds?: string[]; requestId?: string; search?: string; fromIso?: string; toIso?: string; perProduct?: boolean; offset: number; limit: number }): Promise<{ rows: AuditRow[]; total: number; changes?: Record<string, number> }>;
+   * `perProduct`: only the newest entry of each product; `changes` says how many it has, by product. There,
+   * `hiddenUpto` leaves out a product's entries up to that id. */
+  listProductHistory(f: { events: string[]; dealerIds?: string[]; requestId?: string; search?: string; fromIso?: string; toIso?: string; perProduct?: boolean; hiddenUpto?: Map<string, number>; offset: number; limit: number }): Promise<{ rows: AuditRow[]; total: number; changes?: Record<string, number> }>;
+  auditEntries(ids: number[]): Promise<AuditRow[]>;
+  /** Every product whose history was deleted at some time, in the bin or gone for good. */
+  listProductBin(dealerIds?: string[]): Promise<ProductBinRow[]>;
+  saveProductBin(row: ProductBinRow): Promise<void>;
+  /** Only while it is in the bin since `deletedAt`. False when it was restored or deleted again meanwhile. */
+  updateProductBinIf(requestId: string, deletedAt: string, patch: Partial<ProductBinRow>): Promise<boolean>;
+  productBinDays(): Promise<number>;
+  setProductBinDays(days: number): Promise<void>;
   countAudit(f: { eventTypes: string[]; sinceIso: string; dealerIds?: string[] }): Promise<Record<string, number>>;
 
   listOffers(dealerId: string): Promise<OfferRow[]>;
@@ -156,6 +167,8 @@ export interface DealerRepo {
   updateProductRequestIf(id: string, expected: { status: ProductRequestStatus; updatedAt: string }, patch: Partial<ProductRequestRow>): Promise<ProductRequestRow | null>;
   /** Same rule as above. False when someone else changed it first. */
   deleteProductRequestIf(id: string, expected: { status: ProductRequestStatus; updatedAt: string }): Promise<boolean>;
+  /** The requests these Odoo products came from. */
+  productRequestsByTemplate(templateIds: number[]): Promise<ProductRequestRow[]>;
   /** Newest first. */
   listProductRequests(f: { dealerId?: string; onlyIds?: string[]; status?: ProductRequestStatus; askedRemoval?: boolean; offset: number; limit: number }): Promise<{ rows: ProductRequestRow[]; total: number }>;
 
@@ -202,6 +215,8 @@ export interface OdooPort {
   createProduct(args: NewOdooProduct): Promise<{ templateId: number; photosFailed: number; published: boolean }>;
   /** Archived products included. An id that is missing from the answer was deleted in Odoo. */
   productStates(templateIds: number[]): Promise<Map<number, { active: boolean; published: boolean }>>;
+  /** What can be sold, also hidden and archived products. Without `state`: live and hidden ones. */
+  websiteProducts(q: { text?: string; state?: WebsiteProductState; templateId?: number; offset: number; limit: number }): Promise<{ items: WebsiteProduct[]; total: number }>;
   /** Archives or brings back a product, never deletes one: old orders and bills need it. */
   setProductState(templateId: number, state: { active: boolean; published: boolean }): Promise<void>;
   /** Orders and quotations with this product that are not fully delivered or cancelled. */

@@ -6,7 +6,7 @@ import { AlertTriangle, Ban, CheckCircle2, Lock, LockOpen, Mail, MessageCircle, 
 import { buildBillHtml, canMakeBill } from "./orderBill";
 import { ApiError } from "../../../dealer/lib/transport";
 import { brandingImageUrl } from "../../../dealer/lib/media";
-import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageLoading, ProductThumb, Spinner, useApi } from "../../../dealer/ui";
+import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageLoading, Spinner, useApi } from "../../../dealer/ui";
 import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { AdminMediaField } from "../../components/AdminMediaPicker";
 import { useWebsiteHero, WebsiteCover } from "../../../dealer/WebsiteCover";
@@ -1187,7 +1187,6 @@ const ACTIVITY_CATEGORIES = [
   { value: "order", label: "Orders" },
   { value: "dealer", label: "Dealer profile" },
   { value: "branding", label: "Branding" },
-  { value: "product", label: "Product requests" },
   { value: "price", label: "Pricing" },
   { value: "access", label: "Catalogue access" },
   { value: "team", label: "Team" },
@@ -1270,13 +1269,8 @@ export function DealerActivity() {
                         {r.actorName && <div className="text-[11.5px] text-steel-500">{kind}{account?.login && account.login !== r.actorName ? ` · ${account.login}` : ""}</div>}
                       </td>
                       <td className="p-3 w-full">
-                        <div className="flex flex-col items-start gap-2 sm:flex-row sm:gap-3">
-                          {r.entity === "product_request" && <ProductThumb url={data.lookups?.requestPhotos?.[r.entityId ?? ""] ?? null} name={typeof what.details[0] === "string" ? what.details[0] : "Product"} className="w-14 h-14 shrink-0" />}
-                          <div className="min-w-0 flex-1">
-                            <div className="text-steel-700 font-medium">{what.title}</div>
-                            <ActivityDetails lines={what.details} images={images} />
-                          </div>
-                        </div>
+                        <div className="text-steel-700 font-medium">{what.title}</div>
+                        <ActivityDetails lines={what.details} images={images} />
                       </td>
                     </tr>
                   );

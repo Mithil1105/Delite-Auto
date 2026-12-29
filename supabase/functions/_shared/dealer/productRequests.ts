@@ -8,7 +8,7 @@ import { buildStableSlug } from "../odoo/slug.ts";
 import { sniffImage } from "../uploads/sniff.ts";
 import { optBool, optInt, optStr, pageParams, reqInt, reqStr, reqUuid, type Payload } from "./payload.ts";
 import type { DealerRepo, NotifierPort, OdooPort, PhotoPort, ProductRequestFields } from "./ports.ts";
-import { GST_RATES, PRODUCT_DEALER_EVENTS, PRODUCT_DECISIONS, PRODUCT_REFUSED, PRODUCT_REQUEST_STATUSES, PRODUCT_VEHICLES, type DealerRow, type ProductRequestRow, type ProductRequestStatus, type ProductVehicle } from "./types.ts";
+import { GST_RATES, PRODUCT_DEALER_EVENTS, PRODUCT_DECISIONS, PRODUCT_REFUSED, PRODUCT_REQUEST_STATUSES, PRODUCT_VEHICLES, type AuditRow, type DealerRow, type ProductRequestRow, type ProductRequestStatus, type ProductVehicle } from "./types.ts";
 
 export const MAX_PRODUCT_PHOTOS = 6;
 const MAX_WAITING = 30;
@@ -16,6 +16,7 @@ const MAX_WAITING = 30;
 const MAX_PHOTO_BASE64 = 1_500_000;
 /** After this long an approval that never finished (the server stopped part-way) may be tried again. */
 const STALE_PUBLISH_MS = 3 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_PRICE_PAISE = 1_000_000_000;
 
 interface Admin { id: string; requestId?: string }
@@ -230,6 +231,40 @@ export function createProductRequests<A extends Admin>(ctx: Context<A>) {
     }
   }
 
+  /** Log entries as the admin's lists show them, each with its product as it is now. */
+  async function historyRows(rows: AuditRow[], changes?: Record<string, number>) {
+    const unique = (ids: (string | null)[]) => [...new Set(ids.filter((id): id is string => !!id))];
+    const [requests, dealers, people] = await Promise.all([
+      Promise.all(unique(rows.map((r) => r.entity_id)).map((id) => repo.getProductRequest(id))).then((list) => list.filter((r): r is ProductRequestRow => !!r)),
+      Promise.all(unique(rows.map((r) => r.dealer_id)).map((id) => repo.getDealer(id))),
+      // A name that can't be looked up must not hide the history.
+      repo.accountNames(unique(rows.map((r) => (r.actor_type === "admin" ? r.actor_id : null)))).catch((): Record<string, string> => ({})),
+    ]);
+    const [urls, states] = await Promise.all([urlsFor(requests), statesFor(requests)]);
+    const dealerNames = new Map(dealers.flatMap((d) => (d ? [[d.id, d.display_name] as const] : [])));
+    const products = new Map(requests.map((r) => [r.id, { ...adminView(r, urls, states), dealerId: r.dealer_id, dealerName: dealerNames.get(r.dealer_id) ?? "Dealer" }]));
+    return rows.map((r) => ({
+      id: r.id, at: r.created_at, actorType: r.actor_type, actorId: r.actor_id,
+      actorName: r.actor_type === "admin" ? people[r.actor_id ?? ""] : dealerNames.get(r.dealer_id ?? ""),
+      event: r.event_type, entity: r.entity, entityId: r.entity_id, oldValue: r.old_value, newValue: r.new_value,
+      dealerId: r.dealer_id, dealerName: dealerNames.get(r.dealer_id ?? "") ?? "Dealer",
+      /** The product as it is now; null when the dealer deleted it. */
+      product: products.get(r.entity_id ?? "") ?? null,
+      ...(changes ? { changes: changes[r.entity_id ?? String(r.id)] } : {}),
+    }));
+  }
+
+  /** What the admin deleted from the history. An item that was in the bin long enough goes for good here. */
+  async function binFor(dealerIds?: string[]) {
+    const [rows, days] = await Promise.all([repo.listProductBin(dealerIds), repo.productBinDays()]);
+    const limit = ctx.now().getTime() - days * DAY_MS;
+    for (const r of rows) {
+      if (!r.deleted_at || Date.parse(r.deleted_at) > limit) continue;
+      if (await repo.updateProductBinIf(r.request_id, r.deleted_at, { purged_upto: r.upto, deleted_at: null })) Object.assign(r, { purged_upto: r.upto, deleted_at: null });
+    }
+    return { rows, days };
+  }
+
   async function ownRequest(s: Session, p: Payload): Promise<ProductRequestRow> {
     const row = await repo.getProductRequest(reqUuid(p, "id", "Product"));
     if (row?.dealer_id !== s.dealer.id) throw new DealerError("NOT_FOUND", "Product not found");
@@ -356,6 +391,7 @@ export function createProductRequests<A extends Admin>(ctx: Context<A>) {
           if (raw && Number.isNaN(Date.parse(raw))) throw new DealerError("VALIDATION", "Date is not valid");
           return raw ? new Date(raw).toISOString() : undefined;
         };
+        const perProduct = optBool(p, "perProduct") ?? false;
         const { rows, total, changes } = await repo.listProductHistory({
           events: [...events],
           dealerIds: dealersFor(a, p),
@@ -363,32 +399,55 @@ export function createProductRequests<A extends Admin>(ctx: Context<A>) {
           search: optStr(p, "search", 80) ?? undefined,
           fromIso: day("from"),
           toIso: day("to"),
-          perProduct: optBool(p, "perProduct") ?? false,
+          perProduct,
+          hiddenUpto: perProduct ? new Map((await binFor(dealersFor(a, p))).rows.map((r) => [r.request_id, r.upto])) : undefined,
           offset,
           limit: pageSize,
         });
-        const unique = (ids: (string | null)[]) => [...new Set(ids.filter((id): id is string => !!id))];
-        const [requests, dealers, people] = await Promise.all([
-          Promise.all(unique(rows.map((r) => r.entity_id)).map((id) => repo.getProductRequest(id))).then((list) => list.filter((r): r is ProductRequestRow => !!r)),
-          Promise.all(unique(rows.map((r) => r.dealer_id)).map((id) => repo.getDealer(id))),
-          // A name that can't be looked up must not hide the history.
-          repo.accountNames(unique(rows.map((r) => (r.actor_type === "admin" ? r.actor_id : null)))).catch((): Record<string, string> => ({})),
+        return { page, pageSize, total, rows: await historyRows(rows, changes) };
+      },
+
+      /** Takes one product out of the admin's History and into the recycle bin. The dealer sees no difference. */
+      "products.historyDelete": async (a: A, p: Payload) => {
+        const requestId = reqUuid(p, "id", "Product");
+        const { rows: [newest] } = await repo.listProductHistory({ events: [...PRODUCT_DECISIONS], dealerIds: ctx.scopeIds(a), requestId, offset: 0, limit: 1 });
+        if (!newest?.dealer_id) throw new DealerError("NOT_FOUND", "This product has no history");
+        const before = (await binFor([newest.dealer_id])).rows.find((r) => r.request_id === requestId);
+        if (before && before.upto >= newest.id) throw new DealerError("CONFLICT", "This was already deleted. Refresh to see the latest");
+        await repo.saveProductBin({ request_id: requestId, dealer_id: newest.dealer_id, upto: newest.id, purged_upto: before?.purged_upto ?? 0, deleted_at: ctx.now().toISOString(), deleted_by: a.id });
+        return { ok: true };
+      },
+
+      "products.historyRestore": async (a: A, p: Payload) => {
+        const requestId = reqUuid(p, "id", "Product");
+        const row = (await binFor(ctx.scopeIds(a))).rows.find((r) => r.request_id === requestId);
+        if (!row?.deleted_at || !(await repo.updateProductBinIf(requestId, row.deleted_at, { upto: row.purged_upto, deleted_at: null }))) throw new DealerError("CONFLICT", "This is not in the recycle bin any more");
+        return { ok: true };
+      },
+
+      /** The recycle bin, last deleted first. */
+      "products.bin": async (a: A, p: Payload) => {
+        const { page, pageSize, offset } = pageParams(p, 20, 50);
+        const { rows, days } = await binFor(dealersFor(a, p));
+        const inBin = rows.flatMap((r) => (r.deleted_at ? [{ ...r, deleted_at: r.deleted_at }] : [])).sort((x, y) => Date.parse(y.deleted_at) - Date.parse(x.deleted_at));
+        const shown = inBin.slice(offset, offset + pageSize);
+        const [entries, people] = await Promise.all([
+          repo.auditEntries(shown.map((r) => r.upto)).then((list) => historyRows(list)),
+          repo.accountNames([...new Set(shown.flatMap((r) => (r.deleted_by ? [r.deleted_by] : [])))]).catch((): Record<string, string> => ({})),
         ]);
-        const [urls, states] = await Promise.all([urlsFor(requests), statesFor(requests)]);
-        const dealerNames = new Map(dealers.flatMap((d) => (d ? [[d.id, d.display_name] as const] : [])));
-        const products = new Map(requests.map((r) => [r.id, { ...adminView(r, urls, states), dealerId: r.dealer_id, dealerName: dealerNames.get(r.dealer_id) ?? "Dealer" }]));
         return {
-          page, pageSize, total,
-          rows: rows.map((r) => ({
-            id: r.id, at: r.created_at, actorType: r.actor_type, actorId: r.actor_id,
-            actorName: r.actor_type === "admin" ? people[r.actor_id ?? ""] : dealerNames.get(r.dealer_id ?? ""),
-            event: r.event_type, entity: r.entity, entityId: r.entity_id, oldValue: r.old_value, newValue: r.new_value,
-            dealerId: r.dealer_id, dealerName: dealerNames.get(r.dealer_id ?? "") ?? "Dealer",
-            /** The product as it is now; null when the dealer deleted it. */
-            product: products.get(r.entity_id ?? "") ?? null,
-            ...(changes ? { changes: changes[r.entity_id ?? String(r.id)] } : {}),
-          })),
+          page, pageSize, total: inBin.length, days,
+          rows: shown.flatMap((r) => {
+            const entry = entries.find((e) => e.id === r.upto);
+            return entry ? [{ ...entry, deletedAt: r.deleted_at, deletedBy: people[r.deleted_by ?? ""] ?? null, goneAt: new Date(Date.parse(r.deleted_at) + days * DAY_MS).toISOString() }] : [];
+          }),
         };
+      },
+
+      "products.binDays": async (_a: A, p: Payload) => {
+        const days = reqInt(p, "days", 1, 365, "Days");
+        await repo.setProductBinDays(days);
+        return { days };
       },
 
       /** For the warning before archiving. Null when Odoo could not say. */

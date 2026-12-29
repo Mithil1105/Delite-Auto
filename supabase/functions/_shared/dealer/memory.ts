@@ -8,7 +8,7 @@
 
 import { newestPerProduct, productNumberIn } from "./payload.ts";
 import { matchesSearch } from "../search.ts";
-import { SUPPORT_PRIORITIES, type ProductRequestRow, type ProductRequestStatus, type SupportRequestRow, type SupportStatus } from "./types.ts";
+import { SUPPORT_PRIORITIES, type ProductBinRow, type ProductRequestRow, type ProductRequestStatus, type SupportRequestRow, type SupportStatus, type WebsiteProduct, type WebsiteProductState } from "./types.ts";
 import type { NewOdooProduct, NewProductRequest, NewSupportRequest, PhotoPort } from "./ports.ts";
 import { DealerError } from "./errors.ts";
 import { windowsOverlap, type PublishPlan } from "./pricing.ts";
@@ -67,13 +67,15 @@ export interface MemoryState {
   offers: OfferRow[];
   support: SupportRequestRow[];
   productRequests: ProductRequestRow[];
+  productBin: ProductBinRow[];
+  productBinDays: number;
   grants: AdminGrantRow[];
   /** Admin accounts known to the test harness (id, name, role) for the grants screen. */
   admins: { id: string; fullName: string | null; role: string }[];
 }
 
 export function emptyState(): MemoryState {
-  return { dealers: [], users: [], branding: [], access: [], rules: [], cart: [], orders: [], orderItems: [], audit: [], orderSeq: 1000, auditSeq: 0, offers: [], grants: [], admins: [], support: [], productRequests: [] };
+  return { dealers: [], users: [], branding: [], access: [], rules: [], cart: [], orders: [], orderItems: [], audit: [], orderSeq: 1000, auditSeq: 0, offers: [], grants: [], admins: [], support: [], productRequests: [], productBin: [], productBinDays: 30 };
 }
 
 export class MemoryRepo implements DealerRepo {
@@ -339,10 +341,11 @@ export class MemoryRepo implements DealerRepo {
   async appendAuditBatch(entries: NewAudit[]) {
     for (const entry of entries) await this.appendAudit(entry);
   }
-  async listAudit(f: { dealerId: string; offset: number; limit: number; category?: string; entity?: string; entityId?: string; fromIso?: string; toIso?: string; search?: string }) {
+  async listAudit(f: { dealerId: string; offset: number; limit: number; category?: string; entity?: string; entityId?: string; fromIso?: string; toIso?: string; search?: string; exceptEntity?: string }) {
     let all = this.state.audit.filter((a) => a.dealer_id === f.dealerId);
     if (f.category) all = all.filter((a) => a.event_type.startsWith(`${f.category}.`));
     if (f.entity) all = all.filter((a) => a.entity === f.entity);
+    if (f.exceptEntity) all = all.filter((a) => a.entity !== f.exceptEntity);
     if (f.entityId) all = all.filter((a) => a.entity_id === f.entityId);
     if (f.fromIso) all = all.filter((a) => a.created_at >= f.fromIso!);
     if (f.toIso) all = all.filter((a) => a.created_at <= f.toIso!);
@@ -353,7 +356,7 @@ export class MemoryRepo implements DealerRepo {
     all = all.slice().sort((a, b) => b.id - a.id);
     return { rows: all.slice(f.offset, f.offset + f.limit), total: all.length };
   }
-  async listProductHistory(f: { events: string[]; dealerIds?: string[]; requestId?: string; search?: string; fromIso?: string; toIso?: string; perProduct?: boolean; offset: number; limit: number }) {
+  async listProductHistory(f: { events: string[]; dealerIds?: string[]; requestId?: string; search?: string; fromIso?: string; toIso?: string; perProduct?: boolean; hiddenUpto?: Map<string, number>; offset: number; limit: number }) {
     const needle = f.search?.toLowerCase();
     const number = f.search ? productNumberIn(f.search) : null;
     const numbered = this.state.productRequests.find((r) => r.request_number === number)?.id;
@@ -368,8 +371,28 @@ export class MemoryRepo implements DealerRepo {
       })
       .sort((a, b) => b.id - a.id);
     if (!f.perProduct) return { rows: all.slice(f.offset, f.offset + f.limit), total: all.length };
-    const { ids, changes } = newestPerProduct(all);
+    const { ids, changes } = newestPerProduct(all, f.hiddenUpto);
     return { rows: all.filter((a) => ids.slice(f.offset, f.offset + f.limit).includes(a.id)), total: ids.length, changes };
+  }
+  async auditEntries(ids: number[]) {
+    return this.state.audit.filter((a) => ids.includes(a.id));
+  }
+  async listProductBin(dealerIds?: string[]) {
+    return this.state.productBin.filter((r) => !dealerIds || dealerIds.includes(r.dealer_id)).map((r) => ({ ...r }));
+  }
+  async saveProductBin(row: ProductBinRow) {
+    this.state.productBin = [...this.state.productBin.filter((r) => r.request_id !== row.request_id), { ...row }];
+  }
+  async updateProductBinIf(requestId: string, deletedAt: string, patch: Partial<ProductBinRow>) {
+    const row = this.state.productBin.find((r) => r.request_id === requestId && r.deleted_at === deletedAt);
+    if (row) Object.assign(row, patch);
+    return !!row;
+  }
+  async productBinDays() {
+    return this.state.productBinDays;
+  }
+  async setProductBinDays(days: number) {
+    this.state.productBinDays = days;
   }
   async countAudit(f: { eventTypes: string[]; sinceIso: string; dealerIds?: string[] }) {
     const out: Record<string, number> = {};
@@ -418,6 +441,9 @@ export class MemoryRepo implements DealerRepo {
     const i = this.state.productRequests.findIndex((x) => x.id === id && x.status === expected.status && x.updated_at === expected.updatedAt);
     if (i >= 0) this.state.productRequests.splice(i, 1);
     return i >= 0;
+  }
+  async productRequestsByTemplate(templateIds: number[]) {
+    return this.state.productRequests.filter((r) => r.odoo_template_id !== null && templateIds.includes(r.odoo_template_id)).map((r) => ({ ...r }));
   }
   async listProductRequests(f: { dealerId?: string; onlyIds?: string[]; status?: ProductRequestStatus; askedRemoval?: boolean; offset: number; limit: number }) {
     const all = this.state.productRequests
@@ -631,7 +657,21 @@ export class FakeOdoo implements OdooPort {
   openOrders = 0;
   async productStates(templateIds: number[]) {
     this.guard();
-    return new Map(templateIds.flatMap((id) => (this.states.has(id) ? [[id, { ...this.states.get(id)! }] as const] : [])));
+    return new Map(templateIds.flatMap((id) => {
+      const listed = this.products.find((p) => p.templateId === id);
+      const state = this.states.get(id) ?? (listed && { active: true, published: listed.published });
+      return state ? [[id, { ...state }] as const] : [];
+    }));
+  }
+  async websiteProducts(q: { text?: string; state?: WebsiteProductState; templateId?: number; offset: number; limit: number }) {
+    this.guard();
+    const all = [
+      ...this.products.map((p) => ({ templateId: p.templateId, name: p.name, sku: p.sku, price: p.publicPrice, ...(this.states.get(p.templateId) ?? { active: true, published: p.published }) })),
+      ...this.created.map((p, i) => ({ templateId: 901 + i, name: p.name, sku: p.sku, price: p.sellingPricePaise / 100, ...this.states.get(901 + i) })).filter((p) => p.active !== undefined),
+    ]
+      .map((p): WebsiteProduct => ({ templateId: p.templateId, name: p.name, sku: p.sku, pricePaise: Math.round(p.price * 100), imageUrl: null, vehicle: null, brand: null, variants: 1, state: !p.active ? "archived" : p.published ? "live" : "hidden" }))
+      .filter((p) => (q.templateId ? p.templateId === q.templateId : q.state ? p.state === q.state : p.state !== "archived") && matchesSearch([p.name, p.sku], q.text));
+    return { items: all.slice(q.offset, q.offset + q.limit), total: all.length };
   }
   async setProductState(templateId: number, state: { active: boolean; published: boolean }) {
     this.guard();

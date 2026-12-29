@@ -38,6 +38,7 @@ class UnconfiguredOdoo implements OdooPort {
   productOptions = async () => this.fail();
   createProduct = async () => this.fail();
   productStates = async () => this.fail();
+  websiteProducts = async () => this.fail();
   setProductState = async () => this.fail();
   openOrderCount = async () => this.fail();
 }
