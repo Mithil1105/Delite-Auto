@@ -35,6 +35,7 @@ import {
   type Payload,
 } from "./payload.ts";
 import type { DealerAccount, EngineDeps, NewAccess, NewAudit, NewRule } from "./ports.ts";
+import type { OnlinePaymentRow } from "./types.ts";
 import { SUPPORT_CATEGORIES, SUPPORT_PRIORITIES, SUPPORT_STATUSES, type SupportRequestRow, type SupportStatus } from "./types.ts";
 import {
   MANUAL_TRACKING_MILESTONES,
@@ -145,6 +146,11 @@ export interface DealerEngine {
   publicBrand(slug: string): Promise<PublicBrand | null>;
   /** The account email behind a dealer user's mobile number, for sign-in. Never sent to the caller. */
   emailForMobile(rawPhone: string): Promise<string | null>;
+  /** Razorpay says this payment is captured (the webhook calls this). `found: false` = not a dealer order payment, so the
+   * caller carries on with its other handling. Safe to repeat: a payment is only ever applied once. */
+  settleOnlinePayment(args: { razorpayOrderId: string; razorpayPaymentId: string; amountPaise: number | null; method: string | null }): Promise<{ found: boolean; settled?: boolean; duplicate?: boolean; mismatch?: boolean }>;
+  /** Razorpay says an attempt failed (the webhook calls this). */
+  failOnlinePayment(args: { razorpayOrderId: string; reason: string | null }): Promise<{ found: boolean }>;
 }
 
 export interface PublicBrand {
@@ -617,6 +623,62 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
    * stage when this rule came in carry on. */
   const paymentLocked = (order: OrderRow) => order.status === "confirmed" && !order.payment_received_at && !order.tracking_milestone;
 
+  /** What an order says about its payment, the same for the dealer and the admin. Orders marked as paid before
+   * online payment existed have no method or amount saved: they were marked by hand, for the whole total. */
+  function paymentView(order: OrderRow) {
+    if (!order.payment_received_at) return null;
+    return { method: order.payment_method ?? "manual", amountPaise: order.payment_amount_paise ?? order.total_paise, reference: order.payment_reference, receivedAt: order.payment_received_at };
+  }
+
+  /** Every online attempt on an order, for the admin only (the dealer sees the result, not the attempts). */
+  const onlinePaymentView = (r: OnlinePaymentRow) => ({ id: r.id, status: r.status, amountPaise: r.amount_paise, method: r.method, razorpayOrderId: r.razorpay_order_id, razorpayPaymentId: r.razorpay_payment_id, failureReason: r.failure_reason, paidVia: r.paid_via, createdAt: r.created_at, paidAt: r.paid_at });
+
+  /** The dealer's own order. Someone else's order is indistinguishable from a missing one. */
+  async function ownOrder(s: DealerSession, id: string): Promise<OrderRow> {
+    const order = await repo.getOrder(id);
+    if (!order || order.dealer_id !== s.dealer.id) {
+      if (order) await audit({ dealerId: s.dealer.id, actorType: "dealer", actorId: s.user.auth_user_id, event: "security.cross_tenant_denied", entity: "order", entityId: order.id, requestId: s.requestId });
+      throw new DealerError("NOT_FOUND", "Order not found");
+    }
+    return order;
+  }
+
+  /**
+   * Money that Razorpay confirms for one of our payment rows: marks the row paid and unlocks the order, once.
+   * Safe to run any number of times for the same payment, and from the browser and the webhook at the same time:
+   * the row is claimed with a conditional update and the order is marked with a conditional update, so only one
+   * request ever applies it. If a request dies half way (row paid, order not yet), the next one finishes the job.
+   * `duplicate`: the order was already paid (by hand, or by another payment), so this money is extra and needs a refund.
+   */
+  async function settlePayment(payment: OnlinePaymentRow, a: { razorpayPaymentId: string; method: string | null; via: "browser" | "webhook"; actor: { type: "dealer" | "system"; id: string | null }; requestId?: string }): Promise<{ order: OrderRow; duplicate: boolean }> {
+    const t = now().toISOString();
+    const claimed = await repo.updateOnlinePaymentIf(payment.id, ["created", "failed"], { status: "paid", razorpay_payment_id: a.razorpayPaymentId, method: a.method, paid_via: a.via, paid_at: t, failure_reason: null });
+    const row = claimed ?? (await repo.getOnlinePaymentByRazorpayOrder(payment.razorpay_order_id)) ?? payment;
+    // Only the browser knows nothing of the method; the webhook fills it in when it comes second.
+    if (!claimed && !row.method && a.method) await repo.updateOnlinePaymentIf(row.id, ["paid"], { method: a.method });
+    const order = await repo.getOrder(payment.dealer_order_id);
+    if (!order) throw new DealerError("NOT_FOUND", "Order not found");
+    if (order.payment_received_at && order.payment_reference === a.razorpayPaymentId) return { order, duplicate: false };
+    if (!order.payment_received_at) {
+      const updated = await repo.updateOrderIfUnpaid(order.id, { payment_received_at: t, payment_received_by: null, payment_method: "razorpay", payment_amount_paise: payment.amount_paise, payment_reference: a.razorpayPaymentId });
+      if (updated) {
+        await audit({ dealerId: order.dealer_id, actorType: a.actor.type, actorId: a.actor.id, event: "order.payment_received", entity: "order", entityId: order.id, newValue: { totalPaise: order.total_paise, amountPaise: payment.amount_paise, method: "razorpay", paymentId: a.razorpayPaymentId, via: a.via }, requestId: a.requestId });
+        await notifyRealtime(`dealer-orders:${order.dealer_id}`, "order_updated", { orderId: order.id, orderNumber: updated.order_number, status: updated.status, cause: "payment_received" });
+        await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
+        return { order: updated, duplicate: false };
+      }
+    }
+    // Another request (or an admin) marked it paid first. Whatever was paid for that reason, this payment is extra.
+    const fresh = (await repo.getOrder(order.id)) ?? order;
+    if (fresh.payment_reference === a.razorpayPaymentId) return { order: fresh, duplicate: false };
+    const marked = row.status === "paid_duplicate" ? null : await repo.updateOnlinePaymentIf(row.id, ["paid"], { status: "paid_duplicate" });
+    if (marked) {
+      await audit({ dealerId: order.dealer_id, actorType: a.actor.type, actorId: a.actor.id, event: "order.payment_duplicate", entity: "order", entityId: order.id, newValue: { amountPaise: payment.amount_paise, paymentId: a.razorpayPaymentId, alreadyPaidBy: fresh.payment_method ?? "manual" }, requestId: a.requestId });
+      await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
+    }
+    return { order: fresh, duplicate: true };
+  }
+
   /** Maps order status + an admin's manual tracking entry + raw Odoo picking states onto the
    * dealer-visible ladder. A manual milestone (set via orders.trackingUpdate) always wins — it's a
    * human asserting a known fact, not the system guessing. Absent that, Odoo's "done" picking state
@@ -757,6 +819,7 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
           }
         : null,
       paymentReceivedAt: order.payment_received_at ?? null,
+      payment: paymentView(order),
       paymentLocked: paymentLocked(order),
       createdAt: order.created_at,
       updatedAt: order.updated_at,
@@ -1817,7 +1880,8 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       const order = await repo.getOrder(reqUuid(p, "id"));
       if (!order || !inScope(a, order.dealer_id)) throw new DealerError("NOT_FOUND", "Order not found");
       const [{ refreshed, deliveries, timeline, items }, dealer] = await Promise.all([orderDetail(order, order.dealer_id, false, p.live !== false), repo.getDealer(order.dealer_id)]);
-      return { order: { ...orderView(refreshed), dealerId: order.dealer_id, dealerName: dealer?.display_name ?? "—", lastSyncError: refreshed.last_sync_error, retryCount: refreshed.retry_count }, deliveries, milestone: orderMilestone(refreshed, deliveries), items, timeline };
+      const onlinePayments = (await repo.listOnlinePayments(order.id)).map(onlinePaymentView);
+      return { order: { ...orderView(refreshed), dealerId: order.dealer_id, dealerName: dealer?.display_name ?? "—", lastSyncError: refreshed.last_sync_error, retryCount: refreshed.retry_count }, deliveries, milestone: orderMilestone(refreshed, deliveries), items, timeline, onlinePayments };
     },
 
     "orders.retrySync": async (a, p) => {
@@ -1958,10 +2022,15 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       if (received === undefined) throw new DealerError("VALIDATION", "Choose whether the payment is received");
       if (order.status !== "confirmed" && order.status !== "completed") throw new DealerError("CONFLICT", "Payment can only be marked once an order is confirmed");
       if (received === !!order.payment_received_at) throw new DealerError("CONFLICT", received ? "This payment is already marked as received" : "This payment isn't marked as received");
+      if (!received && order.payment_method === "razorpay") throw new DealerError("CONFLICT", "The dealer paid this online through Razorpay, so it can't be undone here. If the money has to go back, refund it in Razorpay");
       if (!received && order.tracking_milestone) throw new DealerError("CONFLICT", "This order has already moved ahead, so its payment can't be undone");
       const dealer = await mustDealer(order.dealer_id);
-      const updated = await repo.updateOrder(order.id, { payment_received_at: received ? now().toISOString() : null, payment_received_by: received ? a.id : null });
-      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: received ? "order.payment_received" : "order.payment_undone", entity: "order", entityId: order.id, newValue: { totalPaise: order.total_paise }, requestId: a.requestId });
+      // Marking is conditional: if the dealer's online payment lands at the same moment, only one of the two is applied.
+      const updated = received
+        ? await repo.updateOrderIfUnpaid(order.id, { payment_received_at: now().toISOString(), payment_received_by: a.id, payment_method: "manual", payment_amount_paise: order.total_paise, payment_reference: null })
+        : await repo.updateOrder(order.id, { payment_received_at: null, payment_received_by: null, payment_method: null, payment_amount_paise: null, payment_reference: null });
+      if (!updated) throw new DealerError("CONFLICT", "This payment is already marked as received");
+      await audit({ dealerId: dealer.id, actorType: "admin", actorId: a.id, event: received ? "order.payment_received" : "order.payment_undone", entity: "order", entityId: order.id, newValue: received ? { totalPaise: order.total_paise, amountPaise: order.total_paise, method: "manual" } : { totalPaise: order.total_paise }, requestId: a.requestId });
       await notifyRealtime(`dealer-orders:${dealer.id}`, "order_updated", { orderId: order.id, orderNumber: updated.order_number, status: updated.status, cause: received ? "payment_received" : "payment_undone" });
       await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
       return { order: orderView(updated) };
@@ -2521,6 +2590,9 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
           tracking_updated_by: null,
           payment_received_at: null,
           payment_received_by: null,
+          payment_method: null,
+          payment_amount_paise: null,
+          payment_reference: null,
         },
         quote.lines.map((l) => ({
           odoo_template_id: l.templateId ?? 0,
@@ -2563,13 +2635,65 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
       return { page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), rows: rows.map(orderView) };
     },
 
-    "orders.get": async (s, p) => {
-      const order = await repo.getOrder(reqUuid(p, "id"));
-      // Someone else's order is indistinguishable from a missing one.
-      if (!order || order.dealer_id !== s.dealer.id) {
-        if (order) await audit({ dealerId: s.dealer.id, actorType: "dealer", actorId: s.user.auth_user_id, event: "security.cross_tenant_denied", entity: "order", entityId: order.id, requestId: s.requestId });
-        throw new DealerError("NOT_FOUND", "Order not found");
+    /** Opens a Razorpay payment for a confirmed order that is waiting for its payment. The amount is the order's own total,
+     * read here on the server; nothing the browser sends can change what is charged. */
+    "orders.payStart": async (s, p) => {
+      const order = await ownOrder(s, reqUuid(p, "id"));
+      if (order.payment_received_at) throw new DealerError("CONFLICT", "This order is already paid");
+      if (!paymentLocked(order)) throw new DealerError("CONFLICT", order.status === "confirmed" ? "This order has already moved ahead. Please contact Delite about its payment" : "You can pay once Delite has confirmed the order");
+      const payments = deps.payments;
+      if (!payments?.configured()) throw new DealerError("PAYMENT_UNAVAILABLE", "Online payment isn't available right now. Please contact Delite to pay for this order.");
+      if (order.total_paise < 100) throw new DealerError("VALIDATION", "This order total is too small to pay online. Please contact Delite.");
+      // One open Razorpay order per amount is enough: a dealer who closed the window and clicks again gets the same one back.
+      let row = (await repo.listOnlinePayments(order.id)).find((r) => (r.status === "created" || r.status === "failed") && r.amount_paise === order.total_paise) ?? null;
+      if (!row) {
+        let razorpayOrderId: string;
+        try {
+          ({ razorpayOrderId } = await payments.createOrder({
+            amountPaise: order.total_paise,
+            receipt: order.order_number,
+            notes: { dealer_order_id: order.id, dealer_order_number: order.order_number, dealer_id: s.dealer.id, dealer: s.dealer.display_name.slice(0, 60) },
+          }));
+        } catch (err) {
+          console.error("[dealer-payment] could not create the Razorpay order", err instanceof Error ? err.message : err);
+          throw new DealerError("PAYMENT_UNAVAILABLE", "We couldn't open the payment window. Please try again in a moment.");
+        }
+        row = await repo.insertOnlinePayment({ dealer_id: s.dealer.id, dealer_order_id: order.id, amount_paise: order.total_paise, razorpay_order_id: razorpayOrderId, started_by: s.user.auth_user_id });
       }
+      const email = isMobileLoginEmail(s.user.email) ? null : s.user.email;
+      return {
+        keyId: payments.keyId(),
+        razorpayOrderId: row.razorpay_order_id,
+        amountPaise: row.amount_paise,
+        currency: row.currency,
+        orderNumber: order.order_number,
+        description: `Order ${order.order_number}`,
+        prefill: { name: dealerUserName(s.dealer, s.user) ?? s.dealer.contact_name ?? s.dealer.display_name, email, contact: s.user.phone ?? s.dealer.contact_phone ?? null },
+      };
+    },
+
+    /** The dealer's browser reports a finished payment. Trusted only after Razorpay's signature checks out: the money itself is
+     * confirmed again by the Razorpay webhook, and whichever arrives first unlocks the order. */
+    "orders.payConfirm": async (s, p) => {
+      const order = await ownOrder(s, reqUuid(p, "id"));
+      const razorpayOrderId = reqStr(p, "razorpayOrderId", 80, "Razorpay order");
+      const razorpayPaymentId = reqStr(p, "razorpayPaymentId", 80, "Razorpay payment");
+      const signature = reqStr(p, "razorpaySignature", 200, "Razorpay signature");
+      const payments = deps.payments;
+      if (!payments?.configured()) throw new DealerError("PAYMENT_UNAVAILABLE", "Online payment isn't available right now. Please contact Delite.");
+      const payment = await repo.getOnlinePaymentByRazorpayOrder(razorpayOrderId);
+      // A payment started for another order or another dealer is indistinguishable from none.
+      if (!payment || payment.dealer_order_id !== order.id || payment.dealer_id !== s.dealer.id) throw new DealerError("NOT_FOUND", "Payment not found");
+      if (!(await payments.verifySignature({ razorpayOrderId, razorpayPaymentId, signature }))) {
+        await audit({ dealerId: s.dealer.id, actorType: "dealer", actorId: s.user.auth_user_id, event: "security.denied", entity: "order", entityId: order.id, newValue: { reason: "bad_payment_signature" }, requestId: s.requestId });
+        throw new DealerError("VALIDATION", "We couldn't confirm this payment yet. If money left your account, the order will update by itself within a few minutes. Otherwise please contact Delite.");
+      }
+      const { order: settled, duplicate } = await settlePayment(payment, { razorpayPaymentId, method: null, via: "browser", actor: { type: "dealer", id: s.user.auth_user_id }, requestId: s.requestId });
+      return { paid: true, duplicate, order: orderView(settled) };
+    },
+
+    "orders.get": async (s, p) => {
+      const order = await ownOrder(s, reqUuid(p, "id"));
       const { refreshed, deliveries, timeline, items } = await orderDetail(order, s.dealer.id, true, p.live !== false);
       return { order: orderView(refreshed), items, deliveries, milestone: orderMilestone(refreshed, deliveries), timeline, dealer: { legalName: s.dealer.legal_name, displayName: s.dealer.display_name, gstin: s.dealer.gstin, billingAddress: s.dealer.billing_address, paymentTerms: s.dealer.payment_terms } };
     },
@@ -2766,6 +2890,28 @@ export function createDealerEngine(deps: EngineDeps): DealerEngine {
 
     async recordDenied({ actorId, reason, requestId }) {
       await audit({ dealerId: null, actorType: "dealer", actorId, event: "security.denied", entity: "dealer_session", newValue: { reason }, requestId });
+    },
+
+    async settleOnlinePayment({ razorpayOrderId, razorpayPaymentId, amountPaise, method }) {
+      const payment = await repo.getOnlinePaymentByRazorpayOrder(razorpayOrderId);
+      if (!payment) return { found: false };
+      // What Razorpay captured must be what we asked for. Anything else is never applied: an admin looks at it.
+      if (amountPaise !== null && amountPaise !== payment.amount_paise) {
+        await audit({ dealerId: payment.dealer_id, actorType: "system", actorId: null, event: "order.payment_amount_mismatch", entity: "order", entityId: payment.dealer_order_id, newValue: { expectedPaise: payment.amount_paise, receivedPaise: amountPaise, paymentId: razorpayPaymentId } });
+        await notifyRealtime("admin-dealer-orders", "pending_count_changed", {});
+        return { found: true, settled: false, mismatch: true };
+      }
+      const { duplicate } = await settlePayment(payment, { razorpayPaymentId, method, via: "webhook", actor: { type: "system", id: null } });
+      return { found: true, settled: !duplicate, duplicate };
+    },
+
+    async failOnlinePayment({ razorpayOrderId, reason }) {
+      const payment = await repo.getOnlinePaymentByRazorpayOrder(razorpayOrderId);
+      if (!payment) return { found: false };
+      // Only the first failure of an open attempt is written down; a later success still turns it into "paid".
+      const failed = await repo.updateOnlinePaymentIf(payment.id, ["created"], { status: "failed", failure_reason: (reason ?? "Payment failed").slice(0, 200) });
+      if (failed) await audit({ dealerId: payment.dealer_id, actorType: "system", actorId: null, event: "order.payment_failed", entity: "order", entityId: payment.dealer_order_id, newValue: { amountPaise: payment.amount_paise, reason: failed.failure_reason } });
+      return { found: true };
     },
 
     async emailForMobile(rawPhone) {

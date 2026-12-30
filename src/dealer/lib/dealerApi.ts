@@ -74,6 +74,26 @@ export interface CatalogPage {
   totalPages: number;
 }
 
+/** What an order says about its payment. `razorpay`: the dealer paid online. `manual`: Delite marked it received. */
+export interface OrderPayment {
+  method: "razorpay" | "manual";
+  amountPaise: number;
+  /** The Razorpay payment id of an online payment. */
+  reference: string | null;
+  receivedAt: string;
+}
+
+/** What the payment window needs. The amount is the order's own total, set by the server. */
+export interface PayStart {
+  keyId: string;
+  razorpayOrderId: string;
+  amountPaise: number;
+  currency: string;
+  orderNumber: string;
+  description: string;
+  prefill: { name: string | null; email: string | null; contact: string | null };
+}
+
 export interface OrderSummary {
   id: string;
   orderNumber: string;
@@ -89,6 +109,8 @@ export interface OrderSummary {
   rejectionReason: string | null;
   /** Manual, admin-entered tracking overlay (see OrderMilestone) — null until an admin sets it. */
   paymentReceivedAt?: string | null;
+  /** Null until paid. */
+  payment?: OrderPayment | null;
   /** Confirmed but not paid: the later stages wait. */
   paymentLocked?: boolean;
   tracking: { carrier: string | null; ref: string | null; url: string | null; milestone: OrderMilestone | null; eta: string | null; note: string | null; updatedAt: string | null } | null;
@@ -305,6 +327,10 @@ export const dealerApi = {
       timeline: OrderTimelineEvent[];
     }>("dealer-portal", "orders.get", live ? { id } : { id, live }),
   reorder: (id: string) => callApi<{ added: string[]; skipped: { name: string; reason: string }[] }>("dealer-portal", "orders.reorder", { id }),
+  /** Opens a Razorpay payment for a confirmed order that is waiting for payment. */
+  payStart: (id: string) => callApi<PayStart>("dealer-portal", "orders.payStart", { id }),
+  /** Reports a finished payment; the server checks Razorpay's signature before it unlocks anything. */
+  payConfirm: (id: string, p: { razorpayOrderId: string; razorpayPaymentId: string; razorpaySignature: string }) => callApi<{ paid: true; duplicate: boolean; order: OrderSummary }>("dealer-portal", "orders.payConfirm", { id, ...p }),
   insights: (days = 90) => callApi<Insights>("dealer-portal", "insights", { days }),
   team: () => callApi<{ users: TeamUser[] }>("dealer-portal", "team.list"),
   account: () => callApi<{ dealer: AccountInfo }>("dealer-portal", "account.get"),

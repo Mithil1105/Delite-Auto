@@ -182,6 +182,14 @@ export function OrderStatusBadge({ status, rejected }: { status: string; rejecte
   return <span className={`inline-block text-[11.5px] font-semibold px-2 py-0.5 rounded-full ${s.cls}`}>{s.label}</span>;
 }
 
+/** Next to the status of a confirmed order: paid (with the amount when asked for) or waiting for its payment. Nothing otherwise. */
+export function PaymentPill({ order, showAmount }: { order: { totalPaise: number; payment?: { amountPaise: number } | null; paymentReceivedAt?: string | null; paymentLocked?: boolean }; showAmount?: boolean }) {
+  const paid = order.payment ?? (order.paymentReceivedAt ? { amountPaise: order.totalPaise } : null);
+  if (paid) return <span className="inline-block whitespace-nowrap text-[11.5px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">Paid{showAmount ? ` · ${money(paid.amountPaise)}` : ""}</span>;
+  if (order.paymentLocked) return <span className="inline-block whitespace-nowrap text-[11.5px] font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">Payment due</span>;
+  return null;
+}
+
 export function formatDate(iso: string): string {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }

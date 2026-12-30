@@ -6,7 +6,7 @@ import { AlertTriangle, Ban, CheckCircle2, Lock, LockOpen, Mail, MessageCircle, 
 import { buildBillHtml, canMakeBill } from "./orderBill";
 import { ApiError } from "../../../dealer/lib/transport";
 import { brandingImageUrl } from "../../../dealer/lib/media";
-import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageLoading, Spinner, staleList, useApi } from "../../../dealer/ui";
+import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDateTime, labelClass, inputClass, money, OrderStatusBadge, PageLoading, PaymentPill, Spinner, staleList, useApi } from "../../../dealer/ui";
 import { useAdminPendingOrdersRealtime } from "../../../dealer/lib/realtime";
 import { AdminMediaField } from "../../components/AdminMediaPicker";
 import { useWebsiteHero, WebsiteCover } from "../../../dealer/WebsiteCover";
@@ -774,7 +774,7 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
           <div className="bg-white border border-line rounded-lg overflow-x-auto">
             <table className={`w-full text-[13px] ${phoneCards}`}>
               <thead className="text-left text-[11.5px] uppercase tracking-wide text-steel-500 border-b border-line">
-                <tr><th className="p-3 font-medium">Order</th>{showDealer && <th className="p-3 font-medium">Dealer</th>}<th className="p-3 font-medium">Placed</th><th className="p-3 font-medium">Status</th><th className="p-3 font-medium">Odoo</th><th className="p-3 font-medium text-right">Total</th>{bin.allowed && <th className="p-3 font-medium text-right">Action</th>}</tr>
+                <tr><th className="p-3 font-medium">Order</th>{showDealer && <th className="p-3 font-medium">Dealer</th>}<th className="p-3 font-medium">Placed</th><th className="p-3 font-medium">Status</th><th className="p-3 font-medium">Payment</th><th className="p-3 font-medium">Odoo</th><th className="p-3 font-medium text-right">Total</th>{bin.allowed && <th className="p-3 font-medium text-right">Action</th>}</tr>
               </thead>
               <tbody className="divide-y divide-line">
                 {shown.map((o) => (
@@ -790,6 +790,7 @@ export function OrdersPanel({ dealerId, showDealer }: { dealerId?: string; showD
                     )}
                     <td data-label="Placed" className="p-3 text-steel-700">{formatDateTime(o.createdAt)}</td>
                     <td data-label="Status" className="p-3"><OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} /></td>
+                    <td data-label="Payment" className="p-3">{o.payment || o.paymentReceivedAt || o.paymentLocked ? <><PaymentPill order={o} showAmount />{o.payment && <div className="mt-0.5 text-[11.5px] text-steel-500">{o.payment.method === "razorpay" ? "Razorpay" : "Marked by Delite"}</div>}</> : "—"}</td>
                     <td data-label="Odoo" className="p-3">{o.odooOrderName ?? (o.syncPending ? <span className="text-amber-700 font-medium">Sync pending</span> : "—")}</td>
                     <td data-label="Total" className="p-3 text-right price font-semibold">{money(o.totalPaise)}</td>
                     {bin.allowed && <td className="p-3 text-right max-md:!justify-end">{bin.button(o.id, o.orderNumber)}</td>}
@@ -821,6 +822,8 @@ function trackingChangeSummary(newValue: unknown): string | null {
   if (v.note) parts.push(`Note: ${v.note}`);
   return parts.length > 0 ? parts.join(" · ") : null;
 }
+
+const ONLINE_PAYMENT_STATUS = { created: "Started, not paid", paid: "Paid", failed: "Failed", paid_duplicate: "Paid twice: refund needed" } as const;
 
 function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: () => void; onChanged: () => void }) {
   const id = row.id;
@@ -966,7 +969,7 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
       {error && <ErrorState error={error} onRetry={reload} />}
       {o && data && (
         <div className="space-y-4 text-[13px]">
-          <div className="flex flex-wrap items-center gap-3"><OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} /><span className="text-steel-500">{o.dealerName} · {formatDateTime(o.createdAt)}</span>{o.odooOrderName && <span>Odoo: <strong>{o.odooOrderName}</strong></span>}</div>
+          <div className="flex flex-wrap items-center gap-3"><OrderStatusBadge status={o.status} rejected={!!o.rejectionReason} /><PaymentPill order={o} showAmount /><span className="text-steel-500">{o.dealerName} · {formatDateTime(o.createdAt)}</span>{o.odooOrderName && <span>Odoo: <strong>{o.odooOrderName}</strong></span>}</div>
           {o.syncPending && (
             <div role="alert" className="border border-amber-300 bg-amber-50 rounded-lg p-3">
               <p className="font-semibold">Not yet in Odoo{o.retryCount ? ` (${o.retryCount} failed attempt${o.retryCount === 1 ? "" : "s"})` : ""}</p>
@@ -992,6 +995,25 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
               <span className="font-semibold">Bill</span>
               <span className="text-steel-500">Made here only — dealers can't see or print a bill.</span>
               <button type="button" className={`${btnOutline} ml-auto`} disabled={billBusy} onClick={makeBill}>{billBusy ? <Spinner /> : <Printer className="w-4 h-4" aria-hidden />} Make bill (print / PDF)</button>
+            </div>
+          )}
+          {!!data.onlinePayments?.length && (
+            <div className="border border-line rounded-lg p-3 space-y-2">
+              <p className="font-semibold">Online payments (Razorpay)</p>
+              {data.onlinePayments.some((p) => p.status === "paid_duplicate") && (
+                <p role="alert" className="rounded border border-red-300 bg-red-50 p-2 text-red-900">Money arrived twice for this order: it was already paid when the payment below came in. Refund the extra payment in the Razorpay dashboard.</p>
+              )}
+              <ul className="divide-y divide-line">
+                {data.onlinePayments.map((p) => (
+                  <li key={p.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-1.5">
+                    <span className="price font-semibold">{money(p.amountPaise)}</span>
+                    <span className={p.status === "paid" ? "font-semibold text-emerald-800" : p.status === "failed" || p.status === "paid_duplicate" ? "font-semibold text-red-800" : "text-steel-500"}>{ONLINE_PAYMENT_STATUS[p.status]}</span>
+                    <span className="text-steel-500">{formatDateTime(p.paidAt ?? p.createdAt)}{p.method ? ` · ${p.method}` : ""}</span>
+                    {p.failureReason && <span className="text-steel-500">· {p.failureReason}</span>}
+                    {p.razorpayPaymentId && <span className="break-all text-[12px] text-steel-500">{p.razorpayPaymentId}</span>}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
           {msg && <p role="status" className="text-steel-700">{msg}</p>}
@@ -1027,9 +1049,14 @@ function OrderModal({ row, onClose, onChanged }: { row: AdminOrderRow; onClose: 
                 </>
               )}
               {o.paymentReceivedAt && (
-                <div className="flex flex-wrap items-center gap-3 text-emerald-800">
-                  <span className="inline-flex items-center gap-2"><LockOpen className="h-4 w-4" aria-hidden /> Payment received on {formatDateTime(o.paymentReceivedAt)}</span>
-                  {!o.tracking?.milestone && <button type="button" className={btnOutline} disabled={busy} onClick={() => setPayment(false)}>Undo payment</button>}
+                <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-emerald-900">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <span className="inline-flex items-center gap-2 font-semibold"><LockOpen className="h-4 w-4" aria-hidden /> Paid · {money(o.payment?.amountPaise ?? o.totalPaise)}</span>
+                    <span>{o.payment?.method === "razorpay" ? "Online with Razorpay" : "Marked as received by Delite"} · {formatDateTime(o.paymentReceivedAt)}</span>
+                    {/* A payment the dealer made online is refunded in Razorpay, never undone here. */}
+                    {o.payment?.method !== "razorpay" && !o.tracking?.milestone && <button type="button" className={`${btnOutline} ml-auto`} disabled={busy} onClick={() => setPayment(false)}>Undo payment</button>}
+                  </div>
+                  {o.payment?.reference && <p className="mt-1 break-all text-[12px]">Razorpay payment ID <strong>{o.payment.reference}</strong></p>}
                 </div>
               )}
               {!o.paymentLocked && <form onSubmit={saveTracking} onChange={(e) => setTrackDraft(Object.fromEntries(new FormData(e.currentTarget)))} className="grid grid-cols-1 gap-3 sm:grid-cols-2">

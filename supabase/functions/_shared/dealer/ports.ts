@@ -22,6 +22,8 @@ import type { ProductRequestRow, ProductBinRow, ProductRequestStatus, ProductVeh
   OrderItemRow,
   OrderRow,
   OfferRow,
+  OnlinePaymentRow,
+  OnlinePaymentStatus,
   OrderStatus,
   PriceRuleRow,
   PriceStatus,
@@ -48,6 +50,7 @@ export type NewAccess = Omit<AccessRow, "id" | "updated_at">;
 export type NewOrder = Omit<OrderRow, "id" | "order_number" | "created_at" | "updated_at">;
 export type NewOrderItem = Omit<OrderItemRow, "id" | "order_id">;
 export type NewAudit = Omit<AuditRow, "id" | "created_at">;
+export type NewOnlinePayment = Pick<OnlinePaymentRow, "dealer_id" | "dealer_order_id" | "amount_paise" | "razorpay_order_id" | "started_by">;
 export type NewSupportRequest = Omit<SupportRequestRow, "id" | "request_number" | "status" | "reply" | "created_at" | "updated_at">;
 /** What the dealer fills in. */
 export type ProductRequestFields = Pick<ProductRequestRow, "name" | "description" | "sku" | "barcode" | "vehicle" | "brand_id" | "brand_name" | "type_id" | "type_name" | "fits" | "dealer_price_paise" | "gst_rate" | "hsn_code" | "quantity" | "weight_grams" | "photos">;
@@ -121,6 +124,15 @@ export interface DealerRepo {
    * has `expectedStatus` (changed concurrently), so a duplicate/overlapping accept or reject never
    * silently double-applies. Used by orders.accept / orders.reject. */
   updateOrderIfStatus(id: string, expectedStatus: OrderStatus, patch: Partial<OrderRow>): Promise<OrderRow | null>;
+  /** Marks an order paid only if it isn't already: `WHERE id = ? AND payment_received_at IS NULL`. Null when it already
+   * was, so a browser confirmation and a Razorpay webhook that arrive together can never both unlock it. */
+  updateOrderIfUnpaid(id: string, patch: Partial<OrderRow>): Promise<OrderRow | null>;
+  insertOnlinePayment(row: NewOnlinePayment): Promise<OnlinePaymentRow>;
+  getOnlinePaymentByRazorpayOrder(razorpayOrderId: string): Promise<OnlinePaymentRow | null>;
+  /** Newest first. */
+  listOnlinePayments(dealerOrderId: string): Promise<OnlinePaymentRow[]>;
+  /** Only while it is still in one of the `from` states. Null when it has moved on (another request got there first). */
+  updateOnlinePaymentIf(id: string, from: OnlinePaymentStatus[], patch: Partial<OnlinePaymentRow>): Promise<OnlinePaymentRow | null>;
   countOrdersByStatus(dealerId: string): Promise<Record<string, number>>;
   /** Dealers (within `dealerIds`, or every dealer when omitted) that currently have at least one
    * order awaiting an admin decision (status = quotation) — for the Dealers list order-status filter. */
@@ -301,6 +313,18 @@ export interface RealtimePort {
   publish(channel: string, event: string, payload: Record<string, unknown>): Promise<void>;
 }
 
+/** Takes money for a dealer order. Razorpay in the Edge Functions, a fake in tests. */
+export interface PaymentPort {
+  /** False while the Razorpay keys are not set on the server. */
+  configured(): boolean;
+  /** The public key id the browser needs to open the payment window (never the secret). */
+  keyId(): string;
+  /** Creates the Razorpay order for exactly `amountPaise`. */
+  createOrder(args: { amountPaise: number; receipt: string; notes: Record<string, string> }): Promise<{ razorpayOrderId: string }>;
+  /** Razorpay's signature over `order_id|payment_id`, checked with the secret key. */
+  verifySignature(args: { razorpayOrderId: string; razorpayPaymentId: string; signature: string }): Promise<boolean>;
+}
+
 export interface EngineDeps {
   /** The websites where dealer-name addresses already open; none when unset. */
   connectedSites?: PortalSite[];
@@ -308,6 +332,8 @@ export interface EngineDeps {
   odoo: OdooPort;
   auth: AuthPort;
   notifier?: NotifierPort;
+  /** Online payment of dealer orders. Without it the "Make payment" button answers that payment is unavailable. */
+  payments?: PaymentPort;
   realtime?: RealtimePort;
   photos?: PhotoPort;
   now?: () => Date;

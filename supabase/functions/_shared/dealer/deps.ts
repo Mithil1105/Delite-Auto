@@ -9,6 +9,7 @@ import { getOdooConfig } from "../odoo/client.ts";
 import { sendEmail } from "../email/index.ts";
 import { DealerError } from "./errors.ts";
 import { OdooDealerPort } from "./odooPort.ts";
+import { RazorpayDealerPayments } from "./razorpayPort.ts";
 import { isAllowedOrigin } from "./origins.ts";
 import { SupabaseDealerRepo } from "./supabaseRepo.ts";
 import type { AuthPort, EngineDeps, NotifierPort, OdooPort, PhotoPort, RealtimePort } from "./ports.ts";
@@ -343,6 +344,7 @@ export function buildDeps(db: SupabaseClient): EngineDeps {
     odoo: odooConfig ? new OdooDealerPort(odooConfig, Deno.env.get("SUPABASE_URL") ?? "") : new UnconfiguredOdoo(),
     auth: new SupabaseInviteAuth(db),
     notifier: new ResendNotifier(),
+    payments: new RazorpayDealerPayments(),
     realtime: new SupabaseRealtime(db),
     photos: new SupabasePhotos(db),
     connectedSites: connectedSites(),

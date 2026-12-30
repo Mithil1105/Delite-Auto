@@ -3,7 +3,7 @@ import type { PortalSite } from "../../../../supabase/functions/_shared/dealer/p
 import { callApi } from "../../../dealer/lib/transport";
 import type { ProductOptions, ProductRequest, ProductVehicle } from "../../../dealer/lib/productRequests";
 import type { SupportRequest, SupportStatus } from "../../../dealer/lib/support";
-import type { Address, CatalogPage, OrderItem, DeliveryInfo, OrderMilestone, OrderTimelineEvent } from "../../../dealer/lib/dealerApi";
+import type { Address, CatalogPage, OrderItem, OrderPayment, DeliveryInfo, OrderMilestone, OrderTimelineEvent } from "../../../dealer/lib/dealerApi";
 
 export type { DeliveryInfo, OrderMilestone, OrderTimelineEvent };
 export { MANUAL_TRACKING_MILESTONES, MILESTONE_LABELS } from "../../../dealer/lib/dealerApi";
@@ -220,8 +220,25 @@ export interface AdminOrderRow {
   notes: string | null;
   rejectionReason: string | null;
   paymentReceivedAt?: string | null;
+  /** Null until paid: how much, how (Razorpay or marked by hand) and the Razorpay payment id. */
+  payment?: OrderPayment | null;
   paymentLocked?: boolean;
   tracking: { carrier: string | null; ref: string | null; url: string | null; milestone: OrderMilestone | null; eta: string | null; note: string | null; updatedAt: string | null } | null;
+}
+
+/** One online payment attempt on a dealer order (admin only). paid_duplicate: money received for an order that was already paid. */
+export interface OnlinePaymentAttempt {
+  id: string;
+  status: "created" | "paid" | "failed" | "paid_duplicate";
+  amountPaise: number;
+  /** upi, card, netbanking, ... as Razorpay reports it. */
+  method: string | null;
+  razorpayOrderId: string;
+  razorpayPaymentId: string | null;
+  failureReason: string | null;
+  paidVia: "browser" | "webhook" | null;
+  createdAt: string;
+  paidAt: string | null;
 }
 
 export type AdminProductRequest = ProductRequest & { dealerId: string; dealerName: string; sellingPricePaise: number | null; odooTemplateId: number | null; lastError: string | null };
@@ -321,7 +338,7 @@ export const adminDealers = {
   previewCatalog: (dealerId: string, p: { q?: string; page?: number; pageSize?: number } = {}) => a<{ preview: true; dealer: { displayName: string }; branding: BrandingRecord | null; catalog: CatalogPage }>("preview.catalog", { dealerId, ...p }),
 
   orders: (p: { dealerId?: string; status?: string; page?: number; pageSize?: number }) => a<{ rows: AdminOrderRow[]; total: number; page: number; pageSize: number }>("orders.list", p),
-  order: (id: string, live = true) => a<{ order: AdminOrderRow; items: OrderItem[]; deliveries: DeliveryInfo[]; milestone: OrderMilestone; timeline: OrderTimelineEvent[] }>("orders.get", live ? { id } : { id, live }),
+  order: (id: string, live = true) => a<{ order: AdminOrderRow; items: OrderItem[]; deliveries: DeliveryInfo[]; milestone: OrderMilestone; timeline: OrderTimelineEvent[]; onlinePayments?: OnlinePaymentAttempt[] }>("orders.get", live ? { id } : { id, live }),
   retrySync: (id: string) => a<{ synced: boolean }>("orders.retrySync", { id }),
   acceptOrder: (id: string) => a<{ order: AdminOrderRow }>("orders.accept", { id }),
   rejectOrder: (id: string, reason: string) => a<{ order: AdminOrderRow }>("orders.reject", { id, reason }),

@@ -60,7 +60,7 @@ const code = (p: Promise<unknown>) => p.then(() => "OK", (e) => (e as { code?: s
 
 describe("dealer portal: every action, called by dealer B with dealer A's identifiers", () => {
   /** Actions that take an id of something: calling with A's id must be refused. */
-  const BY_ID = ["catalog.get", "cart.setItem", "orders.get", "orders.reorder"];
+  const BY_ID = ["catalog.get", "cart.setItem", "orders.get", "orders.reorder", "orders.payStart", "orders.payConfirm"];
   /** Actions that act only on the session's own dealer: A's ids in the payload are ignored. */
   const OWN_SCOPE = ["me", "me.essential", "me.extra", "notifications.list", "notifications.markSeen", "catalog.list", "catalog.index", "catalog.categories", "cart.get", "cart.acknowledge", "cart.removeInvalid", "cart.clear", "orders.place", "orders.list", "insights", "team.list", "account.get", "account.update", "account.setName", "account.updateOrderSounds", "support.list", "support.create"];
 
@@ -75,6 +75,8 @@ describe("dealer portal: every action, called by dealer B with dealer A's identi
       "cart.setItem": { variantId: 1011, quantity: 1 },
       "orders.get": { id: w.orderId },
       "orders.reorder": { id: w.orderId },
+      "orders.payStart": { id: w.orderId },
+      "orders.payConfirm": { id: w.orderId, razorpayOrderId: "order_X", razorpayPaymentId: "pay_X", razorpaySignature: "x" },
     };
     for (const action of BY_ID) expect(await code(call(w.b.session, action, attempts[action])), action).toBe("NOT_FOUND");
   });
