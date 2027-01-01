@@ -13,6 +13,7 @@ import { searchProducts } from "../lib/productSearch";
 import { productImages } from "../lib/productImages";
 import { formatINR } from "../lib/format";
 import { CartButton } from "./cart/CartButton";
+import { useServices } from "../hooks/useServices";
 import { MobileNavDrawer } from "./MobileNavDrawer";
 import { useCart } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
@@ -58,6 +59,7 @@ function navSurface(to: string): string {
   if (to.startsWith("/shop?vehicle=bike")) return "nav_bikes";
   if (to === "/brands") return "nav_brands";
   if (to === "/deals" || to.includes("tag=bestseller")) return "nav_deals";
+  if (to === "/services") return "nav_services";
   if (to === "/about") return "nav_our_store";
   if (to === "/contact") return "nav_contact";
   return "nav_other";
@@ -168,11 +170,16 @@ export function Header({
   ];
   // The Deals & Offers link disappears when the client switches that page off in Admin → Website → Deals & Offers.
   const { pageEnabled: dealsEnabled } = useDealsCms();
-  const navItems = (
+  // Services shows by itself once there is one, unless the admin has put it in (or hidden it from) the menu.
+  const { services } = useServices();
+  const menu = (
     publishedNavItems.length > 0
       ? publishedNavItems.filter((i) => i.visible).map((i) => ({ to: i.url, label: i.label }))
       : defaultNavItems
   ).filter((i) => dealsEnabled || i.to !== "/deals");
+  const withServices = !!services?.length && !publishedNavItems.some((i) => i.url === "/services");
+  const at = menu.findIndex((i) => i.to === "/about" || i.to === "/contact");
+  const navItems = withServices ? [...menu.slice(0, at < 0 ? menu.length : at), { to: "/services", label: t("services.title") }, ...(at < 0 ? [] : menu.slice(at))] : menu;
 
   // Ready before anyone types, without slowing the page itself.
   useEffect(() => {
@@ -249,7 +256,7 @@ export function Header({
             <img src="/images/brand/delite-logo.png" alt="Delite" className="h-8 sm:h-9 w-auto" />
           </Link>
 
-          <nav className="hidden lg:flex items-center gap-3 xl:gap-7">
+          <nav className={clsx("hidden lg:flex shrink-0 items-center gap-3", navItems.length > 6 ? "xl:gap-5 2xl:gap-7" : "xl:gap-7")}>
             {navItems.map((item) => (
               <Link
                 key={item.to}
@@ -265,11 +272,11 @@ export function Header({
             ))}
           </nav>
 
-          <div className="flex items-center gap-1 ml-auto">
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
             <SearchSuggest
               {...searchProps}
               placeholder={t("header.searchPlaceholder")}
-              className="hidden lg:block w-36 xl:w-72 mr-1"
+              className="hidden lg:block min-w-0 flex-1 max-w-36 xl:max-w-72 mr-1"
               inputClassName="w-full h-10 pl-9 pr-3 rounded-full border border-line bg-steel-50 text-[13px] focus:outline-none focus:border-brand-600"
               panelClassName="right-0 w-[400px]"
             />

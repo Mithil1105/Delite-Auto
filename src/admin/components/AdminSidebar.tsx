@@ -5,6 +5,7 @@ import clsx from "clsx";
 import { ADMIN_NAV, landingPath, matchNavLocation } from "../services/adminAuth";
 import { adminDealers } from "../pages/dealers/adminDealerApi";
 import { useAdminPendingOrdersRealtime } from "../../dealer/lib/realtime";
+import { useNewEnquiries } from "../hooks/useNewEnquiries";
 import type { AdminRole } from "../../context/AuthContext";
 
 interface AdminSidebarProps {
@@ -39,6 +40,8 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
     if (dealersVisible) loadPendingCount();
   }, [dealersVisible, loadPendingCount]);
   useAdminPendingOrdersRealtime(dealersVisible, loadPendingCount);
+
+  const enquiryCount = useNewEnquiries(groups.some((g) => g.items.some((i) => i.label === "Services")));
 
   // The page behind the open menu stays still.
   useEffect(() => {
@@ -93,6 +96,11 @@ export function AdminSidebar({ role, collapsed, mobileOpen, onCloseMobile, onTog
                   >
                     <item.icon className="w-4 h-4 shrink-0" />
                     {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
+                    {item.label === "Services" && enquiryCount > 0 && (
+                      <span className={clsx("min-w-[20px] h-5 px-1.5 rounded-full text-[11px] leading-5 text-center font-semibold bg-sale text-white shrink-0", collapsed && "absolute left-8 top-1")} aria-label={`${enquiryCount} new service enquir${enquiryCount === 1 ? "y" : "ies"}`}>
+                        {enquiryCount}
+                      </span>
+                    )}
                     {item.label === "Dealers" && pendingCount + supportCount + productCount > 0 && (
                       <span
                         className={clsx("min-w-[20px] h-5 px-1.5 rounded-full text-[11px] leading-5 text-center font-semibold bg-sale text-white shrink-0", collapsed && "absolute left-8 top-1")}

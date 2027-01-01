@@ -21,6 +21,8 @@ const PAGE_ROLES: Record<string, AdminRole[]> = {
   "/admin/merchandising/new-arrivals": ["owner", "admin", "merchandising"],
   "/admin/merchandising/categories": ["owner", "admin", "merchandising"],
   "/admin/products": ["owner", "admin", "merchandising"],
+  "/admin/services": ["owner", "admin"],
+  "/admin/service-enquiries": ["owner", "admin", "support"],
   "/admin/orders": ["owner", "admin", "support"],
   "/admin/payments": ["owner", "admin", "support"],
   "/admin/dealers": ["owner", "admin", "support", "dealer_manager"],
@@ -66,7 +68,7 @@ describe("admin navigation", () => {
     const items = ADMIN_NAV.flatMap((g) => g.items);
     // 14 + the B2B "Dealers" entry (tabs: Dealers, Dealer orders, Product requests, Support requests) — see Documentations MD/dealer-portal.md
     // + "Recycle bin", which Jay wanted as its own entry at the very bottom.
-    expect(items.length).toBeLessThanOrEqual(16);
+    expect(items.length).toBeLessThanOrEqual(17); // + "Services", asked for as its own entry
     expect(items[items.length - 1].path).toBe("/admin/recycle-bin");
     expect(new Set(items.map((i) => i.path)).size).toBe(items.length);
     for (const g of ADMIN_NAV) expect(g.items.length).toBeGreaterThan(0);

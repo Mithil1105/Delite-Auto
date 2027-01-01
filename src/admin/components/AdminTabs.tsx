@@ -4,6 +4,7 @@ import clsx from "clsx";
 import { useAuth } from "../../context/AuthContext";
 import { matchNavLocation, tabsForRole } from "../services/adminAuth";
 import { adminDealers } from "../pages/dealers/adminDealerApi";
+import { useNewEnquiries } from "../hooks/useNewEnquiries";
 import { useAdminPendingOrdersRealtime } from "../../dealer/lib/realtime";
 
 /**
@@ -49,6 +50,8 @@ export function AdminTabs() {
     loadSupportCount();
   });
 
+  const enquiryCount = useNewEnquiries(match?.item.label === "Services" && tabs.length > 1);
+
   // On a phone the open tab can be outside the visible part of the row; bring it in.
   const row = useRef<HTMLUListElement>(null);
   useEffect(() => {
@@ -74,6 +77,11 @@ export function AdminTabs() {
                 )}
               >
                 {tab.label}
+                {tab.label === "Enquiries" && enquiryCount > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[10.5px] leading-[18px] text-center font-semibold bg-sale text-white" aria-label={`${enquiryCount} new`}>
+                    {enquiryCount}
+                  </span>
+                )}
                 {tab.label === "Product requests" && productCount > 0 && (
                   <span className="min-w-[18px] h-[18px] px-1 rounded-full text-[10.5px] leading-[18px] text-center font-semibold bg-sale text-white" aria-label={`${productCount} product${productCount === 1 ? "" : "s"} waiting for approval`}>
                     {productCount}

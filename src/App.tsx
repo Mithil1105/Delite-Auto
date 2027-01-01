@@ -11,6 +11,8 @@ import { RequireAuth } from "./components/RequireAuth";
 import Home from "./pages/Home";
 const Shop = lazyPage(() => import("./pages/Shop"));
 const ProductDetail = lazyPage(() => import("./pages/ProductDetail"));
+const Services = lazyPage(() => import("./pages/Services"));
+const ServiceDetail = lazyPage(() => import("./pages/ServiceDetail"));
 const About = lazyPage(() => import("./pages/About"));
 const Brands = lazyPage(() => import("./pages/Brands"));
 const CarModels = lazyPage(() => import("./pages/CarModels"));
@@ -52,6 +54,7 @@ if (typeof window !== "undefined" && !/^\/(admin|dealer)(\/|$)/.test(window.loca
     () => import("./pages/Shop"), () => import("./pages/ProductDetail"), () => import("./pages/Cart"),
     () => import("./pages/Deals"), () => import("./pages/Brands"), () => import("./pages/CarModels"),
     () => import("./pages/Contact"), () => import("./pages/About"), () => import("./pages/Blog"), () => import("./pages/Faq"),
+    () => import("./pages/Services"), () => import("./pages/ServiceDetail"),
   ]);
 }
 
@@ -79,6 +82,9 @@ const FooterEditor = lazyPage(() => import("./admin/pages/website/Footer"));
 const SeoEditor = lazyPage(() => import("./admin/pages/website/Seo"));
 const MediaLibrary = lazyPage(() => import("./admin/pages/media/MediaLibrary"));
 const ProductBrowser = lazyPage(() => import("./admin/pages/products/ProductBrowser"));
+const ServicesList = lazyPage(() => import("./admin/pages/services/ServicesList"));
+const ServiceEditor = lazyPage(() => import("./admin/pages/services/ServiceEditor"));
+const ServiceEnquiries = lazyPage(() => import("./admin/pages/services/ServiceEnquiries"));
 const AdminOrders = lazyPage(() => import("./admin/pages/orders/Orders"));
 const OrderDetail = lazyPage(() => import("./admin/pages/orders/OrderDetail"));
 const Payments = lazyPage(() => import("./admin/pages/payments/Payments"));
@@ -166,6 +172,9 @@ export default function App() {
                   <Route path="merchandising/recommendations" element={<Navigate to="/admin/merchandising/featured" replace />} />
 
                   <Route path="products" element={<RoleRoute path="/admin/products"><ProductBrowser /></RoleRoute>} />
+                  <Route path="services" element={<RoleRoute path="/admin/services"><ServicesList /></RoleRoute>} />
+                  <Route path="services/:id" element={<RoleRoute path="/admin/services"><ServiceEditor /></RoleRoute>} />
+                  <Route path="service-enquiries" element={<RoleRoute path="/admin/service-enquiries"><ServiceEnquiries /></RoleRoute>} />
                   <Route path="orders" element={<RoleRoute path="/admin/orders"><AdminOrders /></RoleRoute>} />
                   <Route path="orders/:id" element={<RoleRoute path="/admin/orders"><OrderDetail /></RoleRoute>} />
                   <Route path="payments" element={<RoleRoute path="/admin/payments"><Payments /></RoleRoute>} />
@@ -223,6 +232,8 @@ export default function App() {
                   <Route index element={<Home />} />
                   <Route path="shop" element={<Shop />} />
                   <Route path="product/:slug" element={<ProductDetail />} />
+                  <Route path="services" element={<Services />} />
+                  <Route path="service/:slug" element={<ServiceDetail />} />
                   <Route path="about" element={<About />} />
                   <Route path="brands" element={<Brands />} />
                   <Route path="deals" element={<Deals />} />

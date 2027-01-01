@@ -120,6 +120,7 @@ Template for new docs: [template.md](template.md)
 | [dealer-unarchive.md](dealer-unarchive.md) | Archived dealers can be unarchived; Access tab is locked while archived | jay/features/dealer-unarchive | Done; merged to main | 2026-12-23 |
 | [dealer-product-requests.md](dealer-product-requests.md) | Dealers offer products; admin approves; the product is created in Odoo | jay/features/dealer-admin-latest-updates | Done; recycle bin (2026-12-29) not in main yet | 2026-12-29 |
 | [admin-products-page.md](admin-products-page.md) | Admin Products page: every Odoo product, with hide, show, archive and unarchive | jay/features/dealer-admin-latest-updates | Done; merged to main | 2026-12-29 |
+| [services-and-enquiries.md](services-and-enquiries.md) | Services added in admin, shown like products, with an enquiry instead of buying | jay/features/dealer-admin-latest-updates | Done; database live, pages local only | 2026-12-31 |
 
 ## Revision log
 
@@ -411,3 +412,6 @@ Template for new docs: [template.md](template.md)
 | 2026-12-29 | Claude | New mobile-layout.md. recycle-bin.md: no blink on Delete. site-wide-speed.md: light banner and uploads. admin-pagination.md: taller buttons on phones. Local only. |
 | 2026-12-29 | Claude | Mobile layout, no blink on Delete, light banner and readable footer pushed and merged to `main`. |
 | 2026-12-29 | Claude | site-wide-speed.md: homepage banner no longer flickers between the built-in and the published picture. Pushed and merged to `main`. |
+| 2026-12-31 | Claude | New services-and-enquiries.md: services with an enquiry button, admin pages, live tables and function. Header search box shrinks when the menu is long. Pages local only. |
+| 2026-12-31 | Claude | services-and-enquiries.md: "Enquire on WhatsApp" button on the service page. Local only. |
+| 2026-12-31 | Claude | services-and-enquiries.md: the WhatsApp number is set in Admin → Services. Migration `20261231120000` applied; pages local only. |

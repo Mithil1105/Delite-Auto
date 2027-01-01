@@ -17,6 +17,7 @@ import {
   Activity,
   Building2,
   Trash2,
+  Wrench,
 } from "lucide-react";
 
 /**
@@ -103,6 +104,11 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       ]),
       // Every Odoo product: hide, show, archive. Names, prices and photos are edited in Odoo itself.
       { label: "Products", path: "/admin/products", icon: Package, roles: [...OWNER_ADMIN, "merchandising"] },
+      // Added here by the owner, not in Odoo. Customers send an enquiry instead of buying.
+      tabbed("Services", Wrench, [
+        { label: "All services", path: "/admin/services", roles: OWNER_ADMIN },
+        { label: "Enquiries", path: "/admin/service-enquiries", roles: OWNER_ADMIN_SUPPORT },
+      ]),
     ],
   },
   {
