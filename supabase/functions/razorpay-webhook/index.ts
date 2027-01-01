@@ -12,6 +12,9 @@
 
 import { getRazorpayConfig, verifyWebhookSignature } from "../_shared/payments/razorpay.ts";
 import { finalizePaidAttempt } from "../_shared/payments/finalize.ts";
+import { createDealerEngine } from "../_shared/dealer/engine.ts";
+import { buildDeps } from "../_shared/dealer/deps.ts";
+import { routeDealerPaymentEvent } from "../_shared/dealer/paymentWebhook.ts";
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2";
 
 async function logWebhookEvent(db: SupabaseClient, eventType: string, paymentAttemptId: string | null, success: boolean, safeError: string | null) {
@@ -58,6 +61,15 @@ Deno.serve(async (req: Request) => {
   let webhookAttemptId: string | null = null;
 
   try {
+    // A dealer paying for an order in the dealer portal is settled by the dealer engine (Documentations MD/dealer-online-payment.md).
+    // Anything that isn't one of those payments falls through to the shop's handling below, unchanged.
+    if (payload.event === "payment.captured" || payload.event === "payment.failed") {
+      const dealerPayment = await routeDealerPaymentEvent(createDealerEngine(buildDeps(db)), payload);
+      if (dealerPayment.handled) {
+        await logWebhookEvent(db, payload.event, null, dealerPayment.ok, dealerPayment.ok ? null : dealerPayment.note);
+        return new Response(JSON.stringify({ ok: true }), { status: 200 });
+      }
+    }
     switch (payload.event) {
       case "payment.captured": {
         const payment = payload.payload.payment?.entity;

@@ -166,9 +166,40 @@ export interface OrderRow {
   tracking_note: string | null;
   tracking_updated_at: string | null;
   tracking_updated_by: string | null;
-  /** Set by hand through orders.setPayment; null = not paid yet. */
+  /** Set when the payment is received: by an admin through orders.setPayment, or by the dealer paying online
+   * (then payment_received_by stays null and payment_method is "razorpay"). Null = not paid yet. */
   payment_received_at: string | null;
   payment_received_by: string | null;
+  /** How it was paid. Null on orders marked paid before online payment existed (shown as "manual"). */
+  payment_method: PaymentMethod | null;
+  /** What was received, in paise. Null on those same older orders (shown as the order total). */
+  payment_amount_paise: number | null;
+  /** Razorpay payment id of an online payment. */
+  payment_reference: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type PaymentMethod = "razorpay" | "manual";
+
+/** One online payment attempt for a dealer order (table dealer_order_payments).
+ * paid_duplicate: the money arrived but the order was already paid, so Delite has to refund it in Razorpay. */
+export type OnlinePaymentStatus = "created" | "paid" | "failed" | "paid_duplicate";
+export interface OnlinePaymentRow {
+  id: string;
+  dealer_id: string;
+  dealer_order_id: string;
+  amount_paise: number;
+  currency: "INR";
+  razorpay_order_id: string;
+  razorpay_payment_id: string | null;
+  status: OnlinePaymentStatus;
+  /** upi, card, netbanking, ... as Razorpay reports it. */
+  method: string | null;
+  failure_reason: string | null;
+  started_by: string | null;
+  paid_via: "browser" | "webhook" | null;
+  paid_at: string | null;
   created_at: string;
   updated_at: string;
 }

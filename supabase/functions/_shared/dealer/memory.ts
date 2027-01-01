@@ -9,7 +9,7 @@
 import { newestPerProduct, productNumberIn } from "./payload.ts";
 import { matchesSearch } from "../search.ts";
 import { SUPPORT_PRIORITIES, type ProductBinRow, type ProductRequestRow, type ProductRequestStatus, type SupportRequestRow, type SupportStatus, type WebsiteProduct, type WebsiteProductState } from "./types.ts";
-import type { NewOdooProduct, NewProductRequest, NewSupportRequest, PhotoPort } from "./ports.ts";
+import type { NewOdooProduct, NewOnlinePayment, NewProductRequest, NewSupportRequest, PaymentPort, PhotoPort } from "./ports.ts";
 import { DealerError } from "./errors.ts";
 import { windowsOverlap, type PublishPlan } from "./pricing.ts";
 import type {
@@ -43,6 +43,8 @@ import type {
   OrderItemRow,
   OrderRow,
   OfferRow,
+  OnlinePaymentRow,
+  OnlinePaymentStatus,
   OrderStatus,
   PriceRuleRow,
   PriceStatus,
@@ -61,6 +63,7 @@ export interface MemoryState {
   cart: CartItemRow[];
   orders: OrderRow[];
   orderItems: OrderItemRow[];
+  onlinePayments: OnlinePaymentRow[];
   audit: AuditRow[];
   orderSeq: number;
   auditSeq: number;
@@ -75,7 +78,7 @@ export interface MemoryState {
 }
 
 export function emptyState(): MemoryState {
-  return { dealers: [], users: [], branding: [], access: [], rules: [], cart: [], orders: [], orderItems: [], audit: [], orderSeq: 1000, auditSeq: 0, offers: [], grants: [], admins: [], support: [], productRequests: [], productBin: [], productBinDays: 30 };
+  return { dealers: [], users: [], branding: [], access: [], rules: [], cart: [], orders: [], orderItems: [], onlinePayments: [], audit: [], orderSeq: 1000, auditSeq: 0, offers: [], grants: [], admins: [], support: [], productRequests: [], productBin: [], productBinDays: 30 };
 }
 
 export class MemoryRepo implements DealerRepo {
@@ -340,6 +343,32 @@ export class MemoryRepo implements DealerRepo {
     if (idx < 0 || this.state.orders[idx].status !== expectedStatus) return null;
     this.state.orders[idx] = { ...this.state.orders[idx], ...patch, updated_at: this.ts() };
     return this.state.orders[idx];
+  }
+  async updateOrderIfUnpaid(id: string, patch: Partial<OrderRow>) {
+    const idx = this.state.orders.findIndex((o) => o.id === id);
+    if (idx < 0 || this.state.orders[idx].payment_received_at) return null;
+    this.state.orders[idx] = { ...this.state.orders[idx], ...patch, updated_at: this.ts() };
+    return this.state.orders[idx];
+  }
+  async insertOnlinePayment(row: NewOnlinePayment) {
+    if (this.state.onlinePayments.some((p) => p.razorpay_order_id === row.razorpay_order_id)) throw new Error("duplicate razorpay_order_id");
+    const made: OnlinePaymentRow = { ...row, id: uuid(), currency: "INR", razorpay_payment_id: null, status: "created", method: null, failure_reason: null, paid_via: null, paid_at: null, created_at: this.ts(), updated_at: this.ts() };
+    this.state.onlinePayments.push(made);
+    return made;
+  }
+  async getOnlinePaymentByRazorpayOrder(razorpayOrderId: string) {
+    return this.state.onlinePayments.find((p) => p.razorpay_order_id === razorpayOrderId) ?? null;
+  }
+  async listOnlinePayments(dealerOrderId: string) {
+    return this.state.onlinePayments.filter((p) => p.dealer_order_id === dealerOrderId).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  }
+  async updateOnlinePaymentIf(id: string, from: OnlinePaymentStatus[], patch: Partial<OnlinePaymentRow>) {
+    const idx = this.state.onlinePayments.findIndex((p) => p.id === id);
+    if (idx < 0 || !from.includes(this.state.onlinePayments[idx].status)) return null;
+    // The database's unique constraint on razorpay_payment_id.
+    if (patch.razorpay_payment_id && this.state.onlinePayments.some((p) => p.id !== id && p.razorpay_payment_id === patch.razorpay_payment_id)) throw new Error("duplicate razorpay_payment_id");
+    this.state.onlinePayments[idx] = { ...this.state.onlinePayments[idx], ...patch, updated_at: this.ts() };
+    return this.state.onlinePayments[idx];
   }
   async countOrdersByStatus(dealerId: string) {
     const out: Record<string, number> = {};
@@ -792,6 +821,30 @@ export class RecordingNotifier implements NotifierPort {
   }
   async orderDecision(args: { dealer: DealerRow; order: OrderRow; decision: "accepted" | "rejected"; reason?: string | null }) {
     this.decisions.push({ orderNumber: args.order.order_number, dealer: args.dealer.display_name, decision: args.decision, reason: args.reason });
+  }
+}
+
+/** A Razorpay stand-in for tests: hands out order ids and accepts only the signature `FakePayments.sign` makes. */
+export class FakePayments implements PaymentPort {
+  isConfigured = true;
+  /** Razorpay orders created so far, in order. */
+  orders: { razorpayOrderId: string; amountPaise: number; receipt: string; notes: Record<string, string> }[] = [];
+  configured() {
+    return this.isConfigured;
+  }
+  keyId() {
+    return "rzp_test_fake";
+  }
+  async createOrder(args: { amountPaise: number; receipt: string; notes: Record<string, string> }) {
+    const razorpayOrderId = `order_FAKE${String(this.orders.length + 1).padStart(3, "0")}`;
+    this.orders.push({ razorpayOrderId, ...args });
+    return { razorpayOrderId };
+  }
+  async verifySignature(a: { razorpayOrderId: string; razorpayPaymentId: string; signature: string }) {
+    return a.signature === FakePayments.sign(a.razorpayOrderId, a.razorpayPaymentId);
+  }
+  static sign(razorpayOrderId: string, razorpayPaymentId: string) {
+    return `signed(${razorpayOrderId}|${razorpayPaymentId})`;
   }
 }
 

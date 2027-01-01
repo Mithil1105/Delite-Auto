@@ -223,8 +223,16 @@ export function describeActivity(e: AuditEntry, lookups?: ActivityLookups): Acti
       return t(`${theOrder} rejected`, after.reason ? `Reason: ${after.reason}` : null);
     case "order.status_changed":
       return t(`${theOrder}: status changed`, `${STATUS_WORDS[String(before.status)] ?? before.status} → ${STATUS_WORDS[String(after.status)] ?? after.status}`);
-    case "order.payment_received":
-      return t(`${theOrder}: payment received`, after.totalPaise ? money(Number(after.totalPaise)) : null);
+    case "order.payment_received": {
+      const amount = after.amountPaise ?? after.totalPaise;
+      return t(`${theOrder}: payment received`, amount ? money(Number(amount)) : null, after.method === "razorpay" ? "Paid online with Razorpay" : after.method === "manual" ? "Marked as received by Delite" : null, after.paymentId ? `Razorpay payment ID ${after.paymentId}` : null);
+    }
+    case "order.payment_duplicate":
+      return t(`${theOrder}: extra payment received, refund needed`, after.amountPaise ? money(Number(after.amountPaise)) : null, after.paymentId ? `Razorpay payment ID ${after.paymentId}` : null, "The order was already paid. Refund this payment in Razorpay.");
+    case "order.payment_failed":
+      return t(`${theOrder}: online payment failed`, after.reason ? String(after.reason) : null);
+    case "order.payment_amount_mismatch":
+      return t(`${theOrder}: online payment not applied`, `Expected ${money(Number(after.expectedPaise))}, Razorpay received ${money(Number(after.receivedPaise))}`, after.paymentId ? `Razorpay payment ID ${after.paymentId}` : null, "The order stays locked. Check the payment in Razorpay.");
     case "order.payment_undone":
       return t(`${theOrder}: payment marked as not received`);
     case "order.tracking_updated": {

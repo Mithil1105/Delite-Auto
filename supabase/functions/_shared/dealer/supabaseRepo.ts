@@ -9,8 +9,8 @@ import type { SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { DealerError } from "./errors.ts";
 import { isMobileLoginEmail } from "./mobile.ts";
 import type { PublishPlan } from "./pricing.ts";
-import type { DealerRepo, DealerStats, NewAccess, NewAudit, NewDealer, NewOrder, NewOrderItem, NewProductRequest, NewRule, NewSupportRequest } from "./ports.ts";
-import type { ProductBinRow, ProductRequestRow, ProductRequestStatus, SupportRequestRow, SupportStatus } from "./types.ts";
+import type { DealerRepo, DealerStats, NewAccess, NewAudit, NewDealer, NewOnlinePayment, NewOrder, NewOrderItem, NewProductRequest, NewRule, NewSupportRequest } from "./ports.ts";
+import type { OnlinePaymentRow, OnlinePaymentStatus, ProductBinRow, ProductRequestRow, ProductRequestStatus, SupportRequestRow, SupportStatus } from "./types.ts";
 import type {
   AccessRow,
   AdminGrantRow,
@@ -288,6 +288,26 @@ export class SupabaseDealerRepo implements DealerRepo {
     // already changed concurrently) — exactly the signal orders.accept/orders.reject need.
     const res = await this.db.from("dealer_orders").update({ ...rest, updated_at: new Date().toISOString() }).eq("id", id).eq("status", expectedStatus).select("*").maybeSingle();
     return check(res, "updateOrderIfStatus") as OrderRow | null;
+  }
+  async updateOrderIfUnpaid(id: string, patch: Partial<OrderRow>) {
+    const { id: _id, ...rest } = patch;
+    // One statement: the WHERE only matches while the order is still unpaid, so of two requests that arrive together exactly one gets the row back.
+    const res = await this.db.from("dealer_orders").update({ ...rest, updated_at: new Date().toISOString() }).eq("id", id).is("payment_received_at", null).select("*").maybeSingle();
+    return check(res, "updateOrderIfUnpaid") as OrderRow | null;
+  }
+  async insertOnlinePayment(row: NewOnlinePayment) {
+    return check(await this.db.from("dealer_order_payments").insert(row).select("*").single(), "insertOnlinePayment") as OnlinePaymentRow;
+  }
+  async getOnlinePaymentByRazorpayOrder(razorpayOrderId: string) {
+    return check(await this.db.from("dealer_order_payments").select("*").eq("razorpay_order_id", razorpayOrderId).maybeSingle(), "getOnlinePaymentByRazorpayOrder") as OnlinePaymentRow | null;
+  }
+  async listOnlinePayments(dealerOrderId: string) {
+    return check(await this.db.from("dealer_order_payments").select("*").eq("dealer_order_id", dealerOrderId).order("created_at", { ascending: false }).limit(50), "listOnlinePayments") as OnlinePaymentRow[];
+  }
+  async updateOnlinePaymentIf(id: string, from: OnlinePaymentStatus[], patch: Partial<OnlinePaymentRow>) {
+    const { id: _id, ...rest } = patch;
+    const res = await this.db.from("dealer_order_payments").update({ ...rest, updated_at: new Date().toISOString() }).eq("id", id).in("status", from).select("*").maybeSingle();
+    return check(res, "updateOnlinePaymentIf") as OnlinePaymentRow | null;
   }
   async dealerIdsWithPendingOrders(dealerIds?: string[]) {
     let q = this.db.from("dealer_orders").select("dealer_id").eq("status", "quotation");
