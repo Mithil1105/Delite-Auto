@@ -6,6 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { api, auth } = vi.hoisted(() => ({ api: {} as Record<string, ReturnType<typeof vi.fn>>, auth: { adminRole: "owner" } }));
+vi.mock("../../../services/cms/publishSignal", async (original) => ({ ...(await original<object>()), announcePublish: vi.fn() }));
 vi.mock("../dealers/adminDealerApi", () => ({ adminDealers: api }));
 vi.mock("../../../context/AuthContext", () => ({ useAuth: () => auth }));
 vi.mock("../../../dealer/lib/realtime", () => ({ useAdminPendingOrdersRealtime: () => undefined }));
@@ -183,7 +184,7 @@ describe("Delete for orders and payments", () => {
     expect(bin.rpc).toHaveBeenCalledWith("admin_bin_delete", { p_kind: "dealer_order", p_id: "o1" });
     expect(reload).toHaveBeenCalled();
     const notice = host.querySelector('[role="status"]')!;
-    expect(notice.textContent).toContain("SO-1 deleted. It is in the Recycle bin.");
+    expect(notice.textContent).toContain("SO-1 deleted. It is in the Recycle bin");
     expect(notice.className).toContain("text-sale");
     expect(host.querySelector("a")!.getAttribute("href")).toBe("/admin/recycle-bin?section=dealer_order");
   });
@@ -208,11 +209,29 @@ describe("Delete for orders and payments", () => {
     const item = { id: "p1", title: "S00012", customer: "Asha", amount: 1500, method: "razorpay", status: "paid", createdAt: "2026-12-20T10:00:00Z", deletedAt: new Date().toISOString(), deletedBy: "Jay", goneAt: new Date(Date.now() + 5 * 86_400_000 - 1000).toISOString() };
     bin.rpc.mockImplementation(async (fn: string, args: { p_kind: string }) => ({ data: fn === "admin_bin_list" ? { rows: args.p_kind === "payment" ? [item] : [], total: args.p_kind === "payment" ? 1 : 0, days: 30, counts: { payment: 1 } } : null, error: null }));
     await open(<RecycleBin />);
-    expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(["Products1", "Orders", "Payments1", "Dealer orders"]);
-    await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')][2]);
+    expect([...host.querySelectorAll('[role="tab"]')].map((t) => t.textContent)).toEqual(["Products1", "Services", "Service enquiries", "Orders", "Payments1", "Dealer orders"]);
+    await click([...host.querySelectorAll<HTMLElement>('[role="tab"]')][4]);
     expect(host.querySelector("li")!.textContent).toMatch(/Payment of .*S00012 · Asha · Online · paid.*5 days left/);
     await click(button("Restore")!);
     expect(bin.rpc).toHaveBeenCalledWith("admin_bin_restore", { p_kind: "payment", p_id: "p1" });
     expect(host.textContent).toContain("is back in Payments");
+  });
+
+  it("shows a deleted service with its enquiries, and restores it", async () => {
+    const base = { method: null, status: null, createdAt: "2026-12-20T10:00:00Z", deletedAt: new Date().toISOString(), deletedBy: "Jay", goneAt: new Date(Date.now() + 86_400_000 - 1000).toISOString() };
+    const rows: Record<string, unknown[]> = {
+      service: [{ ...base, id: "s1", title: "PPF", customer: null, amount: null, priceFrom: false, image: null, enquiries: 1 }],
+      service_enquiry: [{ ...base, id: "e1", title: "Asha", customer: "+919876543210", amount: null, status: "new", service: "PPF", choice: "SUV" }],
+    };
+    bin.rpc.mockImplementation(async (fn: string, args: { p_kind: string }) => ({ data: fn === "admin_bin_list" ? { rows: rows[args.p_kind] ?? [], total: rows[args.p_kind]?.length ?? 0, days: 1, counts: { service: 1, service_enquiry: 1 } } : null, error: null }));
+    await open(<RecycleBin />);
+    const tab = (i: number) => click([...host.querySelectorAll<HTMLElement>('[role="tab"]')][i]);
+    await tab(2);
+    expect(host.querySelector("li")!.textContent).toMatch(/AshaPPF · SUV · \+919876543210 · .*1 day left/);
+    await tab(1);
+    expect(host.querySelector("li")!.textContent).toMatch(/PPFPrice on enquiry · 1 enquiry.*1 day left/);
+    await click(button("Restore")!);
+    expect(bin.rpc).toHaveBeenCalledWith("admin_bin_restore", { p_kind: "service", p_id: "s1" });
+    expect(host.textContent).toContain("PPF is back in Services");
   });
 });

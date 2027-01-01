@@ -7,27 +7,31 @@ import { ApiError } from "../../../dealer/lib/transport";
 import { btnOutline, btnPrimary, EmptyState, ErrorState, formatDate, inputClass, labelClass, PageLoading, ProductThumb, Spinner, staleList, useApi } from "../../../dealer/ui";
 import { formatINR } from "../../../lib/format";
 import { showFieldProblem } from "../../../lib/fieldProblem";
+import { mediaPublicUrl } from "../../../services/cms/publishedCmsService";
 import { useHiddenRows } from "../../components/BinDelete";
 import { FloatingNotice } from "../../components/FloatingNotice";
-import { BIN_BLOCK_SIZE, listBin, restoreFromBin, type BinKind } from "../../services/recycleBin";
+import { BIN_BLOCK_SIZE, listBin, restoreFromBin, type BinItem, type BinKind } from "../../services/recycleBin";
 import { adminDealers } from "../dealers/adminDealerApi";
 import { ADMIN_ACCENT_STYLE } from "../dealers/dealerAdminUi";
 import { Fact, valueOf } from "../dealers/ProductHistory";
+import { priceText } from "../services/ServicesList";
 
 /** One loader for the count and the list, so both use the same remembered answer. */
 const productBin = (block: number) => () => adminDealers.productBin({ page: block, pageSize: BIN_BLOCK_SIZE });
 
 type Section = "product" | BinKind;
-const SECTIONS: { id: Section; label: string; from: string; back: string; to: string }[] = [
-  { id: "product", label: "Products", from: "the History of Product requests", back: "History", to: "/admin/dealer-products?view=history" },
-  { id: "order", label: "Orders", from: "Orders", back: "Orders", to: "/admin/orders" },
-  { id: "payment", label: "Payments", from: "Payments", back: "Payments", to: "/admin/payments" },
-  { id: "dealer_order", label: "Dealer orders", from: "Dealer orders", back: "Dealer orders", to: "/admin/dealer-orders" },
+const SECTIONS: { id: Section; label: string; empty: string; back: string; to: string }[] = [
+  { id: "product", label: "Products", empty: "What you delete from the History of Product requests comes here.", back: "History", to: "/admin/dealer-products?view=history" },
+  { id: "service", label: "Services", empty: "What you delete from Services comes here.", back: "Services", to: "/admin/services" },
+  { id: "service_enquiry", label: "Service enquiries", empty: "When you delete a service, its enquiries come here.", back: "Enquiries", to: "/admin/service-enquiries" },
+  { id: "order", label: "Orders", empty: "What you delete from Orders comes here.", back: "Orders", to: "/admin/orders" },
+  { id: "payment", label: "Payments", empty: "What you delete from Payments comes here.", back: "Payments", to: "/admin/payments" },
+  { id: "dealer_order", label: "Dealer orders", empty: "What you delete from Dealer orders comes here.", back: "Dealer orders", to: "/admin/dealer-orders" },
 ];
 
 /**
  * What was deleted in the admin panel, one section per kind. Restore puts it back. After the saved number of days it
- * leaves this page too; orders and payments themselves always stay in the database.
+ * leaves this page too; the data itself always stays in the database.
  */
 export default function RecycleBin() {
   const [params, setParams] = useSearchParams();
@@ -63,12 +67,12 @@ export default function RecycleBin() {
       {notice && (
         <FloatingNotice tone="good" onClose={() => setNotice(null)} action={notice.restored && <Link to={section.to} className={btnOutline}>Open {section.back}</Link>}>{notice.text}</FloatingNotice>
       )}
-      {section.id === "product" ? <ProductSection key={version} onRestored={restored} /> : <ItemSection key={`${section.id}${version}`} kind={section.id} from={section.from} onRestored={restored} />}
+      {section.id === "product" ? <ProductSection key={version} empty={section.empty} onRestored={restored} /> : <ItemSection key={`${section.id}${version}`} kind={section.id} empty={section.empty} onRestored={restored} />}
     </div>
   );
 }
 
-function ProductSection({ onRestored }: { onRestored: (name: string) => void }) {
+function ProductSection({ empty, onRestored }: { empty: string; onRestored: (name: string) => void }) {
   const [page, setPage] = useState(1);
   const { block, rowsOnPage } = blockFor(page, undefined, BIN_BLOCK_SIZE);
   const list = useApi(productBin(block), [block]);
@@ -81,25 +85,39 @@ function ProductSection({ onRestored }: { onRestored: (name: string) => void }) 
       detail: `${r.product?.number ?? valueOf(r).number} · ${r.dealerName}`,
     };
   });
-  return <Items list={list} rows={rows} total={list.data?.total ?? 0} page={page} setPage={setPage} hide={hide} show={show} from="the History of Product requests"
+  return <Items list={list} rows={rows} total={list.data?.total ?? 0} page={page} setPage={setPage} hide={hide} show={show} empty={empty}
     restore={(id) => adminDealers.restoreProductHistory(id)} onRestored={onRestored} />;
 }
 
-function ItemSection({ kind, from, onRestored }: { kind: BinKind; from: string; onRestored: (name: string) => void }) {
+/** Title, picture and the line under it, for each kind of item. */
+function describe(kind: BinKind, r: BinItem): Pick<Row, "name" | "detail" | "picture"> {
+  if (kind === "service") {
+    const price = priceText({ price: r.amount, priceFrom: !!r.priceFrom });
+    const enquiries = r.enquiries ? `${r.enquiries} ${r.enquiries === 1 ? "enquiry" : "enquiries"}` : null;
+    return { name: r.title, detail: [r.customer, price, enquiries].filter(Boolean).join(" · "), picture: <ProductThumb url={r.image ? mediaPublicUrl(r.image) : null} name={r.title} className="w-14 h-14 shrink-0" /> };
+  }
+  if (kind === "service_enquiry") return { name: r.title, detail: [r.service, r.choice, r.customer, formatDate(r.createdAt)].filter(Boolean).join(" · ") };
+  const amount = formatINR(r.amount ?? 0);
+  return {
+    name: kind === "payment" ? `Payment of ${amount}` : r.title,
+    detail: [kind === "payment" ? r.title : amount, r.customer, r.method && (r.method === "cod" ? "COD" : "Online"), r.status?.replace(/_/g, " "), formatDate(r.createdAt)].filter(Boolean).join(" · "),
+  };
+}
+
+function ItemSection({ kind, empty, onRestored }: { kind: BinKind; empty: string; onRestored: (name: string) => void }) {
   const [page, setPage] = useState(1);
   const { block, rowsOnPage } = blockFor(page, undefined, BIN_BLOCK_SIZE);
   const list = useApi(() => listBin(kind, block), [kind, block]);
   const { hide, show, keep } = useHiddenRows();
   const rows = list.data && rowsOnPage(keep(list.data.rows, (r) => r.id)).map((r) => ({
-    id: r.id, key: r.id, name: kind === "payment" ? `Payment of ${formatINR(r.amount)}` : r.title, deletedAt: r.deletedAt, deletedBy: r.deletedBy, goneAt: r.goneAt,
-    detail: [kind === "payment" ? r.title : formatINR(r.amount), r.customer, r.method && (r.method === "cod" ? "COD" : "Online"), r.status.replace(/_/g, " "), formatDate(r.createdAt)].filter(Boolean).join(" · "),
+    ...describe(kind, r), id: r.id, key: r.id, deletedAt: r.deletedAt, deletedBy: r.deletedBy, goneAt: r.goneAt,
   }));
-  return <Items list={list} rows={rows} total={list.data?.total ?? 0} page={page} setPage={setPage} hide={hide} show={show} from={from} restore={(id) => restoreFromBin(kind, id)} onRestored={onRestored} />;
+  return <Items list={list} rows={rows} total={list.data?.total ?? 0} page={page} setPage={setPage} hide={hide} show={show} empty={empty} restore={(id) => restoreFromBin(kind, id)} onRestored={onRestored} />;
 }
 
 interface Row { id: string; key: string; name: string; detail: string; picture?: ReactNode; deletedAt: string; deletedBy: string | null; goneAt: string }
 
-function Items({ list, rows, total, page, setPage, hide, show, from, restore, onRestored }: {
+function Items({ list, rows, total, page, setPage, hide, show, empty, restore, onRestored }: {
   list: { error: ApiError | null; loading: boolean; reload: () => void; refresh: () => void };
   rows: Row[] | null;
   total: number;
@@ -107,7 +125,7 @@ function Items({ list, rows, total, page, setPage, hide, show, from, restore, on
   setPage: (page: number) => void;
   hide: (id: string) => void;
   show: (id: string) => void;
-  from: string;
+  empty: string;
   restore: (id: string) => Promise<unknown>;
   onRestored: (name: string) => void;
 }) {
@@ -134,7 +152,7 @@ function Items({ list, rows, total, page, setPage, hide, show, from, restore, on
   return (
     <>
       {problem && <FloatingNotice tone="bad" error onClose={() => setProblem(null)}>{problem}</FloatingNotice>}
-      {rows.length === 0 ? <EmptyState title="Nothing here">What you delete from {from} comes here.</EmptyState> : (
+      {rows.length === 0 ? <EmptyState title="Nothing here">{empty}</EmptyState> : (
         <>
           {listTop}
           {pager("mb-3")}

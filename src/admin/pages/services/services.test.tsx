@@ -5,8 +5,10 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Service } from "../../../services/services/serviceService";
 
-const api = vi.hoisted(() => ({ listAllServices: vi.fn(), getService: vi.fn(), saveService: vi.fn(), setServiceVisible: vi.fn(), deleteService: vi.fn(), listEnquiries: vi.fn(), setEnquiryStatus: vi.fn(), listServices: vi.fn(), sendEnquiry: vi.fn(), getServiceWhatsApp: vi.fn(), saveServiceWhatsApp: vi.fn() }));
+const api = vi.hoisted(() => ({ listAllServices: vi.fn(), getService: vi.fn(), saveService: vi.fn(), setServiceVisible: vi.fn(), listEnquiries: vi.fn(), setEnquiryStatus: vi.fn(), listServices: vi.fn(), sendEnquiry: vi.fn(), getServiceWhatsApp: vi.fn(), saveServiceWhatsApp: vi.fn() }));
+const deleteToBin = vi.hoisted(() => vi.fn());
 vi.mock("../../../services/services/serviceService", () => api);
+vi.mock("../../services/recycleBin", () => ({ deleteToBin }));
 vi.mock("../../../services/cms/publishSignal", () => ({ useCmsRevision: () => 0 }));
 vi.mock("../../hooks/useActivityLog", () => ({ useActivityLog: () => ({ logActivity: vi.fn() }) }));
 vi.mock("../../../context/AuthContext", () => ({ useAuth: () => ({ user: { id: "u1" }, adminRole: "owner" }) }));
@@ -92,6 +94,16 @@ describe("services list", () => {
     await click("Hide PPF");
     expect(api.setServiceVisible).toHaveBeenLastCalledWith("s1", false);
     expect(host.textContent).toContain("Hidden");
+  });
+  it("deletes to the Recycle bin with its enquiries", async () => {
+    deleteToBin.mockResolvedValue(undefined);
+    await show("/admin/services");
+    api.listAllServices.mockResolvedValue([]);
+    await click("Delete PPF");
+    expect(deleteToBin).toHaveBeenCalledWith("service", "s1");
+    expect(host.textContent).toContain("No services yet");
+    expect(document.body.textContent).toContain("PPF deleted. It is in the Recycle bin with its enquiries");
+    expect(document.querySelector('a[href="/admin/recycle-bin?section=service"]')).not.toBeNull();
   });
 });
 

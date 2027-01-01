@@ -131,13 +131,6 @@ export async function setServiceVisible(id: string, visible: boolean): Promise<v
   void announcePublish();
 }
 
-export async function deleteService(id: string): Promise<void> {
-  if (!supabase) throw new Error("Not connected");
-  const { data, error } = await supabase.from("services").delete().eq("id", id).select("id");
-  if (error || !data?.length) throw new Error("Couldn't delete this service. Please try again");
-  void announcePublish();
-}
-
 export async function saveServiceWhatsApp(whatsapp: string): Promise<void> {
   if (!supabase) throw new Error("Not connected");
   const { data, error } = await supabase.from("service_settings").update({ whatsapp, updated_at: new Date().toISOString() }).eq("id", true).select("whatsapp");

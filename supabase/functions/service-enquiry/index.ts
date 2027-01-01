@@ -33,7 +33,7 @@ Deno.serve(withRateLimit({ name: "service-enquiry", limit: 8, windowSeconds: 600
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
   const jwt = req.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
   const [service, user] = await Promise.all([
-    db.from("services").select("name, options").eq("id", enquiry.serviceId).eq("visible", true).maybeSingle(),
+    db.from("services").select("name, options").eq("id", enquiry.serviceId).eq("visible", true).is("deleted_at", null).maybeSingle(),
     jwt ? db.auth.getUser(jwt).then((r) => r.data.user?.id ?? null, () => null) : null,
   ]);
   if (service.error) {

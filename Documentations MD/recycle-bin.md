@@ -1,4 +1,4 @@
-# Recycle bin for orders, payments and dealer orders
+# Recycle bin for services, orders, payments and dealer orders
 
 ## Metadata
 
@@ -8,9 +8,9 @@
 | File           | `Documentations MD/recycle-bin.md`      |
 | Branch         | jay/features/dealer-admin-latest-updates |
 | Owner          | Jay                                      |
-| Status         | Done; merged to main 2026-12-29 |
+| Status         | Done; merged to main |
 | Created        | 2026-12-29                              |
-| Last updated   | 2026-12-29 |
+| Last updated   | 2027-01-01 |
 
 ## Summary
 
@@ -71,6 +71,25 @@ To bring back a row after its last day, remove its line from `admin_recycle_bin`
 shows the message over the page, so nothing moves. Used by Orders, Payments, Dealer orders, product History, the Recycle
 bin and the Dealers list.
 
+## Services and their enquiries (2027-01-01)
+
+Jay asked that a deleted service goes to the bin and that its enquiries are deleted with it. Before this, deleting a
+service removed it for good and left its enquiries in the list.
+
+- `supabase/migrations/20270101090000_services_recycle_bin.sql`: `deleted_at` on `services` and `service_enquiries`.
+  The access rules hide such rows from the website and the admin lists, so the pages need no filter of their own.
+  Rollback: `supabase/rollbacks/20270101_services_recycle_bin_down.sql`.
+- `admin_bin_delete('service', id)` marks the service and all its enquiries. `admin_bin_restore('service', id)` brings
+  back both. An enquiry can also be restored alone. Nobody can delete a `services` row from the website any more.
+- Two new sections, Services and Service enquiries, with the same number of days as the rest. After the last day the
+  rows leave the page; they stay in the database.
+- The migration also put enquiries whose service was already deleted for good into the bin.
+- `service-enquiry` refuses an enquiry for a deleted service.
+- A deleted service keeps its web address. A new service with the same name gets a slightly longer one.
+- Verified: a live rehearsal that was not saved (delete, delete twice, restore, edit, visitor refused, last day, and the
+  rollback script); automated tests; the real pages with sample data at 1280 and 375 px. Not tried signed in on the
+  live admin.
+
 ## Revision log
 
 | Date       | Author | Change                                  |
@@ -79,3 +98,4 @@ bin and the Dealers list.
 | 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |
 | 2026-12-29 | Claude | Delete and Restore no longer blink: the row goes at once, the list reloads without fading, the message floats. Local only. |
 | 2026-12-29 | Claude | Pushed to `jay/features/dealer-admin-latest-updates` and merged to `main`. |
+| 2027-01-01 | Claude | Deleted services and their enquiries go to the bin. Migration applied, `service-enquiry` deployed, merged to `main`. |

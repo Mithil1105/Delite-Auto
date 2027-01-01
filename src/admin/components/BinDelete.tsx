@@ -20,7 +20,7 @@ export function useHiddenRows() {
  * Delete for one list. It goes straight to the recycle bin, where it can be restored, so it is not asked twice.
  * The row leaves at once (show the list through `keep`); `reload` runs after it and must not fade or empty the list.
  */
-export function useBinDelete(kind: BinKind, reload: () => void) {
+export function useBinDelete(kind: BinKind, reload: () => void, where = "It is in the Recycle bin") {
   const { adminRole } = useAuth();
   const { hide, show, keep } = useHiddenRows();
   const [done, setDone] = useState<string | null>(null);
@@ -44,16 +44,16 @@ export function useBinDelete(kind: BinKind, reload: () => void) {
   return {
     allowed,
     keep,
-    button: (id: string, name: string) =>
+    button: (id: string, name: string, size = "!h-9 !px-3") =>
       allowed && (
-        <button type="button" className={`${btnDanger} !h-9 !px-3`} aria-label={`Delete ${name}`} onClick={(e) => { e.stopPropagation(); void remove(id, name); }}>
+        <button type="button" className={`${btnDanger} ${size}`} aria-label={`Delete ${name}`} onClick={(e) => { e.stopPropagation(); void remove(id, name); }}>
           <Trash2 className="h-4 w-4" aria-hidden /> Delete
         </button>
       ),
     notice: (done || problem) && (
       <FloatingNotice tone="bad" error={!!problem} onClose={() => { setDone(null); setProblem(null); }}
         action={!problem && <Link to={`/admin/recycle-bin?section=${kind}`} className={btnOutline}>Open Recycle bin</Link>}>
-        {problem ?? `${done} deleted. It is in the Recycle bin.`}
+        {problem ?? `${done} deleted. ${where}`}
       </FloatingNotice>
     ),
   };

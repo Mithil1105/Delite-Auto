@@ -1,18 +1,28 @@
 import { clearPrivateReads } from "../../lib/sessionReadCache";
 import { supabase } from "../../lib/supabaseClient";
 import { readCache } from "../../dealer/lib/transport";
+import { announcePublish } from "../../services/cms/publishSignal";
+import { ENQUIRIES_CHANGED } from "../../services/services/serviceService";
 
 /** What can be put in the recycle bin besides product history. Only the admin's lists change; the data stays. */
-export type BinKind = "order" | "payment" | "dealer_order";
+export type BinKind = "service" | "service_enquiry" | "order" | "payment" | "dealer_order";
 
 export interface BinItem {
   id: string;
-  /** Order number, or "No order" for a payment without one. */
+  /** Order number, "No order" for a payment without one, a service's name, or who sent an enquiry. */
   title: string;
+  /** For a service its category, for an enquiry the mobile number. */
   customer: string | null;
-  amount: number;
+  amount: number | null;
   method: string | null;
-  status: string;
+  status: string | null;
+  /** Services only. */
+  priceFrom?: boolean | null;
+  image?: string | null;
+  enquiries?: number | null;
+  /** Enquiries only. */
+  service?: string | null;
+  choice?: string | null;
   createdAt: string;
   deletedAt: string;
   deletedBy: string | null;
@@ -39,7 +49,10 @@ async function call<T>(fn: string, args: Record<string, unknown>): Promise<T> {
 
 /** The lists were remembered with (or without) this row. */
 function forget(kind: BinKind) {
-  if (kind === "dealer_order") readCache.clear();
+  if (kind === "service" || kind === "service_enquiry") {
+    window.dispatchEvent(new Event(ENQUIRIES_CHANGED)); // the red count in the menu
+    if (kind === "service") void announcePublish(); // open website pages follow
+  } else if (kind === "dealer_order") readCache.clear();
   else clearPrivateReads(kind === "order" ? "admin:orders:" : "admin:payments:");
 }
 

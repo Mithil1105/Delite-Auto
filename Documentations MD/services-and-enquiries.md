@@ -50,7 +50,8 @@ Not included: services in the header search or on the homepage, reviews and wish
   item the cart icon would otherwise leave the screen at 1280 px.
 - A returning visitor can see the menu without "Services" until the next page load, because the saved list shows first.
 - A service's address is made from its name once and never changes, so shared links keep working.
-- An enquiry keeps a copy of the service name, so it stays readable after the service is deleted.
+- An enquiry keeps a copy of the service name, so it stays readable after the service is renamed.
+- Delete sends the service and its enquiries to the Recycle bin; see [recycle-bin.md](recycle-bin.md).
 
 ## Interfaces / data
 
@@ -86,3 +87,4 @@ Not included: services in the header search or on the homepage, reviews and wish
 | 2026-12-31 | Claude | "Enquire on WhatsApp" button on the service page, to +91 85110 90909 |
 | 2026-12-31 | Claude | The WhatsApp number is set in Admin → Services |
 | 2027-01-01 | Claude | Latest `main` brought in, checks run again, pushed and merged to `main` |
+| 2027-01-01 | Claude | Delete goes to the Recycle bin, with the enquiries |
