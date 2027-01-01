@@ -8,9 +8,9 @@
 | File           | `Documentations MD/services-and-enquiries.md` |
 | Branch         | jay/features/dealer-admin-latest-updates |
 | Owner          | Jay |
-| Status         | Done; database and function live, pages local only |
+| Status         | Done; merged to main |
 | Created        | 2026-12-31 |
-| Last updated   | 2026-12-31 |
+| Last updated   | 2027-01-01 |
 
 ## Summary
 
@@ -85,3 +85,4 @@ Not included: services in the header search or on the homepage, reviews and wish
 | 2026-12-31 | Claude | First version |
 | 2026-12-31 | Claude | "Enquire on WhatsApp" button on the service page, to +91 85110 90909 |
 | 2026-12-31 | Claude | The WhatsApp number is set in Admin → Services |
+| 2027-01-01 | Claude | Latest `main` brought in, checks run again, pushed and merged to `main` |
